@@ -891,6 +891,7 @@ function _doPostRoute(e) {
       case 'acctSendQuote':    return respond(handleAcctSendQuote(p));
       case 'acctQuoteContacts': return respond(handleAcctQuoteContacts(p));
       case 'cleanEmailText':   return respond(handleCleanEmailText(p));
+      case 'acctAddQuoteItem': return respond(handleAcctAddQuoteItem(p));
       case 'acctDeleteQuote':  return respond(handleAcctDeleteQuote(p));
       case 'acctGetPdf':       return respond(handleAcctGetPdf(p));
       case 'acctMarkSent':     return respond(handleAcctMarkSent(p));
@@ -10146,6 +10147,46 @@ function handleCleanEmailText(p) {
     out = out.map(function (s, i) { return typeof s === 'string' ? s : segs[i]; });
     return { ok: true, segments: out };
   } catch (e) { return { ok: false, error: 'Cleanup failed: ' + e.message }; }
+}
+
+// ── Add a Quote Item from the quote form (v12.51; Levels 1-2) ────────────────
+// action: acctAddQuoteItem { actor, name, description, amount }
+// Appends an Items All row with Type 1 = "Quote Item" (so it shows in Bulk Data > Items too) and returns the fresh
+// Quote Item list plus the new id, so the open quote form can tick it. A Quote Item with the same name is reused.
+function handleAcctAddQuoteItem(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var name = String(p.name || '').replace(new RegExp('\\s+', 'g'), ' ').trim();
+    if (!name) return { ok: false, error: 'Give the item a name.' };
+    if (name.length > 200) return { ok: false, error: 'That name is too long.' };
+    var desc = String(p.description || '').trim().slice(0, 5000);
+    var amt = (p.amount === undefined || p.amount === null || String(p.amount).trim() === '') ? '' : parseFloat(String(p.amount).replace(/[^0-9.\-]/g, ''));
+    if (amt !== '' && isNaN(amt)) amt = '';
+    var lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      var sheet = SpreadsheetApp.openById(SITES_ID).getSheetByName('Items All');
+      if (!sheet) return { ok: false, error: '"Items All" tab not found.' };
+      var headers = sheet.getDataRange().getValues()[0], t1 = _itemsTypeIdx(headers), ni = headers.indexOf('Name'), ii = headers.indexOf('ID');
+      if (ni === -1 || t1 === -1) return { ok: false, error: 'Expected Name/Type 1 columns not found in Items All.' };
+      var existing = _acctQuoteItems().filter(function (q) { return !q.isProgram && String(q.name).toLowerCase() === name.toLowerCase(); })[0];
+      if (existing) return { ok: true, id: existing.id, existing: true, qitems: _acctQuoteItems() };
+      var newId = _newItemsAllId(), now = new Date();
+      var row = headers.map(function (h, i) {
+        if (i === ii || h === 'ID') return newId;
+        if (i === ni) return name;
+        if (i === t1) return 'Quote Item';
+        if (h === 'Amount') return amt;
+        if (h === 'Description') return desc;
+        if (h === 'Date added or last edited') return now;
+        return '';
+      });
+      sheet.appendRow(row);
+      SpreadsheetApp.flush();
+    } finally { lock.releaseLock(); }
+    logActivity(p.actor || '', 'added quote item', name, 'item', name);
+    _itemsChanged();
+    return { ok: true, id: newId, qitems: _acctQuoteItems() };
+  } catch (e) { return { ok: false, error: e.message }; }
 }
 
 function handleAcctQuoteContacts(p) {

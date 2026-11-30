@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.50 -->
+<!-- v12.51 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2701,10 +2701,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.50';
+const APP_VERSION='v12.51';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-11-30 3:25 PM PT - Reach: Clean up email button (grammar and sentence fixer with undo)';
+const BUILD_STAMP='2026-11-30 3:45 PM PT - Quotes: add a new quote item right from the quote form';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4731,6 +4731,32 @@ function _qtRefreshQItems(){
   l.querySelectorAll('.qt-qty').forEach(q=>{if(kq[q.dataset.id])_qtSetQty(q,kq[q.dataset.id]);});
   _qtItemCount();
 }
+// ── New quote item from inside the quote form (v12.51): saves to Items All and ticks it on this quote ──
+function _qtNewItemToggle(show){
+  const b=document.getElementById('qtNewItemBox');if(!b)return;
+  const on=(show===undefined)?b.style.display==='none':!!show;
+  b.style.display=on?'block':'none';
+  if(on){const n=document.getElementById('qtNiName');if(n){const s=document.getElementById('qtNItemSearch');if(s&&s.value&&!n.value){n.value=s.value.trim();}n.focus();}}
+}
+async function _qtNewItemSave(){
+  const g=id=>(document.getElementById(id)||{}).value||'';
+  const name=g('qtNiName').trim();
+  if(!name){showToast('Give the item a name');return;}
+  const btn=document.getElementById('qtNiSave');if(btn){btn.disabled=true;btn.textContent='Saving…';}
+  let r=null;
+  try{r=await _qtCall('acctAddQuoteItem',{name:name,description:g('qtNiDesc'),amount:g('qtNiAmt')});}catch(e){r=null;}
+  if(btn){btn.disabled=false;btn.innerHTML='Save &amp; add to this quote';}
+  if(!r||!r.ok){showToast((r&&r.error)||'Could not save the item. Try again.');return;}
+  _qtQItems=r.qitems||_qtQItems;
+  const s=document.getElementById('qtNItemSearch');if(s){s.value='';}
+  _qtRefreshQItems();
+  const l=document.getElementById('qtNItemList');
+  const c=l&&[...l.querySelectorAll('input[type=checkbox]')].find(x=>x.value===r.id);
+  if(c){c.checked=true;_qtItemCount();const row=c.closest('label');if(row&&row.scrollIntoView)row.scrollIntoView({block:'nearest'});}
+  ['qtNiName','qtNiDesc','qtNiAmt'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  _qtNewItemToggle(false);
+  showToast(r.existing?'That item already exists - added it to this quote':'Saved "'+name+'" and added it to this quote');
+}
 function _qtItemFilter(){
   const q=((document.getElementById('qtNItemSearch')||{}).value||'').trim().toLowerCase();
   document.querySelectorAll('#qtNItemList .qt-qi').forEach(l=>{l.style.display=(!q||l.dataset.n.indexOf(q)>-1)?'flex':'none';});
@@ -4778,7 +4804,14 @@ function qtNewToggle(show,edit){
       <label ${lab}>Quote Items</label>
       <input id="qtNItemSearch" ${inp} type="search" placeholder="Search quote items" oninput="_qtItemFilter()">
       <div id="qtNItemList" style="max-height:260px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px">${_qtQItemsHtml()}</div>
-      <div id="qtNItemCount" class="sub-meta" style="margin:-2px 0 8px">0 items chosen</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-2px 0 8px"><div id="qtNItemCount" class="sub-meta" style="margin:0">0 items chosen</div><button type="button" class="settings-btn" style="margin:0;padding:6px 12px;font-size:13px" onclick="_qtNewItemToggle()">＋ New quote item</button></div>
+      <div id="qtNewItemBox" style="display:none;border:1px solid var(--mist);border-radius:10px;padding:10px;margin-bottom:10px;background:#fff">
+        <label ${lab}>Item name</label><input id="qtNiName" ${inp} maxlength="200" placeholder="e.g. Raised bed, 4 x 8 ft">
+        <label ${lab}>Description (shown on the quote)</label><textarea id="qtNiDesc" ${inp} rows="3" maxlength="5000" placeholder="What it is and what is included"></textarea>
+        <label ${lab}>Amount ($, optional)</label><input id="qtNiAmt" ${inp} type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
+        <div class="sub-meta" style="margin:-2px 0 8px">Saved to Items All as a Quote Item. Add a photo later in Bulk Data &gt; Items.</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtNiSave" onclick="_qtNewItemSave()">Save &amp; add to this quote</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtNewItemToggle(false)">Cancel</button></div>
+      </div>
       </div>
       <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Price ($)</label><input id="qtNBulk" ${inp} type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" oninput="_qtTotalCalc()" value="${ea(edit&&e.total!==undefined?Math.round((Number(e.total)-(Number(e.adjustment)||0))*100)/100:'')}"></div>
         <div style="flex:1;min-width:0"><label ${lab}>Adjustment (+ or -)</label><input id="qtNAdj" ${inp} type="number" inputmode="decimal" step="0.01" placeholder="0.00" oninput="_qtTotalCalc()" value="${ea(edit&&e.adjustment?e.adjustment:'')}"></div>
