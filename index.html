@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.49 -->
+<!-- v12.50 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2701,10 +2701,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.49';
+const APP_VERSION='v12.50';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-11-30 3:05 PM PT - Send quote: contact names resolved from more sources; unnamed contacts show their role';
+const BUILD_STAMP='2026-11-30 3:25 PM PT - Reach: Clean up email button (grammar and sentence fixer with undo)';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -21342,6 +21342,41 @@ function _reachRichHasFormatting(ed){
   return !!ed.querySelector('b,strong,i,em,u,s,strike,font,span[style],ul,ol,img,a,h1,h2,h3,blockquote,[style*="color"],[style*="font-size"]');
 }
 
+// ── Clean up email (v12.50): fixes grammar/sentences in the compose box; photos, links and formatting stay put ──
+let _reachCleanBackup=null;
+async function _reachCleanEmail(){
+  const ed=document.getElementById('reachMessage');if(!ed||!ed.isContentEditable)return;
+  const btn=document.getElementById('rrCleanBtn');if(btn&&btn.disabled)return;
+  const nodes=[],w=document.createTreeWalker(ed,NodeFilter.SHOW_TEXT);
+  while(w.nextNode()){const n=w.currentNode;if(n.nodeValue&&n.nodeValue.trim())nodes.push(n);}
+  if(!nodes.length){showToast('Nothing to clean up yet');return;}
+  const before=ed.innerHTML,texts=nodes.map(n=>n.nodeValue);
+  if(btn){btn.disabled=true;btn.textContent='✨ Cleaning…';}
+  let r=null;
+  try{r=await _qtCall('cleanEmailText',{segments:texts});}catch(e){r=null;}
+  if(btn){btn.disabled=false;btn.textContent='✨ Clean up email';}
+  if(!r||!r.ok||!Array.isArray(r.segments)||r.segments.length!==nodes.length){showToast((r&&r.error)||'Could not clean up the email. Nothing was changed.');return;}
+  if(ed.innerHTML!==before){showToast('You edited while it was cleaning - try again');return;}
+  let changed=0;
+  nodes.forEach((n,i)=>{
+    const t=r.segments[i];
+    if(typeof t!=='string'||t===texts[i])return;
+    // keep the original leading/trailing spaces so words next to bold/links don't glue together
+    const lead=(texts[i].match(/^\s*/)||[''])[0],trail=(texts[i].match(/\s*$/)||[''])[0];
+    n.nodeValue=lead+t.trim()+trail;changed++;
+  });
+  if(!changed){showToast('Looks good already - no changes');return;}
+  _reachCleanBackup=before;
+  const u=document.getElementById('rrCleanUndo');if(u)u.style.display='';
+  showToast('Cleaned up '+changed+(changed===1?' line':' lines')+' - read it over, or tap Undo');
+}
+function _reachCleanUndoNow(){
+  const ed=document.getElementById('reachMessage');if(!ed||_reachCleanBackup==null)return;
+  ed.innerHTML=_reachCleanBackup;_reachCleanBackup=null;
+  const u=document.getElementById('rrCleanUndo');if(u)u.style.display='none';
+  showToast('Put back the way it was');
+}
+
 // Swap the textarea for the editor + toolbar + attachments panel
 function _reachRichMount(){
   const ta = document.getElementById('reachMessage');
@@ -21363,6 +21398,9 @@ function _reachRichMount(){
       <span class="rr-rt-sep"></span>
       <button type="button" class="rr-rt-btn rr-rt-photo" title="Insert a photo from this device" onpointerdown="event.preventDefault()" onclick="_reachRichPickPhoto()">🖼 Photo</button>
       <button type="button" class="rr-rt-btn rr-rt-photo" title="Insert a photo already in the app" onpointerdown="event.preventDefault()" onclick="_reachRichSaveRange();_reachLibOpen('inline')">🗂 App photo</button>
+      <span class="rr-rt-sep"></span>
+      <button type="button" class="rr-rt-btn" id="rrCleanBtn" title="Fix grammar, punctuation and broken sentences" onpointerdown="event.preventDefault()" onclick="_reachCleanEmail()">✨ Clean up email</button>
+      <button type="button" class="rr-rt-btn" id="rrCleanUndo" style="display:none" title="Put the text back the way it was" onpointerdown="event.preventDefault()" onclick="_reachCleanUndoNow()">↶ Undo clean up</button>
     </div>
     <div class="rr-rt-colors" id="rrRtColors" style="display:none">
       ${_REACH_COLORS.map(c => `<button type="button" class="rr-rt-swatch" style="background:${c}" onpointerdown="event.preventDefault()" onclick="_reachRichCmd('foreColor','${c}')" aria-label="${c}"></button>`).join('')}

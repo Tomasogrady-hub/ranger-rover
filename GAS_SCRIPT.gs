@@ -890,6 +890,7 @@ function _doPostRoute(e) {
       case 'acctUpdateQuote':  return respond(handleAcctUpdateQuote(p));
       case 'acctSendQuote':    return respond(handleAcctSendQuote(p));
       case 'acctQuoteContacts': return respond(handleAcctQuoteContacts(p));
+      case 'cleanEmailText':   return respond(handleCleanEmailText(p));
       case 'acctDeleteQuote':  return respond(handleAcctDeleteQuote(p));
       case 'acctGetPdf':       return respond(handleAcctGetPdf(p));
       case 'acctMarkSent':     return respond(handleAcctMarkSent(p));
@@ -10109,6 +10110,44 @@ function _acctSiteContacts(site, extraEmail, extraName) {
   add(extraEmail, extraName, 'Quote contact');
   return out;
 }
+// ── Clean up email (v12.50) ──────────────────────────────────────────────────
+// action: cleanEmailText { actor, segments:[string,...] }  (Levels 1-2)
+// The app sends the text pieces of the email (formatting and photos stay in the browser) and gets the same number
+// of corrected pieces back. Fixes grammar, punctuation, capitalization and broken sentences (voice dictation
+// especially); never adds or drops facts.
+function handleCleanEmailText(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var segs = (p.segments || []).map(function (s) { return String(s == null ? '' : s); });
+    if (!segs.length) return { ok: false, error: 'Nothing to clean.' };
+    if (segs.length > 300) return { ok: false, error: 'Message is too long to clean in one go.' };
+    var total = segs.reduce(function (n, s) { return n + s.length; }, 0);
+    if (total > 20000) return { ok: false, error: 'Message is too long to clean in one go.' };
+    var apiKey = _aiApiKey();
+    if (!apiKey) return { ok: false, error: 'No Anthropic API key in Script Properties.' };
+    var system = 'You are a careful copy editor for short business emails written by the Executive Director of a school-garden nonprofit (Enrich LA). ' +
+      'You receive a JSON array of text pieces from one email, in order. Return ONLY a JSON array of strings with exactly the same number of items, in the same order. ' +
+      'For each piece: fix grammar, spelling, punctuation, capitalization, run-ons, fragments and obviously garbled or mis-dictated phrases (voice dictation is common). ' +
+      'Keep the author\'s voice, warm and professional, and keep it about as short as it was. ' +
+      'Never add facts, promises or sentences; never drop information. Keep names, numbers, dollar amounts, quote numbers, dates, emails and URLs exactly as written. ' +
+      'Do not merge or split pieces: piece N in is piece N out. A piece that is only a label, a number, a name or already fine comes back unchanged. ' +
+      'If a piece is broken beyond a safe guess, make the smallest fix that reads naturally. No markdown, no commentary, no code fences.';
+    var resp = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      payload: JSON.stringify({ model: AI_MODEL, max_tokens: 4096, system: system, messages: [{ role: 'user', content: JSON.stringify(segs) }] })
+    });
+    if (resp.getResponseCode() >= 300) return { ok: false, error: 'Claude API HTTP ' + resp.getResponseCode() };
+    var body = JSON.parse(resp.getContentText()), txt = '';
+    (body.content || []).forEach(function (b) { if (b.type === 'text') txt += b.text; });
+    txt = txt.replace(new RegExp('^\\s*```(?:json)?\\s*', 'i'), '').replace(new RegExp('\\s*```\\s*$'), '').trim();
+    var out = JSON.parse(txt);
+    if (!Array.isArray(out) || out.length !== segs.length) return { ok: false, error: 'The cleanup came back in the wrong shape. Nothing was changed - try again.' };
+    out = out.map(function (s, i) { return typeof s === 'string' ? s : segs[i]; });
+    return { ok: true, segments: out };
+  } catch (e) { return { ok: false, error: 'Cleanup failed: ' + e.message }; }
+}
+
 function handleAcctQuoteContacts(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   try {
