@@ -10072,8 +10072,13 @@ function _acctSiteContacts(site, extraEmail, extraName) {
   }
   var byEmail = {};
   try {
-    var hv = SpreadsheetApp.openById(HUMANS_ID).getSheetByName('Humans').getDataRange().getValues(), hh = hv[0], he = hh.indexOf('Email'), hn = hh.indexOf('Name');
-    for (var h = 1; h < hv.length; h++) { var em = String(hv[h][he] || '').trim().toLowerCase(); if (em && hn > -1) byEmail[em] = String(hv[h][hn] || '').trim(); }
+    var hv = SpreadsheetApp.openById(HUMANS_ID).getSheetByName('Humans').getDataRange().getValues(), hh = hv[0], he = hh.indexOf('Email'), hn = hh.indexOf('Name'), hf = hh.indexOf('First Name'), hl = hh.indexOf('Last Name');
+    for (var h = 1; h < hv.length; h++) {
+      var nm0 = hn > -1 ? String(hv[h][hn] || '').trim() : '';
+      if (!nm0) nm0 = ((hf > -1 ? hv[h][hf] : '') + ' ' + (hl > -1 ? hv[h][hl] : '')).trim();
+      // a Humans cell can hold several emails; index every one
+      (String(hv[h][he] || '').toLowerCase().match(/[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []).forEach(function (em) { if (nm0 && !byEmail[em]) byEmail[em] = nm0; });
+    }
   } catch (e) {}
   var emailRe = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
   try {
@@ -10083,12 +10088,18 @@ function _acctSiteContacts(site, extraEmail, extraName) {
       var cols = [['Principal Email Raw', 'Principal'], ['Principal', 'Principal'], ['School Administrative Assistant', 'Admin assistant'], ['Main Contact 1', 'Contact'], ['Main Contact 2', 'Contact'], ['Main Contact 3', 'Contact'],
         ['Plant Manager', 'Plant manager'], ['CPM', 'CPM'], ['Teachers', 'Teacher'], ['Other Contacts', 'Contact'], ['Ranger 1', 'Ranger'], ['Ranger 2', 'Ranger'], ['Garden Keeper', 'Garden keeper']];
       var pf = sh.indexOf('Principal First Name Raw'), pl = sh.indexOf('Principal Last Name Raw');
+      // names kept right on the Sites row (used when the person is not in Humans)
+      [['Ranger 1', 'Ranger 1 Name'], ['Ranger 2', 'Ranger 2  Name'], ['Garden Keeper', 'Garden Keeper Name']].forEach(function (pr) {
+        var ei = sh.indexOf(pr[0]), nj = sh.indexOf(pr[1]); if (nj < 0) nj = sh.indexOf(pr[1].replace('  ', ' ')); if (ei < 0 || nj < 0) return;
+        var e1 = (String(sv[r][ei] || '').match(emailRe) || [])[0], n1 = String(sv[r][nj] || '').trim();
+        if (e1 && n1 && !byEmail[e1.toLowerCase()]) byEmail[e1.toLowerCase()] = n1;
+      });
       cols.forEach(function (c) {
         var ci = sh.indexOf(c[0]); if (ci < 0) return;
         var v = String(sv[r][ci] || ''), m = v.match(emailRe) || [];
         m.forEach(function (em) {
           var nm = byEmail[em.toLowerCase()] || '';
-          if (!nm && c[0] === 'Principal Email Raw') nm = ((pf > -1 ? sv[r][pf] : '') + ' ' + (pl > -1 ? sv[r][pl] : '')).trim();
+          if (!nm && (c[0] === 'Principal Email Raw' || c[0] === 'Principal')) nm = ((pf > -1 ? sv[r][pf] : '') + ' ' + (pl > -1 ? sv[r][pl] : '')).trim();
           add(em, nm, c[1]);
         });
       });

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.48 -->
+<!-- v12.49 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2701,10 +2701,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.48';
+const APP_VERSION='v12.49';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-11-24 9:40 PM PT - Instagram: notification-email pickup into Incoming (one tap in Settings).';
+const BUILD_STAMP='2026-11-30 3:05 PM PT - Send quote: contact names resolved from more sources; unnamed contacts show their role';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4413,7 +4413,7 @@ async function qtSend(id){
   _qtShare={id:id,site:x.site,fileId:r.fileId,name:r.name||(id+'.pdf'),subject:r.subject,text:r.text,contacts:(cr&&cr.ok&&cr.contacts)||[],pre:(cr&&cr.preselect)||'',wasDraft:x.status==='Draft'};
   const lbl='display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)';
   body.innerHTML=`<div class="sub-meta" style="margin-bottom:8px">📎 ${escHtml(_qtShare.name)} will be attached in Reach, just as if you picked it there.</div>
-    ${_qtShare.contacts.length?`<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:6px 0 4px">People at this school</div>`+_qtShare.contacts.map(c=>`<label style="${lbl}"><input type="checkbox" class="qtMailTo" value="${ea(c.email)}"${c.email===_qtShare.pre?' checked':''} style="margin-top:3px"><span style="min-width:0"><b>${escHtml(c.label||c.email)}</b> <span style="font-size:12px;color:var(--silver)">${escHtml(c.role)}</span><span style="display:block;font-size:12px;color:var(--stone);overflow-wrap:anywhere">${escHtml(c.email)}</span></span></label>`).join(''):'<div class="sub-meta">No contacts found for this school. You can pick people in Reach.</div>'}
+    ${_qtShare.contacts.length?`<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:6px 0 4px">People at this school</div>`+_qtShare.contacts.map(c=>`<label style="${lbl}"><input type="checkbox" class="qtMailTo" value="${ea(c.email)}"${c.email===_qtShare.pre?' checked':''} style="margin-top:3px"><span style="min-width:0"><b>${escHtml(c.label||c.role||c.email)}</b>${c.label?` <span style="font-size:12px;color:var(--silver)">${escHtml(c.role)}</span>`:''}<span style="display:block;font-size:12px;color:var(--stone);overflow-wrap:anywhere">${escHtml(c.email)}</span></span></label>`).join(''):'<div class="sub-meta">No contacts found for this school. You can pick people in Reach.</div>'}
     ${(()=>{const have=new Set(_qtShare.contacts.map(c=>String(c.email).toLowerCase()));const st=(DATA.humans||[]).filter(h=>(parseFloat(h['Access Level'])===1||parseFloat(h['Access Level'])===2)).map(h=>({email:String(h.Email||h.email||'').trim(),label:fullName(h)||h.Email||''})).filter(h=>h.email&&!have.has(h.email.toLowerCase())).sort((a,b)=>a.label.localeCompare(b.label));return st.length?`<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:12px 0 4px">Enrich LA team (Level 1 and 2)</div>`+st.map(c=>`<label style="${lbl}"><input type="checkbox" class="qtMailTo" value="${ea(c.email)}" style="margin-top:3px"><span style="min-width:0"><b>${escHtml(c.label)}</b><span style="display:block;font-size:12px;color:var(--stone);overflow-wrap:anywhere">${escHtml(c.email)}</span></span></label>`).join(''):'';})()}
     ${(()=>{const dl=(_infoFilesCache||[]).filter(f=>String(f.type2||'').trim().toLowerCase()==='quote item');if(!dl.length)return '';return `<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:10px 0 4px">Also attach documents</div>`+dl.map(f=>`<label style="${lbl}"><input type="checkbox" class="qtMailDoc" value="${ea(f.templateId)}" style="margin-top:3px"><span>${f.dynamic?'⚡':'📄'} ${escHtml(f.name)}<span class="sub-meta"> · ${f.dynamic?'dynamic (sent as a PDF)':'static'}</span></span></label>`).join('');})()}
     ${_qtShare.wasDraft?`<label style="${lbl};border:none"><input type="checkbox" id="qtMarkSent" checked style="margin-top:3px"><span>Mark this quote as Sent</span></label>`:''}
