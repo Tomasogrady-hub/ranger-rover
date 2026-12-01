@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.52 -->
+<!-- v12.53 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2757,10 +2757,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.52';
+const APP_VERSION='v12.53';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-11-30 6:40 PM PT - New Home screen: Instagram feed, Share a moment, notes preview';
+const BUILD_STAMP='2026-11-30 6:55 PM PT - Home: added #schoolgarden and #outdooreducation to Share a moment captions';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4113,7 +4113,7 @@ function _renderHomeAvail(){
 }
 // ── Home screen (v12.52): Instagram strip, Share a moment, notes preview, fun fact ──
 const HM_IG_HANDLE='enrichlagardens';
-const HM_IG_TAGS='#EnrichLA #GardenRangerOnDuty';
+const HM_IG_TAGS='#EnrichLA #GardenRangerOnDuty #schoolgarden #outdooreducation';
 const HM_IG_CK='rr_igfeed_v1';
 const HM_IG_FRESH_MS=10*60*1000;
 const HM_PROMPTS=[
