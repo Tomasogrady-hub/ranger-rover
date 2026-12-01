@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.51 -->
+<!-- v12.52 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -591,6 +591,35 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 .home-avail .ha-sub{color:var(--stone);font-size:14px}
 .home-avail .ha-more{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6a4c93;cursor:pointer;padding-top:6px}
 .home-avail .ha-sec+.ha-sec{margin-top:12px}
+
+/* ── Home screen (v12.52) ── */
+.hm-wrap{max-width:860px;margin:0 auto;padding-bottom:8px}
+.hm-hero{margin:14px 16px 0;padding:22px 22px 20px;border-radius:var(--r-lg);background:linear-gradient(135deg,var(--grove) 0%,#46603f 58%,#6b8a5e 100%);color:#fff;position:relative;overflow:hidden}
+.hm-hero:after{content:'\1F331';position:absolute;right:12px;bottom:-10px;font-size:92px;opacity:.15;pointer-events:none}
+.hm-hi{font-family:var(--font-d);font-size:34px;font-weight:300;font-style:italic;line-height:1.2}
+.hm-tag{margin-top:6px;font-size:14px;letter-spacing:.05em;opacity:.9}
+.hm-card{margin:16px 16px 0;background:#fff;border:1px solid var(--mist);border-radius:var(--r-md);padding:14px 16px}
+.hm-h{margin:0 0 10px;font-family:var(--font-b);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--grove);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hm-h a,.hm-h .hm-lnk{font-size:12px;color:#6a4c93;text-decoration:none;cursor:pointer;letter-spacing:.06em;white-space:nowrap}
+.hm-sub{font-size:15px;color:var(--charcoal);line-height:1.5;margin-bottom:10px}
+.hm-ig{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.hm-ig a,.hm-ig .hm-ph{flex:0 0 132px;height:132px;border-radius:var(--r-sm);background:var(--fog);overflow:hidden;position:relative;scroll-snap-align:start;display:block}
+.hm-ig img{width:100%;height:100%;object-fit:cover;display:block}
+.hm-ig .hm-vid{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;border-radius:10px;padding:1px 7px;line-height:16px}
+.hm-ig .hm-ph{animation:hmPulse 1.4s ease-in-out infinite}
+@keyframes hmPulse{50%{opacity:.5}}
+.hm-ig a.hm-more{display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;font-size:14px;font-weight:700;color:#fff;text-decoration:none;background:linear-gradient(45deg,#f09433,#dc2743,#bc1888)}
+.hm-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.hm-chip{border:1px solid var(--mist);background:var(--fog);color:var(--charcoal);border-radius:20px;padding:7px 13px;font-family:var(--font-b);font-size:14px;cursor:pointer}
+.hm-chip.on{background:var(--grove);color:#fff;border-color:var(--grove)}
+.hm-cap{width:100%;min-height:88px;padding:10px 12px;border:1px solid var(--mist);border-radius:var(--r-sm);font-family:var(--font-b);font-size:16px;line-height:1.5;resize:vertical;background:var(--paper);color:var(--ink);box-sizing:border-box;outline:none}
+.hm-cap:focus{border-color:var(--sage)}
+.hm-btn{margin-top:10px;display:inline-flex;align-items:center;gap:8px;border:none;border-radius:var(--r-sm);padding:12px 18px;font-family:var(--font-b);font-size:16px;font-weight:700;color:#fff;cursor:pointer;background:linear-gradient(45deg,#f09433,#dc2743,#bc1888)}
+.hm-note{font-size:12.5px;color:var(--stone);margin-top:8px;line-height:1.5}
+.hm-fact{font-family:var(--font-d);font-size:21px;font-style:italic;line-height:1.4;color:var(--charcoal)}
+.hm-nprev{white-space:pre-wrap;font-size:16px;color:var(--charcoal);line-height:1.6;max-height:5em;overflow:hidden;cursor:pointer;word-break:break-word}
+.hm-nprev.empty{color:var(--silver)}
+.hm-bot{height:30px}
 .leaflet-tooltip.map-label{background:white;border:none;box-shadow:0 1px 5px rgba(0,0,0,.2);border-radius:4px;padding:3px 7px;font-size:13px;font-family:'Outfit',sans-serif;font-weight:500;white-space:nowrap;color:#1a1a1a;pointer-events:auto!important;cursor:pointer}
 .leaflet-tooltip.map-label.has-chores{background:#fff3e0;color:#c07000}
 .leaflet-tooltip.map-label.ranger-label{background:#efe7fa;color:#5a3fa0;font-weight:700}
@@ -1091,17 +1120,44 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 
 <div id="content" style="display:none">
 
- <!-- NOTES -->
-<!-- NOTES -->
-  <div class="tab-pane active" id="tab-notes">
+  <!-- HOME (the landing screen; deliberately not a menu tab) -->
+  <div class="tab-pane active" id="tab-home"><div class="hm-wrap">
     <!-- ── BROADCAST MESSAGE (shown when set by admin) ── -->
     <div id="broadcastBanner" style="display:none;margin:14px 16px 0;padding:13px 16px;background:var(--warn-bg);border-left:4px solid var(--amber);border-radius:var(--r-sm)">
       <div style="font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--amber);margin-bottom:4px">📢 Message from Tomas</div>
       <div id="broadcastText" style="font-size:16px;color:var(--ink);line-height:1.6"></div>
     </div>
-    <!-- ── GREETING — shown above My Notes title ── -->
-    <div id="notesGreeting" style="padding:20px 20px 0;font-family:var(--font-d);font-size:28px;font-weight:300;font-style:italic;color:var(--stone);line-height:1.3"></div>
+    <div class="hm-hero">
+      <div id="notesGreeting" class="hm-hi"></div>
+      <div class="hm-tag">A garden in every Los Angeles school.</div>
+    </div>
     <div id="homeAvail" class="home-avail" style="display:none"></div>
+    <div class="hm-card" id="hmIgCard">
+      <div class="hm-h"><span>📸 Latest from @enrichlagardens</span><a href="https://www.instagram.com/enrichlagardens/" target="_blank" rel="noopener">Follow →</a></div>
+      <div class="hm-ig" id="hmIg"></div>
+      <div class="hm-note" id="hmIgErr" style="display:none"></div>
+    </div>
+    <div class="hm-card" id="hmShare">
+      <div class="hm-h"><span>🌿 Share a moment</span></div>
+      <div class="hm-sub">Garden looking good today? Post it and tag us so we can feature you!</div>
+      <div class="hm-chips" id="hmChips"></div>
+      <textarea class="hm-cap" id="hmCap" rows="3" placeholder="Pick an idea above, or write your own caption…"></textarea>
+      <button type="button" class="hm-btn" onclick="hmShareGo()">📸 Copy caption &amp; open Instagram</button>
+      <div class="hm-note">Always tag <b>@enrichlagardens</b>. Please keep students' faces out of photos, and only post where your school allows it.</div>
+    </div>
+    <div class="hm-card" id="hmFactCard" style="display:none">
+      <div class="hm-h"><span>🌱 Did you know?</span><span class="hm-lnk" onclick="_hmRenderFact(true)">Another →</span></div>
+      <div class="hm-fact" id="hmFact"></div>
+    </div>
+    <div class="hm-card" id="hmNotesCard" style="display:none">
+      <div class="hm-h"><span>📋 My Notes</span><span class="hm-lnk" onclick="switchTab('notes')">Open →</span></div>
+      <div class="hm-nprev" id="hmNotesPrev" onclick="switchTab('notes')"></div>
+    </div>
+    <div class="hm-bot"></div>
+  </div></div>
+
+  <!-- NOTES -->
+  <div class="tab-pane" id="tab-notes">
     <div class="page-header">
       <span class="page-title">My Notes</span>
       <span class="notes-status" id="notesSaveStatus"></span>
@@ -2701,10 +2757,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.51';
+const APP_VERSION='v12.52';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-11-30 3:45 PM PT - Quotes: add a new quote item right from the quote form';
+const BUILD_STAMP='2026-11-30 6:40 PM PT - New Home screen: Instagram feed, Share a moment, notes preview';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -2983,7 +3039,7 @@ const DATA_SCHOOLS_ADJUST_FIELDS = {
 let mapInited=false;
 let _plantSearchTimer=null;
 /* ── PERFORMANCE: active-tab tracking ── */
-let _activeTab='notes';
+let _activeTab='home';
 const _tabDirty={schools:false,rangers:false,people:false,chores:false,action:false,operations:false,reach:false};
 let _humansLoaded=false;  // true once humans phase-2 fetch completes
 
@@ -4055,6 +4111,116 @@ function _renderHomeAvail(){
   el.innerHTML=h;el.style.display='block';
   if(!_SUB.loaded&&!_SUB.loading&&typeof loadSubs==='function')loadSubs(false);
 }
+// ── Home screen (v12.52): Instagram strip, Share a moment, notes preview, fun fact ──
+const HM_IG_HANDLE='enrichlagardens';
+const HM_IG_TAGS='#EnrichLA #GardenRangerOnDuty';
+const HM_IG_CK='rr_igfeed_v1';
+const HM_IG_FRESH_MS=10*60*1000;
+const HM_PROMPTS=[
+  ['🌸 What is blooming','What is blooming in our school garden this week 🌸'],
+  ['🐝 Wildlife spotted','Look who showed up to the garden today 🐝🦋'],
+  ['🥕 Harvest time','Fresh from the school garden 🥕'],
+  ['✨ Before & after','Before and after: a garden glow-up ✨'],
+  ['🙌 Ranger at work','Garden Ranger on duty 🙌'],
+  ['🌱 Something new','Something new is growing 🌱']
+];
+let _hmIgItems=[],_hmIgAt=0,_hmIgLoading=false,_hmFactT=null,_hmChipsDone=false;
+function _hmOnShow(){
+  try{_hmRenderNotes();}catch(e){}
+  try{_hmRenderFact();}catch(e){}
+  try{_hmInitShare();}catch(e){}
+  try{hmLoadIg();}catch(e){}
+}
+function _hmSafeUrl(u){u=String(u||'');return /^https:\/\//i.test(u)?u:'';}
+function _hmIgSkeleton(){
+  const el=document.getElementById('hmIg');if(!el)return;
+  let h='';for(let i=0;i<5;i++)h+='<div class="hm-ph"></div>';
+  el.innerHTML=h;
+}
+function _hmIgPaint(){
+  const el=document.getElementById('hmIg');if(!el)return;
+  const url='https://www.instagram.com/'+HM_IG_HANDLE+'/';
+  if(!_hmIgItems.length){
+    el.innerHTML='<a class="hm-more" href="'+url+'" target="_blank" rel="noopener" style="flex:1 1 auto;height:96px">See our latest photos on Instagram →</a>';
+    return;
+  }
+  el.innerHTML=_hmIgItems.map(x=>{
+    const t=_hmSafeUrl(x.thumb),u=_hmSafeUrl(x.url);if(!t||!u)return '';
+    return '<a href="'+ea(u)+'" target="_blank" rel="noopener"><img loading="lazy" decoding="async" alt="" src="'+ea(t)+'" onerror="this.parentNode.style.display=\'none\'">'+(x.type==='VIDEO'?'<span class="hm-vid">▶ Reel</span>':'')+'</a>';
+  }).join('')+'<a class="hm-more" href="'+url+'" target="_blank" rel="noopener">See more →</a>';
+}
+function hmLoadIg(){
+  const el=document.getElementById('hmIg');if(!el)return;
+  // Show whatever we already have instantly; fetch fresh posts quietly in the background
+  if(!_hmIgItems.length){
+    try{const c=JSON.parse(localStorage.getItem(HM_IG_CK)||'null');if(c&&Array.isArray(c.items)&&c.items.length){_hmIgItems=c.items;_hmIgAt=Number(c.at)||0;}}catch(e){}
+    if(_hmIgItems.length)_hmIgPaint();else _hmIgSkeleton();
+  }
+  if(!CFG.URL||_hmIgLoading)return;
+  if(_hmIgItems.length&&Date.now()-_hmIgAt<HM_IG_FRESH_MS)return;
+  _hmIgLoading=true;
+  // Wait a moment so the schools data gets the network first
+  setTimeout(()=>{
+    gasPost({action:'instagramFeed'}).then(r=>{
+      const er=document.getElementById('hmIgErr');
+      if(r&&r.ok&&Array.isArray(r.items)&&r.items.length){
+        _hmIgItems=r.items;_hmIgAt=Date.now();
+        try{localStorage.setItem(HM_IG_CK,JSON.stringify({at:_hmIgAt,items:r.items}));}catch(e){}
+        if(er)er.style.display='none';
+        _hmIgPaint();
+      }else{
+        if(!_hmIgItems.length)_hmIgPaint();
+        // Only the admin sees why the feed is not loading
+        if(er&&SESSION&&SESSION.accessLevel===1){er.textContent='Admin note: feed not loading - '+((r&&r.error)||'no posts returned')+'.';er.style.display='block';}
+      }
+    }).catch(()=>{if(!_hmIgItems.length)_hmIgPaint();}).finally(()=>{_hmIgLoading=false;});
+  },_hmIgItems.length?0:1200);
+}
+function _hmInitShare(){
+  if(_hmChipsDone)return;
+  const c=document.getElementById('hmChips');if(!c)return;
+  c.innerHTML=HM_PROMPTS.map((p,i)=>'<button type="button" class="hm-chip" data-i="'+i+'" onclick="hmPick('+i+')">'+escHtml(p[0])+'</button>').join('');
+  _hmChipsDone=true;
+}
+function hmPick(i){
+  const ta=document.getElementById('hmCap');if(!ta||!HM_PROMPTS[i])return;
+  ta.value=HM_PROMPTS[i][1]+'\n\n@'+HM_IG_HANDLE+' '+HM_IG_TAGS;
+  document.querySelectorAll('#hmChips .hm-chip').forEach(b=>b.classList.toggle('on',Number(b.dataset.i)===i));
+}
+function hmShareGo(){
+  const ta=document.getElementById('hmCap');if(!ta)return;
+  let t=ta.value.trim();
+  if(!t)t='Garden time!';
+  if(t.toLowerCase().indexOf('@'+HM_IG_HANDLE)<0)t+='\n\n@'+HM_IG_HANDLE+' '+HM_IG_TAGS;
+  ta.value=t;
+  const done=()=>{try{showToast('Caption copied - paste it into your Instagram post');}catch(e){}};
+  const fallback=()=>{try{ta.select();ta.setSelectionRange(0,99999);document.execCommand('copy');done();}catch(e){}};
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done).catch(fallback);else fallback();
+  }catch(e){fallback();}
+  // Opens the Instagram app on phones, instagram.com on a computer
+  setTimeout(()=>{try{window.open('https://www.instagram.com/','_blank','noopener');}catch(e){}},350);
+}
+function _hmRenderNotes(){
+  const card=document.getElementById('hmNotesCard'),pv=document.getElementById('hmNotesPrev');
+  if(!card||!pv||!SESSION)return;
+  // Only offer the shortcut when this person actually has a Notes tab
+  if(!document.querySelector('.nav-btn[data-tab="notes"]')){card.style.display='none';return;}
+  const ta=document.getElementById('notesArea');
+  let t=ta&&ta.value!==''?ta.value:(localStorage.getItem('rr_notes_'+SESSION.email)||'');
+  t=String(t).trim();
+  pv.classList.toggle('empty',!t);
+  pv.textContent=t?t.slice(0,300):'Tap to jot down reminders, to-dos, ideas…';
+  card.style.display='block';
+}
+function _hmRenderFact(again){
+  const card=document.getElementById('hmFactCard'),el=document.getElementById('hmFact');
+  if(!card||!el)return;
+  if(!_threads||!_threads.length){card.style.display='none';return;}
+  if(again||!_hmFactT||!_threads.find(x=>x===_hmFactT))_hmFactT=_threads[Math.floor(Math.random()*_threads.length)];
+  el.innerHTML=_threadText(_hmFactT);
+  card.style.display='block';
+}
 function setGreeting(){
   const el=document.getElementById('notesGreeting');
   if(!el||!SESSION)return;
@@ -4189,7 +4355,7 @@ function showApp(){
   if(bs)bs.textContent='Built: '+BUILD_STAMP;
   if(lvl===1)_showBackendBuild();
   const flr=document.getElementById('forceLogoutRow');if(flr)flr.style.display=lvl===1?'block':'none';
-  switchTab('notes');
+  switchTab('home');
   setGreeting();
   loadNotes();
   loadData();
@@ -4202,7 +4368,7 @@ function showApp(){
 
 /* ═══ API ═══ */
 // Background polls that should never pop the garden thread card
-const _BUSY_SILENT=new Set(['publicMediaStart','publicMediaChunk','uploadPublicMedia','getInterviews','logActivity','getActivity','getAppSettings','getThreads','getAiSummaries','aiSummaryStatus','getMyLocation','acctGetData','acctGetQuote']);
+const _BUSY_SILENT=new Set(['publicMediaStart','publicMediaChunk','uploadPublicMedia','getInterviews','logActivity','getActivity','getAppSettings','getThreads','instagramFeed','getAiSummaries','aiSummaryStatus','getMyLocation','acctGetData','acctGetQuote']);
 async function gasPost(payload){
   const quiet=_BUSY_SILENT.has(payload&&payload.action);
   if(!quiet)rrBusyStart();
@@ -4960,6 +5126,7 @@ function loadThreads(){
       _threads=r.threads.filter(t=>t&&t.name&&t.content);
       try{localStorage.setItem(THREADS_CK,JSON.stringify(_threads));}catch(e){}
       if(_activeTab==='threads')renderThreads();
+      if(_activeTab==='home')try{_hmRenderFact();}catch(e){}
     }else if(_activeTab==='threads'&&!_threads.length){const el=document.getElementById('threadList');if(el)el.innerHTML='<div class="sub-meta" style="padding:14px 0;text-align:center">'+escHtml((r&&r.error)||'Could not load threads.')+'</div>';}
   }).catch(()=>{}).finally(()=>{_threadsLoading=null;});
   return _threadsLoading;
@@ -5461,7 +5628,7 @@ function _resyncOwnAccessLevel(){
   // the actual rendered nav (which buildNav just rebuilt above) rather than
   // re-deriving the rules here, since it already encodes both the hardcoded
   // per-level structure and the Nav Visibility toggles.
-  if(!document.querySelector('.nav-btn[data-tab="'+_activeTab+'"]')){
+  if(_activeTab!=='home'&&!document.querySelector('.nav-btn[data-tab="'+_activeTab+'"]')){
     const fallback=document.querySelector('#navRow1 .nav-btn')||document.querySelector('.nav-btn');
     switchTab(fallback?fallback.dataset.tab:'notes');
   }
@@ -13552,8 +13719,8 @@ function _navHome(){
   const overlay=document.getElementById('detail-overlay');
   if(overlay&&overlay.classList.contains('open'))closeDetailImmediate();
   _tabHistory=[];
-  _navigatingBack=true;switchTab('notes');_navigatingBack=false;
-  try{history.pushState({rrNav:true,tab:'notes'},'','');}catch(e){}
+  _navigatingBack=true;switchTab('home');_navigatingBack=false;
+  try{history.pushState({rrNav:true,tab:'home'},'','');}catch(e){}
   _updateNavUtilBar();
 }
 window.addEventListener('popstate',()=>{
@@ -13588,7 +13755,7 @@ function navTap(tab){
 function switchTab(tab,initMapFlag=false){
   if(tab==='operations'&&SESSION&&SESSION.accessLevel>=3)tab='schools';
   if(tab==='cabin'&&SESSION&&SESSION.accessLevel>=3)tab='schools';
-  if(SESSION&&SESSION.l25&&!['schools','map','chores','notes'].includes(tab))tab='schools';
+  if(SESSION&&SESSION.l25&&!['home','schools','map','chores','notes'].includes(tab))tab='schools';
   const ct=document.getElementById("content");if(ct)ct.scrollTop=0;
   if(tab!=='operations')_exitSmartMapFullscreen();
   if(tab!=='map')_exitMapFullscreen();
@@ -13601,7 +13768,7 @@ function switchTab(tab,initMapFlag=false){
   if(!document.querySelector('.nav-btn[data-tab="'+tab+'"]')&&(tab==='quotes'||tab==='data')){const _nbo=document.getElementById('nav_operations');if(_nbo)_nbo.classList.add('active');}
   if(tab==='quotes'||tab==='data')_opsTreePaint();
   document.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
-  document.getElementById('searchbar').style.display=(tab==='notes'||tab==='reach'||tab==='threads'||tab==='projects'||tab==='quotes'||tab==='cabin')?'none':'block';
+  document.getElementById('searchbar').style.display=(tab==='home'||tab==='notes'||tab==='reach'||tab==='threads'||tab==='projects'||tab==='quotes'||tab==='cabin')?'none':'block';
   if(tab==='map'||initMapFlag){
     setTimeout(()=>{
       initMap();if(_leafletMap)_leafletMap.invalidateSize();updateMapFilterCounts();
@@ -13631,6 +13798,7 @@ function switchTab(tab,initMapFlag=false){
     const _db=document.getElementById('actDebugBtn');
     if(_db)_db.style.display=(SESSION&&SESSION.accessLevel===1)?'':'none';
   }
+  if(tab==='home')_hmOnShow();
   if(tab==='notes'){const ta=document.getElementById('notesArea');if(ta)setTimeout(()=>ta.focus(),80);}
   // Render this tab if it has pending data changes
   if(_tabDirty[tab])_renderDirtyTab(tab);
@@ -15352,6 +15520,7 @@ async function loadNotes(){
       localStorage.setItem('rr_notes_'+SESSION.email,res.notes||'');
     }
   }catch(e){}
+  try{_hmRenderNotes();}catch(e){}
 }
 
 function onNotesInput(){
@@ -15661,6 +15830,7 @@ function _applyAppSettings(){
   {const wt=document.getElementById('wideLayoutToggle');if(wt)wt.checked=!document.documentElement.classList.contains('rr-narrow');}
   // Rebuild nav so tabs (incl. Plants) reflect current Nav Visibility settings
   buildNav(lvl);
+  try{_hmRenderNotes();}catch(e){}
   // If the tab currently on screen no longer has a nav button after that
   // rebuild — e.g. an admin just turned Rangers off for this person's level
   // via the Nav Visibility panel — evict off it immediately instead of
@@ -15668,7 +15838,7 @@ function _applyAppSettings(){
   // it but also no push away from it. This is the fix for a real privacy gap:
   // hiding a nav button alone does nothing for a session already mid-render
   // on that tab.
-  if(_activeTab&&!document.querySelector('.nav-btn[data-tab="'+_activeTab+'"]')){
+  if(_activeTab&&_activeTab!=='home'&&!document.querySelector('.nav-btn[data-tab="'+_activeTab+'"]')){
     const fallback=document.querySelector('#navRow1 .nav-btn')||document.querySelector('.nav-btn');
     switchTab(fallback?fallback.dataset.tab:'notes');
   }else if(_activeTab){

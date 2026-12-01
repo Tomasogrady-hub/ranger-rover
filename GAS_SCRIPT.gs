@@ -997,6 +997,7 @@ function _doPostRoute(e) {
       case 'getIncoming':               return respond(handleGetIncoming(p));
       case 'saveInstagram':             return respond(handleSaveInstagram(p));
       case 'instagramStatus':           return respond(handleInstagramStatus(p));
+      case 'instagramFeed':             return respond(handleInstagramFeed(p));
       case 'setIncomingStatus':         return respond(handleSetIncomingStatus(p));
       case 'publicInterviewInfo':       return respond(handlePublicInterviewInfo(p));
       case 'publicInterviewChoose':     return respond(handlePublicInterviewChoose(p));
@@ -11334,6 +11335,26 @@ function handleSaveInstagram(p) {
     return { ok: true, status: pr.getProperty('ig_status') };
   } catch (e) { return { ok: false, error: e.message }; }
 }
+// ── Instagram feed for the app Home screen: latest public posts, cached 20 min so Home stays fast ──
+function handleInstagramFeed(p) {
+  try {
+    var cache = CacheService.getScriptCache(), hit = cache.get('ig_feed_v1');
+    if (hit) return JSON.parse(hit);
+    var pr = _igProps(), token = pr.getProperty('ig_token');
+    if (!token) return { ok: false, error: 'Instagram is not connected (Settings, Level 1)' };
+    var fields = 'id,media_type,media_url,thumbnail_url,permalink,caption,timestamp', j;
+    if (/^IG/.test(token)) { token = _igRefreshMaybe(token); j = _igGet('me/media?limit=12&fields=' + fields, token); }
+    else { j = _fbGet((pr.getProperty('ig_id') || IG_DEFAULT_ID) + '/media?limit=12&fields=' + fields, token); }
+    var items = (j.data || []).map(function(m){
+      var thumb = m.media_type === 'VIDEO' ? (m.thumbnail_url || '') : (m.media_url || m.thumbnail_url || '');
+      return { id: m.id, type: m.media_type, thumb: thumb, url: m.permalink, caption: String(m.caption || '').slice(0, 140), ts: m.timestamp };
+    }).filter(function(x){ return x.thumb && x.url; }).slice(0, 9);
+    var out = { ok: true, items: items };
+    if (items.length) cache.put('ig_feed_v1', JSON.stringify(out), 1200);
+    return out;
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
 function handleInstagramStatus(p) {
   try {
     var people = _subPeople(); _ivAdmin(p, people);
