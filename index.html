@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.54 -->
+<!-- v12.55 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2757,10 +2757,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.54';
+const APP_VERSION='v12.55';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-05 2:50 AM PT - Quotes: New quote now asks Single or Multiple; Multiple creates one quote per chosen school and can email them all';
+const BUILD_STAMP='2026-12-05 3:23 AM PT - Quotes: Multiple school list loads itself and shows a retry if the server cannot be reached';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4994,6 +4994,7 @@ function qtNewToggle(show,edit){
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${_qtMulti?'Create quotes':isEdit?'Save changes':'Save'}</button>${_qtMulti?'':`<button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button>`}<button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div></div>`;
     _qtLocRender();
     _qtApplyType();
+    if(_qtMulti)_qtMultiFill();
     if(edit){
       const ids=new Set((edit.itemIds||[]).map(String));
       const qm=edit.itemQty||{};
@@ -5063,20 +5064,46 @@ function _qtPrincipalOf(s){
   if(!pe){pe=String(sf(s,'Principal Email Raw')||'').trim();nm=(String(sf(s,'Principal First Name Raw')||'')+' '+String(sf(s,'Principal Last Name Raw')||'')).trim();}
   return {name:(nm&&nm!==pe)?nm:'',email:pe};
 }
-function _qtMultiPickerHtml(lab,inp){
-  const seen={},rows=[],types={};
+function _qtMultiRows(){
+  const seen={},rows=[];
   (DATA.sites||[]).forEach(s=>{
     const n=String(sf(s,'Name','name')||'').trim();if(!n||seen[n])return;seen[n]=1;
-    const t=String(sf(s,'Type','type')||'').trim();if(t)types[t]=1;
-    rows.push({n:n,t:t,e:_qtPrincipalOf(s).email});
+    rows.push({n:n,t:String(sf(s,'Type','type')||'').trim(),e:_qtPrincipalOf(s).email});
   });
-  rows.sort((a,b)=>a.n.localeCompare(b.n));
-  const list=rows.map(r=>`<label class="qt-ms" data-n="${ea(r.n.toLowerCase())}" data-t="${ea(r.t)}" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><input type="checkbox" value="${ea(r.n)}" data-e="${ea(r.e)}" onchange="_qtMultiCount()" style="margin-top:3px"><span style="flex:1;min-width:0">${escHtml(r.n)}${r.e?'':' <span style="font-size:11px;color:var(--danger)">no principal email</span>'}</span></label>`).join('');
-  const typeOpts='<option value="">All types</option>'+Object.keys(types).sort().map(t=>`<option value="${ea(t)}">${escHtml(t)}</option>`).join('');
+  rows.sort((a,b)=>a.n.localeCompare(b.n));return rows;
+}
+// Fills (or refills) the school list and the type filter. Keeps ticks and filters, so it is safe to call again when the school list arrives late.
+function _qtMultiFill(msg){
+  const box=document.getElementById('qtMList');if(!box)return;
+  const keep=new Set([...box.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value));
+  const rows=_qtMultiRows();
+  if(!rows.length){
+    box.innerHTML=msg||'<div style="padding:10px 0"><div class="spinner"></div><div class="sub-meta" style="text-align:center">Loading schools…</div></div>';
+    return;
+  }
+  box.innerHTML=rows.map(r=>`<label class="qt-ms" data-n="${ea(r.n.toLowerCase())}" data-t="${ea(r.t)}" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><input type="checkbox" value="${ea(r.n)}" data-e="${ea(r.e)}"${keep.has(r.n)?' checked':''} onchange="_qtMultiCount()" style="margin-top:3px"><span style="flex:1;min-width:0">${escHtml(r.n)}${r.e?'':' <span style="font-size:11px;color:var(--danger)">no principal email</span>'}</span></label>`).join('');
+  const ts=document.getElementById('qtMType');
+  if(ts){const cur=ts.value,types={};rows.forEach(r=>{if(r.t)types[r.t]=1;});ts.innerHTML='<option value="">All types</option>'+Object.keys(types).sort().map(t=>`<option value="${ea(t)}">${escHtml(t)}</option>`).join('');ts.value=cur;}
+  _qtMultiFilter();_qtMultiCount();
+}
+let _qtMLoading=false;
+async function _qtMultiLoad(){
+  if(_qtMLoading)return;_qtMLoading=true;
+  _qtMultiFill();
+  try{
+    const r=await fetch(_gq('core'));const j=await r.json();
+    if(j&&j.sites&&j.sites.length){DATA.sites=j.sites;DATA._grp=_grp();try{localStorage.setItem(CFG.CK,JSON.stringify(DATA));}catch(e){}}
+  }catch(e){}
+  _qtMLoading=false;
+  if(_qtMultiRows().length)_qtMultiFill();
+  else _qtMultiFill('<div style="padding:10px 0;text-align:center"><div class="sub-meta" style="color:var(--danger)">Could not load the school list. The app could not reach its server.</div><button type="button" class="settings-btn" style="margin:8px 0 0" onclick="_qtMultiLoad()">Try again</button></div>');
+}
+function _qtMultiPickerHtml(lab,inp){
   const sm='margin:0;padding:6px 12px;font-size:13px';
+  if(!_qtMultiRows().length)setTimeout(_qtMultiLoad,0);
   return `<label ${lab}>Schools (choose one or more)</label>
-      <div style="display:flex;gap:8px"><input id="qtMSearch" ${inp} type="search" style="flex:1;min-width:0;margin-bottom:8px" placeholder="Search schools" oninput="_qtMultiFilter()"><select id="qtMType" ${inp} style="flex:1;min-width:0;margin-bottom:8px" onchange="_qtMultiFilter()">${typeOpts}</select></div>
-      <div id="qtMList" style="max-height:260px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px">${list||'<div class="sub-meta" style="padding:8px 0">No schools loaded yet.</div>'}</div>
+      <div style="display:flex;gap:8px"><input id="qtMSearch" ${inp} type="search" style="flex:1;min-width:0;margin-bottom:8px" placeholder="Search schools" oninput="_qtMultiFilter()"><select id="qtMType" ${inp} style="flex:1;min-width:0;margin-bottom:8px" onchange="_qtMultiFilter()"><option value="">All types</option></select></div>
+      <div id="qtMList" style="max-height:260px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px"></div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 8px"><div id="qtMCount" class="sub-meta" style="margin:0;flex:1;min-width:120px">0 schools chosen</div>
         <button type="button" class="settings-btn" style="${sm}" onclick="_qtMultiAll(true)">Select shown</button><button type="button" class="settings-btn" style="${sm};background:var(--mist);color:var(--ink)" onclick="_qtMultiAll(false)">Clear all</button></div>
       <div class="sub-meta" style="margin:-4px 0 8px">Each quote goes to that school's principal. A school with no principal email can still be sent through Reach.</div>`;
