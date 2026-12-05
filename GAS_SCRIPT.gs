@@ -9781,6 +9781,8 @@ function _acctNext(prefix, sh, m, header) {
     var mt = re.exec(String(v[i][0]));
     if (mt && Number(mt[1]) > max) max = Number(mt[1]);
   }
+  // Quotes only: in 2026 numbering jumps to Q-2026-5102 and carries on from there (set Dec 5 2026).
+  if (prefix === 'Q' && yr === 2026 && max < 5101) max = 5101;
   return prefix + '-' + yr + '-' + ('0000' + (max + 1)).slice(-4);
 }
 function _acctIso(d) {
