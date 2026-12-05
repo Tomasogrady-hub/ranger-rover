@@ -73,7 +73,7 @@
   }
   // Ask the live deployment where the newest backend is (old deployments keep old code)
   var resolved = raw(GAS_URL, 'getAppSettings').then(function(r){
-    if (r && r.gasUrl && r.gasUrl !== GAS_URL) GAS_URL = r.gasUrl;
+    if (false && r && r.gasUrl && r.gasUrl !== GAS_URL) GAS_URL = r.gasUrl;
   }).catch(function(){});
   $('f').addEventListener('submit', function(ev){
     ev.preventDefault();

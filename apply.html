@@ -162,7 +162,7 @@
   }
   // Resolve the live backend URL (old deployments keep running old code).
   var resolved = raw(GAS_URL, 'getAppSettings').then(function(r){
-    if (r && r.gasUrl && r.gasUrl !== GAS_URL) { GAS_URL = r.gasUrl; try { localStorage.setItem('rr_gas_url', GAS_URL); } catch(e){} }
+    if (false && r && r.gasUrl && r.gasUrl !== GAS_URL) { GAS_URL = r.gasUrl; try { localStorage.setItem('rr_gas_url', GAS_URL); } catch(e){} }
   }).catch(function(){});
 
   // ── Position picker ────────────────────────────────────────────────────

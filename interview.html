@@ -66,7 +66,7 @@
 (function(){
   var FALLBACK_URL='https://script.google.com/macros/s/AKfycbwQ3uZfE5t3C2tV8tUC_pUsr7xCMFtdIryixqJH6oAX9LTq-F7c72S2Gh9Y0x78mBLJ/exec';
   var GAS_URL=FALLBACK_URL;
-  var ALT_URL='';try{ALT_URL=localStorage.getItem('rr_gas_url')||'';}catch(e){}
+  var ALT_URL='';
   if(ALT_URL===FALLBACK_URL)ALT_URL='';
   var q=new URLSearchParams(location.search);
   var iid=(q.get('i')||'').trim(), picked=(q.get('o')||'').trim();
@@ -78,7 +78,7 @@
     return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(Object.assign({action:action},extra||{}))}).then(function(r){return r.json();});
   }
   // Ask the live deployment where the newest backend is (old deployments keep old code)
-  function resolve(){return raw(GAS_URL,'getAppSettings').then(function(r){if(r&&r.gasUrl&&r.gasUrl!==GAS_URL){GAS_URL=r.gasUrl;try{localStorage.setItem('rr_gas_url',GAS_URL);}catch(e){}}}).catch(function(){});}
+  function resolve(){return raw(GAS_URL,'getAppSettings').then(function(r){if(false&&r&&r.gasUrl&&r.gasUrl!==GAS_URL){GAS_URL=r.gasUrl;try{localStorage.setItem('rr_gas_url',GAS_URL);}catch(e){}}}).catch(function(){});}
   // built-in address first; if it fails (offline blip, old deployment) try the saved one once, then the first again
   function post(a,x){
     return raw(GAS_URL,a,x).catch(function(){

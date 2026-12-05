@@ -86,7 +86,7 @@
   }
 
   if(!Q||!T){bad('This link is not valid.');return;}
-  raw('getAppSettings').then(function(r){if(r&&r.gasUrl&&r.gasUrl!==GAS_URL){GAS_URL=r.gasUrl;try{localStorage.setItem('rr_gas_url',GAS_URL);}catch(e){}}}).catch(function(){})
+  raw('getAppSettings').then(function(r){if(false&&r&&r.gasUrl&&r.gasUrl!==GAS_URL){GAS_URL=r.gasUrl;try{localStorage.setItem('rr_gas_url',GAS_URL);}catch(e){}}}).catch(function(){})
   .then(function(){return raw('publicQuoteInfo',{q:Q,t:T});})
   .then(function(r){if(!r||!r.ok){bad(r&&r.error);return;}render(r);})
   .catch(function(){bad();});

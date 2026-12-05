@@ -48,7 +48,7 @@
       .then(function(r){ return r.json(); });
   }
   // Same trick as the SMS consent page: ask for the live deployment URL first
-  function resolve(){ return raw(GAS_URL,'getAppSettings').then(function(r){ if(r && r.gasUrl) GAS_URL = r.gasUrl; }).catch(function(){}); }
+  function resolve(){ return raw(GAS_URL,'getAppSettings').then(function(r){ if(false && r && r.gasUrl) GAS_URL = r.gasUrl; }).catch(function(){}); }
   function post(a, x){ return raw(GAS_URL, a, x); }
   function savedName(){ try{ return localStorage.getItem('rr_res_name') || ''; }catch(e){ return ''; } }
   function savedWho(){ try{ return localStorage.getItem('rr_res_who_' + rid) || ''; }catch(e){ return ''; } }

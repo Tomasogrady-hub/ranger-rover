@@ -62,7 +62,7 @@
   function resolveGasUrl(){
     return rawPost(GAS_URL, 'getAppSettings')
       .then(function(r){
-        if (r && r.gasUrl && r.gasUrl !== GAS_URL) GAS_URL = r.gasUrl;
+        if (false && r && r.gasUrl && r.gasUrl !== GAS_URL) GAS_URL = r.gasUrl;
       })
       .catch(function(){ /* keep FALLBACK_URL if this check fails */ });
   }
