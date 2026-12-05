@@ -890,6 +890,8 @@ function _doPostRoute(e) {
       case 'acctUpdateQuote':  return respond(handleAcctUpdateQuote(p));
       case 'acctSendQuote':    return respond(handleAcctSendQuote(p));
       case 'acctQuoteContacts': return respond(handleAcctQuoteContacts(p));
+      case 'acctBatchRecipients': return respond(handleAcctBatchRecipients(p));
+      case 'acctSendQuoteMulti': return respond(handleAcctSendQuoteMulti(p));
       case 'cleanEmailText':   return respond(handleCleanEmailText(p));
       case 'acctAddQuoteItem': return respond(handleAcctAddQuoteItem(p));
       case 'acctDeleteQuote':  return respond(handleAcctDeleteQuote(p));
@@ -9844,7 +9846,7 @@ function _acctQuoteShape(o) {
     id: String(o['Quote #'] || ''), date: _acctIso(o['Date']), validUntil: _acctIso(o['Valid Until']),
     category: String(o['Category'] || ''), site: String(o['Site'] || ''), contactName: String(o['Contact Name'] || ''),
     contactEmail: String(o['Contact Email'] || ''), scope: String(o['Scope'] || ''), total: Number(o['Total']) || 0,
-    status: String(o['Status'] || ''), sentDate: _acctIso(o['Sent Date']), approvedDate: _acctIso(o['Approved Date']),
+    status: String(o['Status'] || ''), sentDate: _acctIso(o['Sent Date']), createdAt: (o['Date'] instanceof Date ? o['Date'].getTime() : 0), sentAt: (o['Sent Date'] instanceof Date ? o['Sent Date'].getTime() : 0), approvedDate: _acctIso(o['Approved Date']),
     po: String(o['PO #'] || ''), pdf: String(o['PDF Link'] || ''), notes: String(o['Internal Comments'] || o['Notes'] || ''),
     summary: String(o['Summary'] || ''), form: String(o['Form'] || ''), location: String(o['Location'] || ''),
     format: String(o['Format'] || ''), docLink: String(o['Doc Link'] || ''), items: String(o['Items'] || ''),
@@ -9884,7 +9886,8 @@ function handleAcctGetData(p) {
     if (quotes.length > 400) quotes = quotes.slice(0, 400);
     var qitems = []; try { qitems = _acctQuoteItems(); } catch (e2) {}
     var forms = {}; Object.keys(ACCT_QUOTE_FORMS).forEach(function (k) { forms[k] = ACCT_QUOTE_FORMS[k].map(function (f) { return f.name; }); });
-    return { ok: true, items: items, quotes: quotes, qitems: qitems, forms: forms };
+    var formDocs = {}; Object.keys(ACCT_QUOTE_FORMS).forEach(function (k) { formDocs[k] = ACCT_QUOTE_FORMS[k].map(function (f) { return { name: f.name, id: f.id }; }); });
+    return { ok: true, items: items, quotes: quotes, qitems: qitems, forms: forms, formDocs: formDocs };
   } catch (e) { return { ok: false, error: e.message }; }
 }
 
@@ -10921,6 +10924,60 @@ function handleAcctSendQuote(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   try { return { ok: true, quote: _acctSendQuote(String(p.id || '')) }; }
   catch (e) { return { ok: false, error: e.message }; }
+}
+
+// ── Email several quotes at once (v12.57) ────────────────────────────────────
+// mode: principal | psaa | psaa1 | psaa12  = Principal, + School Administrative Assistant, + Main Contact 1, + Main Contact 2
+// (the SAA / Main Contact columns on the Sites sheet, not people with those roles). "Principal" is the quote's own contact
+// email (the principal unless it was changed); if the quote has none, the Sites sheet's principal is used.
+var ACCT_RECIP_MODES = { principal: ['principal'], psaa: ['principal', 'saa'], psaa1: ['principal', 'saa', 'mc1'], psaa12: ['principal', 'saa', 'mc1', 'mc2'] };
+function _acctSiteRecipientMap() {
+  var emailRe = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, out = {};
+  var sv = SpreadsheetApp.openById(SITES_ID).getSheetByName('Sites').getDataRange().getValues(), sh = sv[0], ni = sh.indexOf('Name');
+  if (ni < 0) throw new Error('The Sites sheet has no Name column.');
+  var ix = { pr: sh.indexOf('Principal Email Raw'), p: sh.indexOf('Principal'), saa: sh.indexOf('School Administrative Assistant'), mc1: sh.indexOf('Main Contact 1'), mc2: sh.indexOf('Main Contact 2') };
+  function em(row, i) { return i < 0 ? [] : (String(row[i] || '').match(emailRe) || []); }
+  for (var r = 1; r < sv.length; r++) {
+    var key = String(sv[r][ni] || '').trim().toLowerCase();
+    if (!key || out[key]) continue;
+    var pr = em(sv[r], ix.pr); if (!pr.length) pr = em(sv[r], ix.p);
+    out[key] = { principal: pr, saa: em(sv[r], ix.saa), mc1: em(sv[r], ix.mc1), mc2: em(sv[r], ix.mc2) };
+  }
+  return out;
+}
+function _acctRecipients(site, mode, quoteEmail, map) {
+  var spec = ACCT_RECIP_MODES[mode] || ACCT_RECIP_MODES.principal, rec = map[String(site || '').trim().toLowerCase()] || {}, seen = {}, list = [];
+  function add(e) { e = String(e || '').trim().toLowerCase(); if (e && !seen[e]) { seen[e] = 1; list.push(e); } }
+  var own = String(quoteEmail || '').match(/[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+  spec.forEach(function (k) {
+    if (k === 'principal') { (own.length ? own : (rec.principal || [])).forEach(add); }
+    else (rec[k] || []).forEach(add);
+  });
+  return list;
+}
+function handleAcctBatchRecipients(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var ids = (p.ids || []).map(String).slice(0, 400), mode = String(p.mode || 'principal'), want = {};
+    ids.forEach(function (x) { want[x] = 1; });
+    var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), v = Q.getDataRange().getValues();
+    var ci = qm['Quote #'] - 1, si = qm['Site'] - 1, ei = qm['Contact Email'] - 1, map = _acctSiteRecipientMap(), out = {};
+    for (var r = 1; r < v.length; r++) {
+      var id = String(v[r][ci] || '');
+      if (want[id]) out[id] = _acctRecipients(v[r][si], mode, v[r][ei], map);
+    }
+    return { ok: true, recipients: out };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleAcctSendQuoteMulti(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var q = String(p.id || ''), mode = String(p.mode || 'principal');
+    var m = _acctMailParts(q), list = _acctRecipients(m.o['Site'], mode, m.o['Contact Email'], _acctSiteRecipientMap());
+    if (!list.length) throw new Error('No email address found for ' + m.o['Site'] + '.');
+    GmailApp.sendEmail(list.join(','), m.subject, m.text, { htmlBody: m.html, attachments: [m.file.getBlob()], name: ACCT_ORG_NAME, replyTo: ACCT_ORG_EMAIL, bcc: ACCT_ORG_EMAIL });
+    return { ok: true, quote: _acctMarkSent(m), sentTo: list };
+  } catch (e) { return { ok: false, error: e.message }; }
 }
 
 // ── approval -> Purchase Orders and Approvals row ────────────────────────────
