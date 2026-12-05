@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.53 -->
+<!-- v12.54 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1486,7 +1486,7 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
     <div id="qtTopRow" style="padding:0 16px 8px;display:flex;gap:8px;align-items:center">
       <input id="qtSearch" type="search" placeholder="Search quotes…" autocomplete="off" oninput="renderQuotes()"
         style="flex:1;min-width:0;padding:12px 14px;background:var(--fog);border:1px solid transparent;border-radius:var(--r-sm);font-family:var(--font-b);font-size:17px;color:var(--ink);outline:none">
-      <button type="button" class="settings-btn" style="margin:0;width:auto;padding:12px 16px;white-space:nowrap" onclick="qtNewToggle()">＋ New quote</button>
+      <button type="button" class="settings-btn" style="margin:0;width:auto;padding:12px 16px;white-space:nowrap" onclick="qtNewChooser()">＋ New quote</button>
     </div>
     <div id="qtFilterRow" style="padding:0 16px 4px;display:flex;gap:8px">
       <select id="qtSort" class="settings-input" style="margin:0;flex:1;min-width:0" onchange="renderQuotes()">
@@ -2757,10 +2757,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.53';
+const APP_VERSION='v12.54';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-11-30 6:55 PM PT - Home: added #schoolgarden and #outdooreducation to Share a moment captions';
+const BUILD_STAMP='2026-12-05 2:50 AM PT - Quotes: New quote now asks Single or Multiple; Multiple creates one quote per chosen school and can email them all';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4935,24 +4935,27 @@ function _qtItemCount(){
 // the Quote Items to include, one total price, build date, notes. Saving builds the Doc + PDF.
 function qtNewToggle(show,edit){
   const b=document.getElementById('qtAddBox');if(!b)return;
+  const mu=!!(edit&&edit.multi);if(mu)edit=undefined;
   const open=(typeof show==='boolean')?show:b.style.display==='none';
+  _qtMulti=!!(open&&mu);
   const dup=!!(edit&&edit.dup),isEdit=!!edit&&!dup;
   _qtEditId=(open&&isEdit)?edit.id:'';
   _qtLoc={img:'',url:isEdit?String(edit.location||''):'',clear:false};
   if(open){
     const e=edit||{},inp='class="edit-input" style="width:100%;margin-bottom:8px"',lab='style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);display:block;margin:0 0 3px"';
     b.innerHTML=`<div class="th-card">
+      ${_qtMulti?`<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px">Multiple quotes</div><div class="sub-meta" style="margin:0 0 8px">Fill in the quote once and choose the schools. Each school gets its own quote and number. Then you can email them all.</div>`:''}
       ${dup?`<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px">Duplicate of ${escHtml(e.id)}</div><div class="sub-meta" style="margin:0 0 8px">Change the school and anything else, then save. This creates a new quote with its own number.</div>`:''}
       ${isEdit?`<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:8px">Edit ${escHtml(e.id)}</div><div class="sub-meta" style="margin:-4px 0 8px">Saving rebuilds the quote and replaces the old PDF. ${e.status==='Sent'?'This quote was already emailed - use Email quote afterwards to send the new PDF.':''}</div>`:''}
       <label ${lab}>Summary (headline at the top of the quote)</label>
       <input id="qtNSummary" ${inp} maxlength="300" placeholder="e.g. An extreme makeover of the edible garden" value="${ea(e.summary||'')}">
       <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Quote Type</label><select id="qtNCat" ${inp} onchange="_qtTypeChanged()"><option value=""${e.category?'':' selected'}>Choose type (required)</option><option value="Program"${e.category==='Program'?' selected':''}>Program</option><option value="Maker"${e.category==='Maker'?' selected':''}>Maker</option><option value="Miscellaneous"${e.category==='Miscellaneous'?' selected':''}>Miscellaneous</option></select></div>
         <div style="flex:1;min-width:0"><label ${lab}>Template</label><select id="qtNForm" ${inp}${e.category?'':' disabled'}>${_qtFormOpts(e.category,e.form)}</select></div></div>
-      <label ${lab}>School</label>
+      ${_qtMulti?_qtMultiPickerHtml(lab,inp):`      <label ${lab}>School</label>
       <input id="qtNSite" ${inp} list="qtSchools" maxlength="200" placeholder="School (start typing)" autocomplete="off" oninput="_qtSchoolPicked()" onchange="_qtSchoolPicked()" value="${ea(e.site||'')}">
       <datalist id="qtSchools">${_qtSchoolNames().map(n=>`<option value="${ea(n)}">`).join('')}</datalist>
       <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Principal</label><input id="qtNName" ${inp} maxlength="120" placeholder="Principal name" value="${ea(e.contactName||'')}"></div><div style="flex:1;min-width:0"><label ${lab}>Principal email</label><input id="qtNEmail" ${inp} type="email" maxlength="200" placeholder="Principal email" value="${ea(e.contactEmail||'')}"></div></div>
-      <div id="qtNHint" class="sub-meta" style="margin:-4px 0 8px"></div>
+      <div id="qtNHint" class="sub-meta" style="margin:-4px 0 8px"></div>`}
       <label ${lab}>Paragraph about scope of work</label>
       <textarea id="qtNScope" ${inp} rows="3" maxlength="2000" placeholder="A short paragraph describing the scope of work (optional)">${escHtml(e.scope||'')}</textarea>
       <div id="qtNProg" style="display:none">
@@ -4984,11 +4987,11 @@ function qtNewToggle(show,edit){
         <div style="flex:1;min-width:0"><label ${lab}>Quote total</label><input id="qtNFinal" ${inp} readonly style="background:var(--mist)" placeholder="-"></div></div>
       <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab} id="qtNStartLab">Build start</label><input id="qtNBuild" ${inp} type="date" value="${ea(/^\d{4}-\d{2}-\d{2}$/.test(e.startDate||e.buildDate||'')?(e.startDate||e.buildDate):'')}"></div>
         <div style="flex:1;min-width:0"><label ${lab} id="qtNFinishLab">Build finish</label><input id="qtNFinish" ${inp} type="date" value="${ea(/^\d{4}-\d{2}-\d{2}$/.test(e.finishDate||'')?e.finishDate:'')}"></div></div>
-      <div onclick="_qtLocToggle()" style="cursor:pointer;display:flex;align-items:center;gap:6px;margin:2px 0 8px;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver)"><span id="qtNLocArrow" style="font-size:15px;width:14px">${(isEdit&&e.location)?'▾':'▸'}</span>Garden location (map picture at the end of the quote)</div>
-      <div id="qtNLocWrap" style="display:${(isEdit&&e.location)?'block':'none'}"><div id="qtNLocBox" style="margin-bottom:8px"></div></div>
+      ${_qtMulti?'':`      <div onclick="_qtLocToggle()" style="cursor:pointer;display:flex;align-items:center;gap:6px;margin:2px 0 8px;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver)"><span id="qtNLocArrow" style="font-size:15px;width:14px">${(isEdit&&e.location)?'▾':'▸'}</span>Garden location (map picture at the end of the quote)</div>
+      <div id="qtNLocWrap" style="display:${(isEdit&&e.location)?'block':'none'}"><div id="qtNLocBox" style="margin-bottom:8px"></div></div>`}
       <label ${lab}>Internal comments (not on the quote)</label>
       <textarea id="qtNNotes" ${inp} rows="2" maxlength="2000" placeholder="Internal comments">${escHtml(e.notes||'')}</textarea>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${isEdit?'Save changes':'Save'}</button><button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${_qtMulti?'Create quotes':isEdit?'Save changes':'Save'}</button>${_qtMulti?'':`<button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button>`}<button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div></div>`;
     _qtLocRender();
     _qtApplyType();
     if(edit){
@@ -5035,7 +5038,142 @@ function _qtSchoolPicked(){
   if(ne&&ee){ne.value=(nm&&nm!==pe)?nm:'';ee.value=pe;}
   if(hint)hint.textContent=pe?'Contact filled in from the principal. Change it if the quote should go to someone else.':'No principal on file for this school. Add a contact email.';
 }
+// ── Multiple quotes (v12.54): New quote > Single or Multiple. Multiple = one quote layout created once per chosen school, then emailed. ──
+let _qtMulti=false,_qtMStop=false,_qtMRes=[];
+function qtNewChooser(){
+  let m=document.getElementById('qtChooseBox');if(m)m.remove();
+  m=document.createElement('div');m.id='qtChooseBox';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.onclick=e=>{if(e.target===m)m.remove();};
+  const bt='margin:0 0 10px;width:100%;text-align:left;padding:14px';
+  m.innerHTML=`<div style="background:var(--paper,#fff);border-radius:14px;max-width:420px;width:100%;padding:18px">
+    <div style="font-size:17px;font-weight:700;color:var(--ink)">New quote</div>
+    <div class="sub-meta" style="margin:2px 0 14px">Is this quote for one school or several?</div>
+    <button type="button" class="settings-btn" style="${bt}" onclick="_qtChoose(false)"><b>Single quote</b><span style="display:block;font-size:13px;font-weight:400;opacity:.85;margin-top:2px">One school</span></button>
+    <button type="button" class="settings-btn" style="${bt}" onclick="_qtChoose(true)"><b>Multiple quotes</b><span style="display:block;font-size:13px;font-weight:400;opacity:.85;margin-top:2px">The same quote for several schools</span></button>
+    <button type="button" class="settings-btn" style="margin:0;width:100%;background:var(--mist);color:var(--ink)" onclick="document.getElementById('qtChooseBox').remove()">Cancel</button></div>`;
+  document.body.appendChild(m);
+}
+function _qtChoose(multi){
+  const m=document.getElementById('qtChooseBox');if(m)m.remove();
+  if(multi)qtNewToggle(true,{multi:true});else qtNewToggle(true);
+}
+function _qtPrincipalOf(s){
+  let pe=String(sf(s,'Principal','principal')||'').trim(),nm=pe?hn(pe):'';
+  if(!pe){pe=String(sf(s,'Principal Email Raw')||'').trim();nm=(String(sf(s,'Principal First Name Raw')||'')+' '+String(sf(s,'Principal Last Name Raw')||'')).trim();}
+  return {name:(nm&&nm!==pe)?nm:'',email:pe};
+}
+function _qtMultiPickerHtml(lab,inp){
+  const seen={},rows=[],types={};
+  (DATA.sites||[]).forEach(s=>{
+    const n=String(sf(s,'Name','name')||'').trim();if(!n||seen[n])return;seen[n]=1;
+    const t=String(sf(s,'Type','type')||'').trim();if(t)types[t]=1;
+    rows.push({n:n,t:t,e:_qtPrincipalOf(s).email});
+  });
+  rows.sort((a,b)=>a.n.localeCompare(b.n));
+  const list=rows.map(r=>`<label class="qt-ms" data-n="${ea(r.n.toLowerCase())}" data-t="${ea(r.t)}" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><input type="checkbox" value="${ea(r.n)}" data-e="${ea(r.e)}" onchange="_qtMultiCount()" style="margin-top:3px"><span style="flex:1;min-width:0">${escHtml(r.n)}${r.e?'':' <span style="font-size:11px;color:var(--danger)">no principal email</span>'}</span></label>`).join('');
+  const typeOpts='<option value="">All types</option>'+Object.keys(types).sort().map(t=>`<option value="${ea(t)}">${escHtml(t)}</option>`).join('');
+  const sm='margin:0;padding:6px 12px;font-size:13px';
+  return `<label ${lab}>Schools (choose one or more)</label>
+      <div style="display:flex;gap:8px"><input id="qtMSearch" ${inp} type="search" style="flex:1;min-width:0;margin-bottom:8px" placeholder="Search schools" oninput="_qtMultiFilter()"><select id="qtMType" ${inp} style="flex:1;min-width:0;margin-bottom:8px" onchange="_qtMultiFilter()">${typeOpts}</select></div>
+      <div id="qtMList" style="max-height:260px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px">${list||'<div class="sub-meta" style="padding:8px 0">No schools loaded yet.</div>'}</div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 8px"><div id="qtMCount" class="sub-meta" style="margin:0;flex:1;min-width:120px">0 schools chosen</div>
+        <button type="button" class="settings-btn" style="${sm}" onclick="_qtMultiAll(true)">Select shown</button><button type="button" class="settings-btn" style="${sm};background:var(--mist);color:var(--ink)" onclick="_qtMultiAll(false)">Clear all</button></div>
+      <div class="sub-meta" style="margin:-4px 0 8px">Each quote goes to that school's principal. A school with no principal email can still be sent through Reach.</div>`;
+}
+function _qtMultiFilter(){
+  const q=((document.getElementById('qtMSearch')||{}).value||'').trim().toLowerCase(),t=(document.getElementById('qtMType')||{}).value||'';
+  document.querySelectorAll('#qtMList .qt-ms').forEach(l=>{l.style.display=((!q||l.dataset.n.indexOf(q)>-1)&&(!t||l.dataset.t===t))?'flex':'none';});
+}
+function _qtMultiAll(on){
+  document.querySelectorAll('#qtMList .qt-ms').forEach(l=>{if(on&&l.style.display==='none')return;const c=l.querySelector('input');if(c)c.checked=on;});
+  _qtMultiCount();
+}
+function _qtMultiCount(){
+  const n=document.querySelectorAll('#qtMList input[type=checkbox]:checked').length,c=document.getElementById('qtMCount');
+  if(c)c.textContent=n+' school'+(n===1?'':'s')+' chosen';
+}
+function _qtMultiPaint(html){
+  let m=document.getElementById('qtMultiBox');
+  if(!m){m=document.createElement('div');m.id='qtMultiBox';m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';document.body.appendChild(m);}
+  m.innerHTML='<div style="background:var(--paper,#fff);border-radius:14px;max-width:520px;width:100%;max-height:88vh;overflow:auto;padding:16px">'+html+'</div>';
+}
+function _qtMultiClose(){const m=document.getElementById('qtMultiBox');if(m)m.remove();}
+async function qtSubmitMulti(){
+  const v=id=>((document.getElementById(id)||{}).value||'').trim();
+  const isProg=v('qtNCat')==='Program';
+  let itemIds=[...document.querySelectorAll('#qtNItemList input[type=checkbox]:checked')].map(c=>c.value);
+  const itemQty={};document.querySelectorAll('#qtNItemList .qt-qty').forEach(q=>{if(itemIds.indexOf(q.dataset.id)>-1)itemQty[q.dataset.id]=/^n\/?a$/i.test(String(q.value).trim())?'N/A':Math.max(1,Math.round(Number(q.value)||1));});
+  let programUnits='';
+  if(isProg){
+    const pid=v('qtNProgItem');programUnits=Math.round(Number(v('qtNUnits'))||0);
+    if(!pid){showSaveToast('Choose the Program item');return;}
+    if(!(programUnits>=1)){showSaveToast('Enter the # of units');return;}
+    itemIds=[pid];Object.keys(itemQty).forEach(k=>delete itemQty[k]);itemQty[pid]=programUnits;
+  }
+  if(!v('qtNCat')){showSaveToast('Choose a quote type: Program, Maker or Miscellaneous');return;}
+  const picks=[...document.querySelectorAll('#qtMList input[type=checkbox]:checked')].map(c=>({site:c.value,email:c.dataset.e||''}));
+  if(!picks.length){showSaveToast('Choose at least one school');return;}
+  if(!itemIds.length){showSaveToast('Choose at least one item');return;}
+  if(v('qtNBulk')===''||!(Number(v('qtNBulk'))>=0)){showSaveToast('Enter the total price for the quote');return;}
+  if(!confirm('Create '+picks.length+' quote'+(picks.length===1?'':'s')+' at '+_qtMoney(Number(v('qtNBulk'))+(Number(v('qtNAdj'))||0))+' each? Each one is saved as a Draft with its own PDF. Nothing is emailed yet.'))return;
+  const base={summary:v('qtNSummary'),form:v('qtNForm'),category:v('qtNCat'),scope:v('qtNScope'),itemIds:itemIds,itemQty:itemQty,programUnits:programUnits,bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0,startDate:v('qtNBuild'),buildDate:v('qtNBuild'),finishDate:v('qtNFinish'),notes:v('qtNNotes'),internalComments:v('qtNNotes')};
+  _qtMStop=false;_qtMRes=[];
+  for(let i=0;i<picks.length;i++){
+    if(_qtMStop)break;
+    const pk=picks[i],pr=_qtPrincipalFor(pk.site);
+    _qtMultiPaint(`<div style="font-size:16px;font-weight:700;color:var(--ink)">Creating quote ${i+1} of ${picks.length}</div><div class="sub-meta" style="margin:4px 0 10px">${escHtml(pk.site)}</div><div class="spinner"></div><div class="sub-meta" style="text-align:center">Each quote builds its own PDF, about ${picks.length>3?'10 to 20':'a few'} seconds. Please keep this screen open.</div><div style="margin-top:12px"><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMStop=true;this.disabled=true;this.textContent='Stopping after this one…'">Stop</button></div>`);
+    const rec={site:pk.site,email:pr.email,id:'',err:'',pdfErr:'',sent:false};
+    try{
+      const r=await _qtCall('acctCreateQuote',Object.assign({format:'Items'},base,{site:pk.site,contactName:pr.name,contactEmail:pr.email}));
+      if(r&&r.ok){rec.id=r.id;rec.pdfErr=r.buildError||'';_qtReplace(r.quote);}
+      else rec.err=(r&&r.error)||'Could not save';
+    }catch(e){rec.err='Connection error - check whether it was saved';}
+    _qtMRes.push(rec);
+  }
+  qtNewToggle(false);renderQuotes();
+  _qtMultiResults(_qtMStop&&_qtMRes.length<picks.length?'Stopped. '+(picks.length-_qtMRes.length)+' school'+(picks.length-_qtMRes.length===1?' was':'s were')+' not created.':'');
+}
+function _qtPrincipalFor(name){
+  const v=String(name||'').trim().toLowerCase();
+  const s=(DATA.sites||[]).find(x=>String(sf(x,'Name','name')).trim().toLowerCase()===v);
+  return s?_qtPrincipalOf(s):{name:'',email:''};
+}
+function _qtMultiResults(note){
+  const R=_qtMRes,okN=R.filter(r=>r.id).length,failN=R.filter(r=>r.err).length;
+  const mail=R.filter(r=>r.id&&!r.pdfErr&&r.email&&!r.sent&&!r.busy);
+  const sentN=R.filter(r=>r.sent).length;
+  const rows=R.map((r,i)=>{
+    const st=r.err?`<span style="color:var(--danger)">${escHtml(r.err)}</span>`:r.busy?'Emailing…':r.sent?'<span style="color:#1e6b34">✓ Emailed to '+escHtml(r.email)+'</span>':r.sendErr?`<span style="color:var(--danger)">Not emailed: ${escHtml(r.sendErr)}</span>`:r.pdfErr?`<span style="color:var(--danger)">Saved, PDF failed: ${escHtml(r.pdfErr)}</span>`:r.email?'Draft saved · '+escHtml(r.email):'<span style="color:var(--danger)">Draft saved · no principal email</span>';
+    return `<div style="padding:8px 0;border-bottom:1px solid var(--mist);display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:var(--ink)">${escHtml(r.site)}${r.id?' <span style="font-weight:400;color:var(--silver);font-size:12px">'+escHtml(r.id)+'</span>':''}</div><div style="font-size:12px;color:var(--stone)">${st}</div></div>${r.id?`<button type="button" class="settings-btn" style="margin:0;width:auto;padding:6px 10px;font-size:12px;background:var(--mist);color:var(--ink)" onclick="qtMultiReach(${i})">Reach ›</button>`:''}</div>`;
+  }).join('');
+  _qtMultiPaint(`<div style="font-size:16px;font-weight:700;color:var(--ink)">${okN} quote${okN===1?'':'s'} created${failN?', '+failN+' failed':''}${sentN?', '+sentN+' emailed':''}</div>
+    ${note?`<div class="sub-meta" style="margin:4px 0">${escHtml(note)}</div>`:''}
+    <div class="sub-meta" style="margin:4px 0 6px">Email sends each PDF to that school's principal with an Approve link, and marks the quote Sent. Reach lets you pick other people at that school first.</div>
+    <div style="margin:6px 0 10px">${rows}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${mail.length?`<button type="button" class="settings-btn" style="margin:0" onclick="qtMultiEmailAll()">Email ${mail.length} to principals now</button>`:''}<button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMultiClose()">Done</button></div>`);
+}
+async function qtMultiEmailAll(){
+  const list=_qtMRes.filter(r=>r.id&&!r.pdfErr&&r.email&&!r.sent);
+  if(!list.length)return;
+  if(!confirm('Email '+list.length+' quote'+(list.length===1?'':'s')+' now? Each goes to its own school principal with the PDF and an Approve link. Emails cannot be unsent.'))return;
+  for(const r of list){
+    r.busy=true;r.sendErr='';_qtMultiResults('Emailing '+(list.indexOf(r)+1)+' of '+list.length+'…');
+    try{
+      const x=await _qtCall('acctSendQuote',{id:r.id});
+      if(x&&x.ok){r.sent=true;_qtReplace(x.quote);}else r.sendErr=(x&&x.error)||'Could not send';
+    }catch(e){r.sendErr='Connection error - check before resending';}
+    r.busy=false;
+  }
+  renderQuotes();_qtMultiResults('');
+}
+function qtMultiReach(i){
+  const r=_qtMRes[i];if(!r||!r.id)return;
+  _qtMultiClose();renderQuotes();qtSend(r.id);
+}
+
 async function qtSubmit(sendNow){
+  if(_qtMulti)return qtSubmitMulti();
   const v=id=>((document.getElementById(id)||{}).value||'').trim();
   const isProg=v('qtNCat')==='Program';
   let itemIds=[...document.querySelectorAll('#qtNItemList input[type=checkbox]:checked')].map(c=>c.value);
