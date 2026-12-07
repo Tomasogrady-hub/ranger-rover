@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ranger-rover-v12-60-ad53cf8e';
+const CACHE_NAME = 'ranger-rover-v12-61-25c71ec1';
 const ASSETS = ['./index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

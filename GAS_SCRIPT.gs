@@ -888,6 +888,7 @@ function _doPostRoute(e) {
       case 'acctGetQuote':     return respond(handleAcctGetQuote(p));
       case 'acctCreateQuote':  return respond(handleAcctCreateQuote(p));
       case 'acctUpdateQuote':  return respond(handleAcctUpdateQuote(p));
+      case 'acctRenameQuote':  return respond(handleAcctRenameQuote(p));
       case 'acctSendQuote':    return respond(handleAcctSendQuote(p));
       case 'acctQuoteContacts': return respond(handleAcctQuoteContacts(p));
       case 'acctBatchRecipients': return respond(handleAcctBatchRecipients(p));
@@ -9785,6 +9786,25 @@ function _acctNext(prefix, sh, m, header) {
   if (prefix === 'Q' && yr === 2026 && max < 5101) max = 5101;
   return prefix + '-' + yr + '-' + ('0000' + (max + 1)).slice(-4);
 }
+// Quote numbers carry the type: Q-2026-5102-Prog, Q-2026-5102-Make, Q-2026-5102-Misc. Each type counts on its own, starting at 5102 (set Dec 7 2026).
+var ACCT_QUOTE_SUFFIX = { Program: 'Prog', Maker: 'Make', Miscellaneous: 'Misc' };
+function _acctNextQuote(sh, m, cat) {
+  var yr = new Date().getFullYear(), c = m['Quote #'], sfx = ACCT_QUOTE_SUFFIX[String(cat)] || 'Misc';
+  if (!c) throw new Error('Column "Quote #" not found on ' + sh.getName() + '.');
+  var v = sh.getRange(1, c, sh.getMaxRows(), 1).getValues(), max = 5101;
+  var re = new RegExp('^Q-' + yr + '-(\\d+)-' + sfx + '$');
+  for (var i = 1; i < v.length; i++) {
+    var mt = re.exec(String(v[i][0]).trim());
+    if (mt && Number(mt[1]) > max) max = Number(mt[1]);
+  }
+  return 'Q-' + yr + '-' + (max + 1) + '-' + sfx;
+}
+// The year a quote is for, read from its item text, e.g. "Garden Ranger Program 2026/2027 1 unit" gives 2026.
+function _acctYearFrom(text) {
+  var m = /(\d{4})\s*[\/-]\s*(\d{2,4})/.exec(String(text || ''));
+  if (m) { var y = Number(m[1]); if (y >= 2000 && y <= 2100) return y; }
+  return '';
+}
 function _acctIso(d) {
   if (d instanceof Date && !isNaN(d.getTime())) return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   return d ? String(d) : '';
@@ -9855,7 +9875,7 @@ function _acctQuoteShape(o) {
     startDate: _acctDateField(o['Date Start'] !== undefined ? o['Date Start'] : o['Build Date']),
     finishDate: _acctDateField(o['Date Finish']),
     buildDate: _acctDateField(o['Date Start'] !== undefined ? o['Date Start'] : o['Build Date']),
-    adjustment: Number(o['Adjustment']) || 0,
+    adjustment: Number(o['Adjustment']) || 0, year: o['Year'] === '' || o['Year'] === undefined ? '' : (Number(o['Year']) || ''),
     link: tok ? ACCT_PUBLIC_PAGE + '?q=' + encodeURIComponent(String(o['Quote #'])) + '&t=' + encodeURIComponent(tok) : ''
   };
 }
@@ -9877,6 +9897,17 @@ function handleAcctGetData(p) {
       });
     }
     var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), qv = Q.getDataRange().getValues(), quotes = [];
+    // Quotes made before the Year column existed get their year filled in from the item text (once)
+    if (qm['Year'] && qm['Items']) {
+      try {
+        var yc = qm['Year'] - 1, ic = qm['Items'] - 1, changed = false, ycol = [];
+        for (var yr0 = 1; yr0 < qv.length; yr0++) {
+          if (String(qv[yr0][yc]) === '' && String(qv[yr0][qm['Quote #'] - 1] || '').trim()) { var yv = _acctYearFrom(qv[yr0][ic]); if (yv) { qv[yr0][yc] = yv; changed = true; } }
+          ycol.push([qv[yr0][yc]]);
+        }
+        if (changed && ycol.length) Q.getRange(2, qm['Year'], ycol.length, 1).setValues(ycol);
+      } catch (eYr) {}
+    }
     for (var r = 1; r < qv.length; r++) {
       var qid = String(qv[r][qm['Quote #'] - 1] || '').trim();
       if (!qid) continue;
@@ -9939,7 +9970,7 @@ function handleAcctCreateQuote(p) {
   var q, shape;
   try {
     var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), L = _acctSheet('Quote Lines'), lm = _acctHdr(L);
-    q = _acctNext('Q', Q, qm, 'Quote #');
+    q = _acctNextQuote(Q, qm, cat);
     var now = new Date(), valid = new Date(now.getTime() + (Number(p.validDays) || ACCT_QUOTE_VALID_DAYS) * 86400000);
     var lr = _acctNextRow(L);
     lines.forEach(function (ln, i) {
@@ -9965,6 +9996,7 @@ function handleAcctCreateQuote(p) {
     if (qm['Date Finish']) extra['Date Finish'] = _acctParseDate(p.finishDate);
     if (qm['Adjustment']) extra['Adjustment'] = _acctAdj(p) || '';
     if (qm['Items']) extra['Items'] = _acctItemsText(lines);
+    if (qm['Year']) extra['Year'] = _acctYearFrom(_acctItemsText(lines));
     if (qm['Summary']) extra['Summary'] = _acctText(p.summary, 300);
     if (qm['Form']) extra['Form'] = _acctForm(cat, p.form).name;
     if (Object.keys(extra).length) _acctSet(Q, qr, qm, extra);
@@ -10765,6 +10797,14 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
   capParas.forEach(function (cp) {
     try { cp.editAsText().setFontFamily('Playfair Display').setFontSize(18).setBold(false).setItalic(false).setForegroundColor('#222222'); } catch (eC) { _acctBuildNote += ' Caption font not applied.'; }
   });
+  // Masthead wording: replace the old tagline and non-profit line with the current ones (body and header)
+  try {
+    var tagScopes = [body]; try { if (doc.getHeader()) tagScopes.push(doc.getHeader()); } catch (eHd) {}
+    tagScopes.forEach(function (sc) {
+      fillRaw(sc, 'Over 300 Los Angeles schoolyard gardens.*?herbicides\\.?', 'An organic regenerative garden in every Los Angeles schoolyard');
+      fillRaw(sc, 'A 501[\\-\\u2010-\\u2015]?\\s?c[\\-\\u2010-\\u2015]?\\s?3 Non[\\-\\u2010-\\u2015 ]?\\s?Profit', 'We build, care for, and teach in school gardens');
+    });
+  } catch (eTag) { _acctBuildNote += ' Masthead wording not updated: ' + eTag.message + '.'; }
   _acctStage = 'save and PDF'; Logger.log('[quote build] ' + _acctStage + ' +' + (Date.now() - (_acctT0 || Date.now())) + 'ms');
   doc.saveAndClose();
   return { docFile: copy, pdf: copy.getAs('application/pdf').setName(q + ' - ' + site + '.pdf') };
@@ -10849,6 +10889,7 @@ function handleAcctUpdateQuote(p) {
     if (qm['Date Finish']) set['Date Finish'] = _acctParseDate(p.finishDate);
     if (qm['Adjustment']) set['Adjustment'] = _acctAdj(p) || '';
     if (qm['Items']) set['Items'] = _acctItemsText(lines);
+    if (qm['Year']) set['Year'] = _acctYearFrom(_acctItemsText(lines));
     if (qm['Summary']) set['Summary'] = _acctText(p.summary, 300);
     if (qm['Form']) set['Form'] = _acctForm(cat, p.form).name;
     _acctSet(Q, r, qm, set);
@@ -10860,6 +10901,41 @@ function handleAcctUpdateQuote(p) {
     var shape = _acctRebuild(q);
     return { ok: true, id: q, quote: shape, locationError: locErr, replaced: true, needsResend: status === 'Sent', buildNote: _acctBuildNote };
   } catch (e) { return { ok: false, error: 'Saved, but the PDF could not be rebuilt: ' + e.message }; }
+}
+
+// Changes a quote's number everywhere it is used (Quotes, Quote Lines, Purchase Orders and Approvals) and rebuilds the PDF under the new number.
+function handleAcctRenameQuote(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var oldId = String(p.id || '').trim(), nu = String(p.newId || '').trim();
+  if (!oldId) return { ok: false, error: 'No quote chosen.' };
+  if (!/^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/.test(nu)) return { ok: false, error: 'Use letters, numbers, spaces, dashes, dots or underscores (40 characters max).' };
+  if (nu === oldId) return { ok: false, error: 'That is already the number.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  var fmt = '';
+  try {
+    var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), r = _acctFind(Q, qm, 'Quote #', oldId);
+    if (!r) return { ok: false, error: 'Quote not found: ' + oldId };
+    if (_acctFind(Q, qm, 'Quote #', nu)) return { ok: false, error: nu + ' is already used by another quote.' };
+    fmt = String(_acctRowObj(Q, r, qm)['Format'] || '');
+    function swap(sh, m) {
+      var c = m['Quote #']; if (!c) return;
+      var n = sh.getLastRow(); if (n < 2) return;
+      var rng = sh.getRange(2, c, n - 1, 1), v = rng.getValues(), ch = false;
+      for (var i = 0; i < v.length; i++) if (String(v[i][0]) === oldId) { v[i][0] = nu; ch = true; }
+      if (ch) rng.setValues(v);
+    }
+    swap(Q, qm);
+    var L = _acctSheet('Quote Lines'); swap(L, _acctHdr(L));
+    try { var P = _acctSheet('Purchase Orders and Approvals'); swap(P, _acctHdr(P)); } catch (eP) {}
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  try {
+    var shape = fmt === 'Items' ? _acctRebuild(nu) : _acctQuoteShape((function () { var Q2 = _acctSheet('Quotes'), m2 = _acctHdr(Q2); return _acctRowObj(Q2, _acctFind(Q2, m2, 'Quote #', nu), m2); })());
+    return { ok: true, id: nu, oldId: oldId, quote: shape };
+  } catch (e) {
+    var Q3 = _acctSheet('Quotes'), m3 = _acctHdr(Q3), r3 = _acctFind(Q3, m3, 'Quote #', nu);
+    return { ok: true, id: nu, oldId: oldId, quote: r3 ? _acctQuoteShape(_acctRowObj(Q3, r3, m3)) : null, buildError: 'Renumbered, but the PDF could not be rebuilt: ' + e.message };
+  }
 }
 
 // Saves the map picture (base64 PNG from the app's location picker) in the quote's folder and records its link in the

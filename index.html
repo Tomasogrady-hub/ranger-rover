@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.60 -->
+<!-- v12.61 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -380,6 +380,8 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 .ranger-pic-name{position:absolute;left:0;right:0;bottom:0;padding:10px 10px 8px;background:linear-gradient(transparent,rgba(0,0,0,.72));color:#fff;font-family:var(--font-b);font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ranger-simple-row{padding:14px 16px;font-family:var(--font-b);font-size:16px;font-weight:500;color:var(--grove);border-bottom:1px solid var(--mist);cursor:pointer;background:#fff}
 .ranger-simple-row:active{background:var(--mist)}
+.qt-job-spin{width:16px;height:16px;flex:0 0 auto;border:2px solid var(--mist);border-top-color:var(--enrich-teal,#009696);border-radius:50%;animation:qtjspin .8s linear infinite}@keyframes qtjspin{to{transform:rotate(360deg)}}
+.qt-job-ind{height:5px;margin-top:8px;border-radius:3px;background:linear-gradient(90deg,var(--mist) 0,var(--enrich-teal,#009696) 50%,var(--mist) 100%);background-size:200% 100%;animation:qtjind 1.2s linear infinite}@keyframes qtjind{to{background-position:-200% 0}}
 
 /* ── SCHOOL CARDS ── */
 .school-card{border-bottom:1px solid var(--mist);padding:18px 0;cursor:pointer;display:flex;align-items:flex-start;gap:14px}
@@ -2773,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.60';
+const APP_VERSION='v12.61';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-07 4:11 AM PT - Multiple quotes: units from most recent year column and main toggle';
+const BUILD_STAMP='2026-12-07 1:21 PM PT - Quotes: corner progress window, change quote number, number in Simple list, Prog/Make/Misc numbers';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4539,7 +4541,7 @@ function renderQuotes(){
 }
 function _qtCardHtml(x){
   if(_qtView==='simple'&&!_qtOpen[x.id]){
-    return `<div class="ranger-simple-row" id="qtc-${ea(x.id)}" onclick="qtToggle('${ea(x.id)}')" style="display:flex;align-items:center;gap:8px;padding:12px 4px;white-space:nowrap"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${escHtml(x.site)}</span>${_qtPill(x.status)}<span style="font-size:14px;font-weight:700;color:var(--ink)">${_qtMoney(x.total)}</span></div>`;
+    return `<div class="ranger-simple-row" id="qtc-${ea(x.id)}" onclick="qtToggle('${ea(x.id)}')" style="display:flex;align-items:center;gap:8px;padding:12px 4px;white-space:nowrap"><span style="flex:0 0 auto;font-size:12px;font-weight:600;color:var(--silver)">${escHtml(x.id)}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${escHtml(x.site)}</span>${_qtPill(x.status)}<span style="font-size:14px;font-weight:700;color:var(--ink)">${_qtMoney(x.total)}</span></div>`;
   }
   const open=!!_qtOpen[x.id]||_qtView==='detailed',btn='margin:0;width:auto;padding:6px 12px;font-size:13px;background:var(--mist);color:var(--ink)',i=ea(x.id);
   const waiting=x.status==='Draft'||x.status==='Sent';
@@ -4557,6 +4559,7 @@ function _qtCardHtml(x){
   const acts=[`<button type="button" class="settings-btn" style="${btn}" onclick="qtToggle('${i}')">${_qtOpen[x.id]?'▴ Collapse':'▾ '+(_qtView==='detailed'?'Show items':'Expand')}</button>`];
   if(x.status!=='Approved')acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtEdit('${i}')">✏️ Edit</button>`);
   acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtDuplicate('${i}')">📑 Duplicate</button>`);
+  acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtRenumber('${i}')">🔢 Change number</button>`);
   if(x.status!=='Approved')acts.push(`<button type="button" class="settings-btn" style="${btn};color:var(--danger)" onclick="qtDelete('${i}')">🗑 Delete</button>`);
   if(waiting)acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtSend('${i}')">${x.status==='Sent'?'📧 Email again':'📧 Email quote'}</button>`);
   if(waiting)acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtApprove('${i}')">✅ Record approval</button>`);
@@ -4570,6 +4573,40 @@ function _qtCardHtml(x){
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px">${_qtPill(x.status)}<span style="font-size:12px;color:var(--silver)">${escHtml(x.id)} · ${escHtml(x.category)}${x.format==='Items'?' · Item list':''}${x.form?' · '+escHtml(x.form):''} · ${_qtDate(x.date)}</span></div></div>
       <div style="font-size:17px;font-weight:700;color:var(--ink);white-space:nowrap">${_qtMoney(x.total)}</div></div>
     ${detail}<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${acts.join('')}</div></div>`;
+}
+function qtRenumber(id){
+  let m=document.getElementById('qtNumBox');if(m)m.remove();
+  m=document.createElement('div');m.id='qtNumBox';
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.onclick=e=>{if(e.target===m)m.remove();};
+  m.innerHTML=`<div style="background:var(--paper,#fff);border-radius:14px;max-width:420px;width:100%;padding:18px">
+    <div style="font-size:17px;font-weight:700;color:var(--ink)">Change quote number</div>
+    <div class="sub-meta" style="margin:2px 0 10px">Now: ${escHtml(id)}. The number is changed everywhere it is used and the PDF is rebuilt with the new number. Quotes already emailed keep the old number on the copy the school received.</div>
+    <input id="qtNumIn" class="edit-input" style="width:100%;margin-bottom:6px" maxlength="40" value="${ea(id)}" autocomplete="off">
+    <div class="sub-meta" style="margin:0 0 12px">Examples: Q-2026-5102-Prog, Q-2026-5102-Make, Q-2026-5102-Misc</div>
+    <div style="display:flex;gap:8px"><button type="button" class="settings-btn" style="margin:0" onclick="_qtRenumberSave('${ea(id)}')">Change number</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="document.getElementById('qtNumBox').remove()">Cancel</button></div></div>`;
+  document.body.appendChild(m);
+  setTimeout(()=>{const n=document.getElementById('qtNumIn');if(n){n.focus();n.select();}},50);
+}
+async function _qtRenumberSave(id){
+  const nu=((document.getElementById('qtNumIn')||{}).value||'').trim();
+  if(!nu||nu===id){showSaveToast('Type a new number');return;}
+  if(_qtQuotes.some(x=>x.id===nu)){showSaveToast(nu+' is already used by another quote');return;}
+  if(_qtJobBusy){showSaveToast('Another job is still running - check the progress window');return;}
+  const m=document.getElementById('qtNumBox');if(m)m.remove();
+  _qtJobBusy=true;
+  _qtJobShow({state:'run',title:'Renumbering '+id,sub:'Changing it to '+nu+' and rebuilding the PDF. You can keep using the app.',pct:-1});
+  try{
+    const r=await _qtCall('acctRenameQuote',{id:id,newId:nu});
+    _qtJobBusy=false;
+    if(r&&r.ok){
+      const k=_qtQuotes.findIndex(x=>x.id===id);
+      if(r.quote){if(k>-1)_qtQuotes[k]=r.quote;else _qtQuotes.unshift(r.quote);}else if(k>-1)_qtQuotes[k].id=nu;
+      if(_qtOpen[id]){_qtOpen[nu]=true;delete _qtOpen[id];}
+      delete _qtLines[id];_qtSave();if(_activeTab==='quotes')renderQuotes();
+      _qtJobShow({state:r.buildError?'err':'done',title:'Now '+nu,sub:r.buildError||('Was '+id+'. PDF rebuilt.'),actions:[{label:'Close',quiet:true,fn:_qtJobClose}]});
+    }else _qtJobShow({state:'err',title:'Number not changed',sub:(r&&r.error)||'Could not change it.',actions:[{label:'Close',quiet:true,fn:_qtJobClose}]});
+  }catch(e){_qtJobBusy=false;_qtJobShow({state:'err',title:'Number not changed',sub:'Connection error - check the quote before trying again.',actions:[{label:'Close',quiet:true,fn:_qtJobClose}]});}
 }
 function _qtReplace(shape,justSent){
   if(!shape||!shape.id)return;
@@ -5217,11 +5254,14 @@ async function _qtEmSend(){
   const mode=(document.getElementById('qtEmMode')||{}).value||'principal',label=(QT_EM_MODES.find(x=>x[0]===mode)||[])[1]||'';
   const again=ids.filter(id=>{const x=_qtQuotes.find(v=>v.id===id);return x&&x.status==='Sent';}).length;
   if(!confirm('Email '+ids.length+' quote'+(ids.length===1?'':'s')+' now to: '+label+'?'+(again?'\n\n'+again+' of them were already emailed before and will be sent again.':'')+'\n\nEmails cannot be unsent.'))return;
+  if(_qtJobBusy){showSaveToast('Another job is still running - check the progress window');return;}
+  _qtJobBusy=true;
   const bx=document.getElementById('qtEmBox');if(bx)bx.remove();
+  showSaveToast('Emailing '+ids.length+' quote'+(ids.length===1?'':'s')+' - progress is in the corner. You can keep using the app.');
   const res=[];
   for(let i=0;i<ids.length;i++){
     const id=ids[i],x=_qtQuotes.find(v=>v.id===id)||{site:id};
-    _qtMultiPaint(`<div style="font-size:16px;font-weight:700;color:var(--ink)">Emailing ${i+1} of ${ids.length}</div><div class="sub-meta" style="margin:4px 0 10px">${escHtml(x.site)} · ${escHtml(id)}</div><div class="spinner"></div><div class="sub-meta" style="text-align:center">Please keep this screen open.</div>`);
+    _qtJobShow({state:'run',title:`Emailing ${i+1} of ${ids.length}`,sub:x.site+' · '+id,pct:i/ids.length*100});
     const rec={id:id,site:x.site,ok:false,msg:''};
     try{
       const r=await _qtCall('acctSendQuoteMulti',{id:id,mode:mode});
@@ -5230,11 +5270,13 @@ async function _qtEmSend(){
     }catch(e){rec.msg='Connection error - check before resending';}
     res.push(rec);
   }
-  renderQuotes();
+  _qtJobBusy=false;
+  if(_activeTab==='quotes')renderQuotes();
   const ok=res.filter(r=>r.ok).length,bad=res.length-ok;
-  _qtMultiPaint(`<div style="font-size:16px;font-weight:700;color:var(--ink)">${ok} emailed${bad?', '+bad+' not sent':''}</div>
+  const html=`<div style="font-size:16px;font-weight:700;color:var(--ink)">${ok} emailed${bad?', '+bad+' not sent':''}</div>
     <div style="margin:8px 0 10px">${res.map(r=>`<div style="padding:7px 0;border-bottom:1px solid var(--mist)"><div style="font-size:14px;font-weight:600;color:var(--ink)">${escHtml(r.site)} <span style="font-weight:400;color:var(--silver);font-size:12px">${escHtml(r.id)}</span></div><div style="font-size:12px;color:${r.ok?'#1e6b34':'var(--danger)'}">${r.ok?'✓ Emailed to ':'Not sent: '}${escHtml(r.msg)}</div></div>`).join('')}</div>
-    <button type="button" class="settings-btn" style="margin:0" onclick="_qtMultiClose()">Done</button>`);
+    <button type="button" class="settings-btn" style="margin:0" onclick="_qtMultiClose()">Done</button>`;
+  _qtJobShow({state:bad?'err':'done',title:ok+' emailed'+(bad?', '+bad+' not sent':''),sub:'',actions:[{label:'View results',fn:()=>_qtMultiPaint(html)},{label:'Close',quiet:true,fn:_qtJobClose}]});
 }
 
 // ── Templates page (Accounting > Templates) ──
@@ -5373,6 +5415,22 @@ function _qtMultiCount(){
   const n=document.querySelectorAll('#qtMList input[type=checkbox]:checked').length,c=document.getElementById('qtMCount');
   if(c)c.textContent=n+' school'+(n===1?'':'s')+' chosen';
 }
+// Small progress window in the corner for long jobs (building PDFs, emailing). The rest of the app stays usable while it runs.
+let _qtJobMin=false,_qtJobActs=[],_qtJobBusy=false;
+function _qtJobShow(o){
+  let el=document.getElementById('qtJob');
+  if(!el){el=document.createElement('div');el.id='qtJob';el.style.cssText='position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);width:min(310px,calc(100vw - 24px));z-index:9000;background:var(--paper,#fff);border:1px solid var(--mist);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.22);font-family:var(--font-b);overflow:hidden';document.body.appendChild(el);}
+  const run=o.state==='run';
+  if(!run)_qtJobMin=false;
+  _qtJobActs=(o.actions||[]).map(a=>a.fn);
+  const bar=run?(o.pct>=0?`<div style="height:5px;background:var(--mist);border-radius:3px;overflow:hidden;margin-top:8px"><div style="height:100%;width:${Math.max(4,Math.min(100,o.pct))}%;background:var(--enrich-teal,#009696);transition:width .4s"></div></div>`:'<div class="qt-job-ind"></div>'):'';
+  const acts=(o.actions||[]).map((a,i)=>`<button type="button" class="settings-btn" style="margin:0;width:auto;padding:6px 12px;font-size:13px${a.quiet?';background:var(--mist);color:var(--ink)':''}" onclick="_qtJobAct(${i})">${escHtml(a.label)}</button>`).join('');
+  el.innerHTML=`<div onclick="_qtJobToggle()" style="display:flex;gap:8px;align-items:center;padding:10px 12px;cursor:pointer">${run?'<div class="qt-job-spin"></div>':(o.state==='err'?'<span>⚠️</span>':'<span>✅</span>')}<div style="flex:1;min-width:0;font-size:14px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(o.title||'')}</div><span style="color:var(--silver);font-size:12px">${_qtJobMin?'▴':'▾'}</span>${run?'':'<span onclick="event.stopPropagation();_qtJobClose()" style="color:var(--silver);font-size:16px;padding:0 2px">✕</span>'}</div>${_qtJobMin?'':`<div style="padding:0 12px 12px">${o.sub?`<div style="font-size:12px;color:var(--stone);line-height:1.4;margin-top:-2px">${escHtml(o.sub)}</div>`:''}${bar}${acts?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${acts}</div>`:''}</div>`}`;
+  el._o=o;
+}
+function _qtJobToggle(){_qtJobMin=!_qtJobMin;const el=document.getElementById('qtJob');if(el&&el._o)_qtJobShow(el._o);}
+function _qtJobAct(i){const f=_qtJobActs[i];if(f)f();}
+function _qtJobClose(){const el=document.getElementById('qtJob');if(el)el.remove();}
 function _qtMultiPaint(html){
   let m=document.getElementById('qtMultiBox');
   if(!m){m=document.createElement('div');m.id='qtMultiBox';m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';document.body.appendChild(m);}
@@ -5412,26 +5470,26 @@ async function qtSubmitMulti(){
   }
   const grand=picks.reduce((n,x)=>n+x.tot,0);
   if(!confirm('Create '+picks.length+' quote'+(picks.length===1?'':'s')+(picks.length>1?', '+_qtMoney(grand)+' in total':' at '+_qtMoney(grand))+'? Each one is saved as a Draft with its own PDF. Nothing is emailed yet.'))return;
-  _qtMStop=false;_qtMRes=[];
+  if(_qtJobBusy){showSaveToast('Another job is still running - check the progress window');return;}
+  _qtJobBusy=true;_qtMStop=false;_qtMRes=[];qtNewToggle(false);
+  showSaveToast('Creating '+picks.length+' quote'+(picks.length===1?'':'s')+' - progress is in the corner. You can keep using the app.');
   for(let i=0;i<picks.length;i++){
     if(_qtMStop)break;
     const pk=picks[i],pr=_qtPrincipalFor(pk.site);
-    _qtMultiPaint(`<div style="font-size:16px;font-weight:700;color:var(--ink)">Creating quote ${i+1} of ${picks.length}</div><div class="sub-meta" style="margin:4px 0 10px">${escHtml(pk.site)}</div><div class="spinner"></div><div class="sub-meta" style="text-align:center">Each quote builds its own PDF, about ${picks.length>3?'10 to 20':'a few'} seconds. Please keep this screen open.</div><div style="margin-top:12px"><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMStop=true;this.disabled=true;this.textContent='Stopping after this one…'">Stop</button></div>`);
+    _qtJobShow({state:'run',title:`Creating quote ${i+1} of ${picks.length}`,sub:pk.site+' - each PDF takes a few seconds. You can keep using the app.',pct:i/picks.length*100,actions:[{label:'Stop after this one',quiet:true,fn:()=>{_qtMStop=true;_qtJobShow({state:'run',title:'Stopping after this one...',sub:'',pct:-1});}}]});
     const rec={site:pk.site,email:pr.email,id:'',err:'',pdfErr:'',sent:false};
     try{
       const r=await _qtCall('acctCreateQuote',Object.assign({format:'Items'},base,pk.extra,{site:pk.site,contactName:pr.name,contactEmail:pr.email}));
-      if(r&&r.ok){rec.id=r.id;rec.pdfErr=r.buildError||'';_qtReplace(r.quote);}
+      if(r&&r.ok){rec.id=r.id;rec.pdfErr=r.buildError||'';_qtReplace(r.quote);if(_activeTab==='quotes')renderQuotes();}
       else rec.err=(r&&r.error)||'Could not save';
     }catch(e){rec.err='Connection error - check whether it was saved';}
     _qtMRes.push(rec);
   }
-  qtNewToggle(false);renderQuotes();
-  _qtMultiResults(_qtMStop&&_qtMRes.length<picks.length?'Stopped. '+(picks.length-_qtMRes.length)+' school'+(picks.length-_qtMRes.length===1?' was':'s were')+' not created.':'');
-}
-function _qtPrincipalFor(name){
-  const v=String(name||'').trim().toLowerCase();
-  const s=(DATA.sites||[]).find(x=>String(sf(x,'Name','name')).trim().toLowerCase()===v);
-  return s?_qtPrincipalOf(s):{name:'',email:''};
+  _qtJobBusy=false;
+  renderQuotes();
+  const note=_qtMStop&&_qtMRes.length<picks.length?'Stopped. '+(picks.length-_qtMRes.length)+' school'+(picks.length-_qtMRes.length===1?' was':'s were')+' not created.':'';
+  const okN=_qtMRes.filter(r=>r.id).length,failN=_qtMRes.filter(r=>r.err).length;
+  _qtJobShow({state:failN?'err':'done',title:okN+' quote'+(okN===1?'':'s')+' created'+(failN?', '+failN+' failed':''),sub:note||'Open the results to email them to the principals.',actions:[{label:'View results',fn:()=>_qtMultiResults(note)},{label:'Close',quiet:true,fn:_qtJobClose}]});
 }
 function _qtMultiResults(note){
   const R=_qtMRes,okN=R.filter(r=>r.id).length,failN=R.filter(r=>r.err).length;
@@ -5483,27 +5541,38 @@ async function qtSubmit(sendNow){
   if(!v('qtNSite')){showSaveToast('Choose a school');return;}
   if(!itemIds.length){showSaveToast('Choose at least one item');return;}
   if(v('qtNBulk')===''||!(Number(v('qtNBulk'))>=0)){showSaveToast('Enter the total price for the quote');return;}
-  const b1=document.getElementById('qtSaveBtn'),b2=document.getElementById('qtSendBtn');
-  [b1,b2].forEach(b=>{if(b)b.disabled=true;});
-  const editing=_qtEditId;
+  if(_qtJobBusy){showSaveToast('Another quote is still building - check the progress window');return;}
+  const b1=document.getElementById('qtSaveBtn'),b2=document.getElementById('qtSendBtn'),box=document.getElementById('qtAddBox');
+  const editing=_qtEditId,site=v('qtNSite');
+  const payload={locationImage:_qtLoc.img||'',locationClear:!!(_qtLoc.clear&&!_qtLoc.img),summary:v('qtNSummary'),form:v('qtNForm'),category:v('qtNCat'),site:site,contactName:v('qtNName'),contactEmail:v('qtNEmail'),scope:v('qtNScope'),itemIds:itemIds,itemQty:itemQty,programUnits:programUnits,bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0,startDate:v('qtNBuild'),buildDate:v('qtNBuild'),finishDate:v('qtNFinish'),notes:v('qtNNotes'),internalComments:v('qtNNotes')};
+  // The form folds away and the job runs in the corner, so the app stays usable. If it fails the form comes back with everything still filled in.
+  _qtJobBusy=true;[b1,b2].forEach(b=>{if(b)b.disabled=true;});
+  if(box)box.style.display='none';
+  _qtJobShow({state:'run',title:(editing?'Updating ':'Building ')+(editing||'quote')+' PDF',sub:site+' - this takes about 20 to 60 seconds. You can keep using the app.',pct:-1});
+  const fail=msg=>{
+    _qtJobBusy=false;
+    _qtJobShow({state:'err',title:'Quote not saved',sub:msg+(box&&box.style.display==='none'?' Your form is still filled in.':''),actions:box&&box.style.display==='none'?[{label:'Reopen form',fn:()=>{box.style.display='block';[b1,b2].forEach(b=>{if(b)b.disabled=false;});box.scrollIntoView({block:'start',behavior:'smooth'});_qtJobClose();}}]:[{label:'Close',quiet:true,fn:_qtJobClose}]});
+    [b1,b2].forEach(b=>{if(b)b.disabled=false;});
+  };
   try{
-    const payload={locationImage:_qtLoc.img||'',locationClear:!!(_qtLoc.clear&&!_qtLoc.img),summary:v('qtNSummary'),form:v('qtNForm'),category:v('qtNCat'),site:v('qtNSite'),contactName:v('qtNName'),contactEmail:v('qtNEmail'),scope:v('qtNScope'),itemIds:itemIds,itemQty:itemQty,programUnits:programUnits,bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0,startDate:v('qtNBuild'),buildDate:v('qtNBuild'),finishDate:v('qtNFinish'),notes:v('qtNNotes'),internalComments:v('qtNNotes')};
     let r=editing?await _qtCall('acctUpdateQuote',Object.assign({id:editing},payload)):await _qtCall('acctCreateQuote',Object.assign({format:'Items'},payload));
     if(r&&r.ok){
-      let msg;
-      if(editing){
-        delete _qtLines[editing];
-        msg=r.needsResend?'✓ '+editing+' updated, PDF replaced. Tap Email quote to send the new one.':'✓ '+editing+' updated, PDF replaced';
-      }else msg=r.buildError?'Saved, but the PDF failed: '+r.buildError:'✓ Draft '+r.id+' saved with PDF';
-      if(r.buildNote)msg+=' ('+r.buildNote.trim()+')';
-      if(r.locationError)msg+=' (Map not saved: '+r.locationError+')';
-      _qtReplace(r.quote);qtNewToggle(false);renderQuotes();showSaveToast(msg);
-      if(sendNow&&!r.buildError)qtSend(editing||r.id);
+      _qtJobBusy=false;
+      if(editing)delete _qtLines[editing];
+      let msg=editing?(r.needsResend?'PDF replaced. Tap Email quote to send the new one.':'PDF replaced.'):(r.buildError?'Saved, but the PDF failed: '+r.buildError:'Draft saved with its PDF.');
+      if(r.locationError)msg+=' Map not saved: '+r.locationError+'.';
+      _qtReplace(r.quote);
+      if(box&&box.style.display==='none'&&_qtEditId===editing)qtNewToggle(false);
+      if(_activeTab==='quotes')renderQuotes();
+      const qid=editing||r.id,acts=[];
+      if(!r.buildError){acts.push({label:'Email quote',fn:()=>{_qtJobClose();qtSend(qid);}});if(r.quote&&r.quote.pdf)acts.push({label:'View PDF',quiet:true,fn:()=>window.open(r.quote.pdf,'_blank')});}
+      acts.push({label:'Close',quiet:true,fn:_qtJobClose});
+      _qtJobShow({state:r.buildError?'err':'done',title:qid+(editing?' updated':' saved'),sub:msg,actions:acts});
+      if(sendNow&&!r.buildError)qtSend(qid);
       return;
     }
-    showSaveToast((r&&r.error)||'Could not save');
-  }catch(e){showSaveToast('Connection error - not saved');}
-  [b1,b2].forEach(b=>{if(b)b.disabled=false;});
+    fail((r&&r.error)||'Could not save.');
+  }catch(e){fail('Connection error - not saved.');}
 }
 
 const THREADS_CK='rr_threads_v1';
