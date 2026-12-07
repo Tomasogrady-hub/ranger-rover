@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.59 -->
+<!-- v12.60 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2773,10 +2773,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.59';
+const APP_VERSION='v12.60';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-07 3:45 AM PT - Quotes: Detail filter (Simple one-line / Summary / Detailed)';
+const BUILD_STAMP='2026-12-07 4:11 AM PT - Multiple quotes: units from most recent year column and main toggle';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5278,7 +5278,8 @@ function _qtMultiRows(){
   const seen={},rows=[];
   (DATA.sites||[]).forEach(s=>{
     const n=String(sf(s,'Name','name')||'').trim();if(!n||seen[n])return;seen[n]=1;
-    rows.push({n:n,t:String(sf(s,'Type','type')||'').trim(),e:_qtPrincipalOf(s).email});
+    const u=parseFloat(String(sf(s,'Ranger Program Units')||'').replace(/[^0-9.]/g,''));
+    rows.push({n:n,t:String(sf(s,'Type','type')||'').trim(),e:_qtPrincipalOf(s).email,u:u>0?Math.round(u):0});
   });
   rows.sort((a,b)=>a.n.localeCompare(b.n));return rows;
 }
@@ -5292,6 +5293,7 @@ function _qtMultiRefreshProg(){
 function _qtMultiProgMode(){
   const prog=((document.getElementById('qtNCat')||{}).value)==='Program';
   document.querySelectorAll('#qtMList .qt-msp').forEach(e=>{e.style.display=prog?'flex':'none';});
+  const rb=document.getElementById('qtMRYBox');if(rb)rb.style.display=prog?'flex':'none';
   const h=document.getElementById('qtMProgHdr');if(h)h.style.display=prog?'block':'none';
 }
 function _qtMultiSync(){
@@ -5303,7 +5305,18 @@ function _qtMultiSync(){
 function _qtMultiTick(c){
   const r=c.closest('.qt-ms');
   if(r)r.querySelectorAll('.qt-msp select,.qt-msp input').forEach(x=>{x.disabled=!c.checked;});
+  _qtMultiUseRY();
   _qtMultiCount();
+}
+// Main toggle: ticked schools take their units from the most recent year (Sites > Ranger Program Units). Hand-typed units are left alone.
+function _qtMultiUseRY(){
+  const on=!!(document.getElementById('qtMUseRY')||{}).checked;
+  document.querySelectorAll('#qtMList .qt-ms').forEach(r=>{
+    const c=r.querySelector('input[type=checkbox]'),inp=r.querySelector('.qt-ms-units'),ry=r.querySelector('.qt-ms-ry');if(!c||!inp||!ry)return;
+    const u=Number(ry.dataset.u)||0;
+    if(on&&c.checked&&u&&(inp.value===''||inp.dataset.auto==='1')){inp.value=u;inp.dataset.auto='1';}
+    else if((!on||!c.checked)&&inp.dataset.auto==='1'){inp.value='';inp.dataset.auto='';}
+  });
 }
 function _qtMultiFill(msg){
   const box=document.getElementById('qtMList');if(!box)return;
@@ -5314,10 +5327,10 @@ function _qtMultiFill(msg){
     return;
   }
   const po=_qtMultiProgOptHtml(),ci='margin:0;padding:6px 8px;font-size:13px';
-  box.innerHTML=rows.map(r=>`<div class="qt-ms" data-n="${ea(r.n.toLowerCase())}" data-t="${ea(r.t)}" style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><label style="flex:1 1 220px;min-width:0;display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" value="${ea(r.n)}" data-e="${ea(r.e)}"${keep.has(r.n)?' checked':''} onchange="_qtMultiTick(this)" style="margin-top:3px"><span style="flex:1;min-width:0">${escHtml(r.n)}${r.e?'':' <span style="font-size:11px;color:var(--danger)">no principal email</span>'}</span></label><span class="qt-msp" style="display:none;flex:2 1 330px;gap:6px;align-items:center"><select class="edit-input qt-ms-item" style="flex:2 1 140px;min-width:0;${ci}" disabled>${po}</select><input class="edit-input qt-ms-units" type="number" inputmode="numeric" min="1" step="1" placeholder="Units" style="flex:0 0 70px;width:70px;${ci}" disabled><input class="edit-input qt-ms-adj" type="number" inputmode="decimal" step="any" placeholder="Adj $" style="flex:0 0 84px;width:84px;${ci}" disabled></span></div>`).join('');
+  box.innerHTML=rows.map(r=>`<div class="qt-ms" data-n="${ea(r.n.toLowerCase())}" data-t="${ea(r.t)}" style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><label style="flex:1 1 220px;min-width:0;display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" value="${ea(r.n)}" data-e="${ea(r.e)}"${keep.has(r.n)?' checked':''} onchange="_qtMultiTick(this)" style="margin-top:3px"><span style="flex:1;min-width:0">${escHtml(r.n)}${r.e?'':' <span style="font-size:11px;color:var(--danger)">no principal email</span>'}</span></label><span class="qt-msp" style="display:none;flex:2 1 330px;gap:6px;align-items:center"><span class="qt-ms-ry" data-u="${r.u||0}" title="Units from the most recent year (Schools sheet)" style="flex:0 0 auto;min-width:54px;font-size:12px;color:var(--stone);line-height:1.2">${r.u?'Last yr<br><b style="font-size:14px;color:var(--ink)">'+r.u+'</b>':'Last yr<br>none'}</span><select class="edit-input qt-ms-item" style="flex:2 1 140px;min-width:0;${ci}" disabled>${po}</select><input class="edit-input qt-ms-units" oninput="this.dataset.auto=''" type="number" inputmode="numeric" min="1" step="1" placeholder="Units" style="flex:0 0 70px;width:70px;${ci}" disabled><input class="edit-input qt-ms-adj" type="number" inputmode="decimal" step="any" placeholder="Adj $" style="flex:0 0 84px;width:84px;${ci}" disabled></span></div>`).join('');
   const ts=document.getElementById('qtMType');
   if(ts){const cur=ts.value,types={};rows.forEach(r=>{if(r.t)types[r.t]=1;});ts.innerHTML='<option value="">All types</option>'+Object.keys(types).sort().map(t=>`<option value="${ea(t)}">${escHtml(t)}</option>`).join('');ts.value=cur;}
-  _qtMultiSync();_qtMultiProgMode();_qtMultiFilter();_qtMultiCount();
+  _qtMultiSync();_qtMultiProgMode();_qtMultiUseRY();_qtMultiFilter();_qtMultiCount();
 }
 let _qtMLoading=false;
 async function _qtMultiLoad(){
@@ -5338,6 +5351,7 @@ function _qtMultiPickerHtml(lab,inp){
       <div style="display:flex;gap:8px"><input id="qtMSearch" ${inp} type="search" style="flex:1;min-width:0;margin-bottom:8px" placeholder="Search schools" oninput="_qtMultiFilter()"><select id="qtMType" ${inp} style="flex:1;min-width:0;margin-bottom:8px" onchange="_qtMultiFilter()"><option value="">All types</option></select></div>
       <div style="display:flex;gap:8px"><select id="qtMRecent" ${inp} style="flex:1;min-width:0;margin-bottom:8px" onchange="_qtMultiRecentChanged()"><option value="">All schools</option><option value="has">With a quote created in the…</option><option value="none">With no quote created in the…</option></select><select id="qtMPeriod" ${inp} style="flex:1;min-width:0;margin-bottom:8px;display:none" onchange="_qtMultiFilter()">${_qtPeriodOpts('1d')}</select></div>
       <div id="qtMProgHdr" class="sub-meta" style="display:none;margin:0 0 6px"><b>Per school:</b> tick a school, then you can choose its own Program item, # of units and adjustment. Leave a field blank to use the Program fields below.</div>
+      <label id="qtMRYBox" style="display:none;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="qtMUseRY" onchange="_qtMultiUseRY()" style="margin-top:3px"><span><b>Use the number of units from the most recent year</b><span style="display:block;font-size:12px;color:var(--stone)">Fills each ticked school's Units from its "Ranger Program Units" in the Schools sheet. You can still change any school by hand.</span></span></label>
       <div id="qtMList" style="max-height:340px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px"></div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 8px"><div id="qtMCount" class="sub-meta" style="margin:0;flex:1;min-width:120px">0 schools chosen</div>
         <button type="button" class="settings-btn" style="${sm}" onclick="_qtMultiAll(true)">Select shown</button><button type="button" class="settings-btn" style="${sm};background:var(--mist);color:var(--ink)" onclick="_qtMultiAll(false)">Clear all</button></div>
