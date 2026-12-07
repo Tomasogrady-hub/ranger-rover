@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.61 -->
+<!-- v12.62 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.61';
+const APP_VERSION='v12.62';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-07 1:21 PM PT - Quotes: corner progress window, change quote number, number in Simple list, Prog/Make/Misc numbers';
+const BUILD_STAMP='2026-12-07 2:43 PM PT - HR applicants: clear Next step blocks, Needs us / Waiting on them filters';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -12588,7 +12588,7 @@ function _hrRender(){
 function _hrAppsHtml(apps){
   if(apps===null)return '<div class="settings-note" style="margin-top:10px">People are still loading - try again in a moment.</div>';
   if(!apps.length)return '<div class="settings-note" style="margin-top:10px">No applicants yet.</div>';
-  return '<div style="margin-top:10px">'+apps.map(a=>{
+  return '<div style="margin-top:10px"><div class="ap-chips"></div>'+apps.map(a=>{
     const em=a.Email||a.email||'',nm=fullName(a)||em,img=sf(a,'Main Image','MainImage')||'';
     const ad=sf(a,'Applied Date','AppliedDate');let ds='';if(ad){const d=new Date(ad);ds=isNaN(d)?String(ad):d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});}
     const ini=(nm.match(/\b\w/g)||['?']).slice(0,2).join('').toUpperCase();
@@ -12601,6 +12601,55 @@ function _hrAppsHtml(apps){
 const _apProg={map:null,loading:null,at:0};
 const _apOpen={};
 function _apToggle(em){_apOpen[em]=!_apOpen[em];_apProgFill();}
+// "Next step" block under each applicant: what Enrich LA has to do next (or who we are waiting on), with a button that does it.
+let _apFilt='all';
+function _apNext(em,d){
+  const st=d.steps||[],T=(who,title,sub,act,btn,id)=>({who:who,title:title,sub:sub||'',act:act||'',btn:btn||'',id:id||''});
+  if(d.declined)return T('out','Not moving forward','They said no or withdrew. Nothing more to do unless you want to change their role.');
+  const ivs=(typeof _ivFor==='function'&&_iv.loaded)?_ivFor(em).filter(i=>!_ivClosed(i)):[],a=ivs[0];
+  if(a){
+    const tr=/train/i.test(a.kind||''),kind=tr?'training':'interview';
+    if(a.status==='Applicant Suggested Other')return T('us','They suggested other times','Offer new '+kind+' times that work for you both.','ivid','📅 Offer new times',a.id);
+    if(a.status==='Waiting for Applicant')return T('them','Waiting for them to pick a '+kind+' time','Times have been offered. If it goes quiet, a nudge by email helps.');
+    if(a.status==='Confirmed'){
+      if(!a.detailsSent)return T('us','Send the '+kind+' details','They picked '+(a.chosen?a.chosen.label:'a time')+'. Send the Zoom link, phone number or address.','details','📨 Send details',a.id);
+      return T('us',kind.charAt(0).toUpperCase()+kind.slice(1)+' is set for '+(a.chosen?a.chosen.label:'the chosen time'),'Hold it, then mark it Done so the next step appears.','ivid','Open '+kind,a.id);
+    }
+  }
+  if(!st[1])return T('us','Send them the position information','Email the information file and ask them to say if they are still interested.','info','✉ Send information');
+  if(!st[2])return T('them','Waiting for them to say they are still interested','The information was sent. Their reply moves them forward.');
+  if(!st[3])return T('us','Invite them to an interview','They are interested. Offer them interview times.','iv','📅 Invite to interview');
+  if(!st[4])return T('them','Waiting for them to pick an interview time');
+  if(!st[5])return T('us','Hold the interview, then mark it Done','They picked a time. After it happens, mark it Done.','iv','Open interview');
+  if(!st[6])return T('us','Invite them to training','The interview is done. Send the training invitation.','train','🎓 Invite to training');
+  if(!st[7])return T('them','Waiting for them to reply about training','Their reply moves them forward.');
+  if(!st[8])return T('us','Set up their training','Choose the school, trainer and time slots to offer.','ivtrain','🏫 Set up training');
+  if(!st[9])return T('them','Waiting for them to pick a training time');
+  return T('done','All steps complete','Ready to become a Ranger. Change their role when they start.','person','Open their card');
+}
+function _apNextHtml(em,d){
+  const x=_apNext(em,d),pal={us:['#fff4e5','#b5740f','YOUR NEXT STEP'],them:['#eef3f8','#5b7a99','WAITING ON THEM'],done:['#e4f3e7','#1e6b34','READY'],out:['#f1efe9','#888','CLOSED']}[x.who];
+  return '<div style="margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:'+pal[0]+';border-left:4px solid '+pal[1]+'"><div style="font-size:10px;font-weight:700;letter-spacing:.08em;color:'+pal[1]+'">'+pal[2]+'</div><div style="font-size:14px;font-weight:700;color:var(--ink);margin-top:1px">'+escHtml(x.title)+'</div>'+
+    (x.sub?'<div style="font-size:12px;color:var(--stone);margin-top:1px">'+escHtml(x.sub)+'</div>':'')+
+    (x.act?'<button type="button" data-em="'+ea(em)+'" data-act="'+x.act+'" data-id="'+ea(x.id)+'" onclick="event.stopPropagation();_apGo(this)" style="margin-top:8px;padding:9px 14px;border:0;border-radius:8px;background:var(--grove);color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:var(--font-b)">'+escHtml(x.btn)+'</button>':'')+'</div>';
+}
+function _apGo(b){
+  const em=b.dataset.em,a=b.dataset.act,id=b.dataset.id;
+  if(a==='info')infoOpen(em);else if(a==='train')infoOpen(em,'training');else if(a==='iv')ivOpen(em);else if(a==='ivtrain')ivOpen(em,'',{training:true});
+  else if(a==='ivid')ivOpen(em,id);else if(a==='details')ivDetails(id);else if(a==='person')showPersonDetail(em);
+}
+function _apSetFilt(f){_apFilt=f;_apChips();}
+function _apChips(){
+  document.querySelectorAll('.ap-chips').forEach(c=>{
+    const list=c.parentNode;if(!list)return;
+    if(!_apProg.map){c.innerHTML='';return;}
+    const rows=[...list.querySelectorAll('.hr-app')],n={us:0,them:0};
+    rows.forEach(r=>{if(n[r.dataset.who]!==undefined)n[r.dataset.who]++;r.style.display=(_apFilt==='all'||r.dataset.who===_apFilt)?'':'none';});
+    const chip=(k,l,cnt,col)=>'<button type="button" onclick="_apSetFilt(\''+k+'\')" style="border:1px solid '+(_apFilt===k?col:'var(--mist)')+';background:'+(_apFilt===k?col:'var(--fog)')+';color:'+(_apFilt===k?'#fff':'var(--ink)')+';border-radius:16px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;font-family:var(--font-b)">'+l+(cnt!==''?' ('+cnt+')':'')+'</button>';
+    c.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px';
+    c.innerHTML=chip('all','Everyone',rows.length,'var(--grove)')+chip('us','Needs us',n.us,'#b5740f')+chip('them','Waiting on them',n.them,'#5b7a99');
+  });
+}
 function _apProgFill(){
   const m=_apProg.map;if(!m)return;
   document.querySelectorAll('.ap-prog[data-em]').forEach(el=>{
@@ -12608,13 +12657,16 @@ function _apProgFill(){
     const n=d.steps.filter(Boolean).length,fd=t=>{const x=new Date(t);return isNaN(x)?'':x.toLocaleDateString('en-US',{month:'short',day:'numeric'});};
     const op=!!_apOpen[el.dataset.em],evs=(d.events||[]);
     const fdt=t=>{const x=new Date(t);return isNaN(x)?'':x.toLocaleDateString('en-US',{month:'short',day:'numeric'})+', '+x.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});};
-    el.innerHTML='<div style="display:flex;align-items:center;gap:6px;margin-top:4px"><div style="display:flex;gap:2px;flex:0 0 110px">'+d.steps.map(s=>'<div style="flex:1;height:5px;border-radius:3px;background:'+(s?(d.declined?'var(--danger)':'var(--grove)'):'var(--mist)')+'"></div>').join('')+'</div><span style="font-size:11px;color:var(--silver)">'+n+'/10'+(d.declined?' · declined':'')+'</span>'+(evs.length?'<button title="Show every step" onclick="event.stopPropagation();_apToggle(\''+ea(el.dataset.em)+'\')" style="border:1px solid var(--mist);background:var(--fog);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;padding:5px 12px;border-radius:8px;margin-left:2px">'+(op?'\u25B4':'\u25BE')+'</button>':'')+'</div>'+
+    const _row=el.closest('.hr-app');if(_row)_row.dataset.who=_apNext(el.dataset.em,d).who;
+    el.innerHTML=_apNextHtml(el.dataset.em,d)+'<div style="display:flex;align-items:center;gap:6px;margin-top:4px"><div style="display:flex;gap:2px;flex:0 0 110px">'+d.steps.map(s=>'<div style="flex:1;height:5px;border-radius:3px;background:'+(s?(d.declined?'var(--danger)':'var(--grove)'):'var(--mist)')+'"></div>').join('')+'</div><span style="font-size:11px;color:var(--silver)">'+n+'/10'+(d.declined?' · declined':'')+'</span>'+(evs.length?'<button title="Show every step" onclick="event.stopPropagation();_apToggle(\''+ea(el.dataset.em)+'\')" style="border:1px solid var(--mist);background:var(--fog);color:var(--ink);font-size:18px;line-height:1;cursor:pointer;padding:5px 12px;border-radius:8px;margin-left:2px">'+(op?'\u25B4':'\u25BE')+'</button>':'')+'</div>'+
       (op&&evs.length?'<div style="margin:6px 0 2px;padding-left:10px;border-left:2px solid var(--mist)">'+evs.map(e=>'<div style="font-size:12px;color:var(--charcoal);margin:0 0 6px;line-height:1.35"><span style="color:var(--silver)">'+escHtml(fdt(e.t))+'</span><br>'+escHtml(e.text)+'</div>').join('')+'</div>':'')+
       (d.last?'<div style="font-size:12px;color:var(--stone);margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">'+escHtml(d.last.text)+' <span style="color:var(--silver)">'+escHtml(fd(d.last.t))+'</span></div>':'');
   });
+  _apChips();
 }
 function _apProgPaint(){
   if(!_ivIsStaff()||!document.querySelector('.ap-prog[data-em]'))return;
+  if(!_iv.loaded&&!_iv.loading){const pr=_ivLoad();if(pr&&pr.then)pr.then(()=>{if(_apProg.map)_apProgFill();});}
   if(_apProg.map){_apProgFill();if(Date.now()-_apProg.at<60000)return;}
   if(_apProg.loading)return;
   _apProg.loading=gasPost({action:'getApplicantProgress',actor:SESSION.email}).then(r=>{if(r&&r.ok){_apProg.map=r.map||{};_apProg.at=Date.now();}}).catch(()=>{}).then(()=>{_apProg.loading=null;_apProgFill();});
