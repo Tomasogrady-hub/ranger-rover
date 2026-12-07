@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.58 -->
+<!-- v12.59 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1500,6 +1500,16 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
         <option value="">All types</option><option value="Program">Program</option><option value="Maker">Maker</option><option value="Miscellaneous">Miscellaneous</option>
       </select>
     </div>
+    <div class="ddwrap" id="qtDD" style="padding-top:4px">
+      <div class="ddbar"><button type="button" class="dd-btn" data-dd="detail" onclick="toggleDD('qtDD','detail')"><span class="dd-k">Detail</span><span class="dd-v" id="qtDDdetailV">Summary</span></button></div>
+      <div class="dd-panel" data-dd="detail">
+        <div class="dd-opts dd-opts-row">
+          <button type="button" class="dd-opt" data-v="simple" onclick="setQtView('simple')">Simple</button>
+          <button type="button" class="dd-opt active" data-v="summary" onclick="setQtView('summary')">Summary</button>
+          <button type="button" class="dd-opt" data-v="detailed" onclick="setQtView('detailed')">Detailed</button>
+        </div>
+      </div>
+    </div>
     <div id="qtFilterNote" class="sub-meta" style="padding:0 16px 10px"></div>
     <div id="qtAddBox" style="display:none;padding:0 16px 12px"></div>
     <div id="qtList" style="padding:0 16px 28px"><div class="spinner"></div></div>
@@ -2763,10 +2773,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.58';
+const APP_VERSION='v12.59';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-06 9:09 AM PT - Quotes: search all contacts when sending a quote; per-school Program item, units and adjustment in Multiple quotes';
+const BUILD_STAMP='2026-12-07 3:45 AM PT - Quotes: Detail filter (Simple one-line / Summary / Detailed)';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4472,6 +4482,14 @@ function _opsResponseDropdown(id,current){
 const QT_CK='rr_quotes_v1';
 let _qtItems=[],_qtQuotes=[];try{const _c=JSON.parse(localStorage.getItem(QT_CK)||'{}');_qtItems=_c.items||[];_qtQuotes=_c.quotes||[];}catch(e){_qtItems=[];_qtQuotes=[];}
 let _qtLoading=null,_qtOpen={},_qtLines={};
+let _qtView='summary';try{const _v=localStorage.getItem('rr_qt_view');if(_v==='simple'||_v==='detailed')_qtView=_v;}catch(e){}
+function _qtViewSync(){
+  const l={simple:'Simple',summary:'Summary',detailed:'Detailed'}[_qtView];
+  const v=document.getElementById('qtDDdetailV');if(v)v.textContent=l;
+  document.querySelectorAll('#qtDD .dd-opt').forEach(b=>b.classList.toggle('active',b.dataset.v===_qtView));
+  const b=document.querySelector('#qtDD .dd-btn');if(b)b.classList.toggle('on',_qtView!=='summary');
+}
+function setQtView(m){_qtView=m;try{localStorage.setItem('rr_qt_view',m);}catch(e){}closeDD('qtDD');_qtViewSync();renderQuotes();}
 function _qtCanUse(){return !!(SESSION&&Number(SESSION.accessLevel)<=2&&!SESSION.l25);}
 function _qtSave(){try{localStorage.setItem(QT_CK,JSON.stringify({items:_qtItems,quotes:_qtQuotes,qitems:_qtQItems}));}catch(e){}}
 function _qtCall(action,extra){return gasPost(Object.assign({action:action,actor:SESSION.email},extra||{}));}
@@ -4516,15 +4534,19 @@ function renderQuotes(){
   }
   if(!_qtQuotes.length){el.innerHTML=_qtLoading?'<div class="spinner"></div>':'<div class="sub-meta" style="padding:14px 0;text-align:center">No quotes yet. Tap New quote.</div>';return;}
   if(!rows.length){el.innerHTML='<div class="sub-meta" style="padding:14px 0;text-align:center">Nothing matches.</div>';return;}
+  _qtViewSync();
   el.innerHTML=rows.map(_qtCardHtml).join('');
 }
 function _qtCardHtml(x){
-  const open=!!_qtOpen[x.id],btn='margin:0;width:auto;padding:6px 12px;font-size:13px;background:var(--mist);color:var(--ink)',i=ea(x.id);
+  if(_qtView==='simple'&&!_qtOpen[x.id]){
+    return `<div class="ranger-simple-row" id="qtc-${ea(x.id)}" onclick="qtToggle('${ea(x.id)}')" style="display:flex;align-items:center;gap:8px;padding:12px 4px;white-space:nowrap"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${escHtml(x.site)}</span>${_qtPill(x.status)}<span style="font-size:14px;font-weight:700;color:var(--ink)">${_qtMoney(x.total)}</span></div>`;
+  }
+  const open=!!_qtOpen[x.id]||_qtView==='detailed',btn='margin:0;width:auto;padding:6px 12px;font-size:13px;background:var(--mist);color:var(--ink)',i=ea(x.id);
   const waiting=x.status==='Draft'||x.status==='Sent';
   let detail='';
   if(open){
     const ln=_qtLines[x.id];
-    const lines=ln===undefined?'<div class="spinner"></div>':x.format==='Items'&&Array.isArray(ln)&&ln.length?`<div style="margin-top:6px;font-size:13px"><b>Items:</b><ul style="margin:4px 0 0 18px;padding:0">${ln.map(l=>`<li>${escHtml(l.desc)}</li>`).join('')}</ul></div>`:Array.isArray(ln)&&ln.length?`<table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:13px"><tr style="color:var(--silver);text-align:left"><th style="padding:3px 0">Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Amount</th></tr>${ln.map(l=>`<tr><td style="padding:3px 6px 3px 0">${escHtml(l.desc)}</td><td style="text-align:right;white-space:nowrap">${escHtml(l.qty)}${l.unit?' '+escHtml(l.unit):''}</td><td style="text-align:right;white-space:nowrap">${_qtMoney(l.amount)}</td></tr>`).join('')}</table>`:'<div class="sub-meta">No line items found.</div>';
+    const lines=ln===undefined?(_qtOpen[x.id]?'<div class="spinner"></div>':''):x.format==='Items'&&Array.isArray(ln)&&ln.length?`<div style="margin-top:6px;font-size:13px"><b>Items:</b><ul style="margin:4px 0 0 18px;padding:0">${ln.map(l=>`<li>${escHtml(l.desc)}</li>`).join('')}</ul></div>`:Array.isArray(ln)&&ln.length?`<table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:13px"><tr style="color:var(--silver);text-align:left"><th style="padding:3px 0">Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Amount</th></tr>${ln.map(l=>`<tr><td style="padding:3px 6px 3px 0">${escHtml(l.desc)}</td><td style="text-align:right;white-space:nowrap">${escHtml(l.qty)}${l.unit?' '+escHtml(l.unit):''}</td><td style="text-align:right;white-space:nowrap">${_qtMoney(l.amount)}</td></tr>`).join('')}</table>`:'<div class="sub-meta">No line items found.</div>';
     detail=`<div style="margin-top:8px;font-size:14px;line-height:1.5;color:var(--stone)">
       ${x.contactName||x.contactEmail?`<div><b>To:</b> ${escHtml(x.contactName)}${x.contactEmail?' &lt;'+escHtml(x.contactEmail)+'&gt;':''}</div>`:'<div><b>To:</b> no contact email yet</div>'}
       ${x.scope?`<div style="margin-top:4px;white-space:pre-wrap">${escHtml(x.scope)}</div>`:''}
@@ -4532,7 +4554,7 @@ function _qtCardHtml(x){
       <div style="margin-top:6px;font-size:13px;color:var(--silver)">${_qtDatesLine(x)}${x.adjustment?'Adjustment '+(x.adjustment>0?'+':'-')+'$'+Math.abs(x.adjustment).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' · ':''}${x.validUntil?'Valid through '+_qtDate(x.validUntil)+' · ':''}${x.sentDate?'Emailed '+_qtDate(x.sentDate)+' · ':''}${x.approvedDate?'Approved '+_qtDate(x.approvedDate)+(x.po?' · PO '+escHtml(x.po):''):''}</div>
       ${x.notes?`<div style="margin-top:4px"><b>Notes:</b> ${escHtml(x.notes)}</div>`:''}</div>`;
   }
-  const acts=[`<button type="button" class="settings-btn" style="${btn}" onclick="qtToggle('${i}')">${open?'▴ Collapse':'▾ Expand'}</button>`];
+  const acts=[`<button type="button" class="settings-btn" style="${btn}" onclick="qtToggle('${i}')">${_qtOpen[x.id]?'▴ Collapse':'▾ '+(_qtView==='detailed'?'Show items':'Expand')}</button>`];
   if(x.status!=='Approved')acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtEdit('${i}')">✏️ Edit</button>`);
   acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtDuplicate('${i}')">📑 Duplicate</button>`);
   if(x.status!=='Approved')acts.push(`<button type="button" class="settings-btn" style="${btn};color:var(--danger)" onclick="qtDelete('${i}')">🗑 Delete</button>`);
