@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.62 -->
+<!-- v12.63 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.62';
+const APP_VERSION='v12.63';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-07 2:43 PM PT - HR applicants: clear Next step blocks, Needs us / Waiting on them filters';
+const BUILD_STAMP='2026-12-08 6:16 AM PT - New quote: clean window with Back, fields appear by quote type, bulk start/finish dates for Multiple';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4944,6 +4944,8 @@ function _qtApplyType(){
   const prog=((document.getElementById('qtNCat')||{}).value)==='Program';
   const a=document.getElementById('qtNProg'),m=document.getElementById('qtNMaker');
   if(a)a.style.display=prog?'block':'none';if(m)m.style.display=prog?'none':'block';
+  const cat=(document.getElementById('qtNCat')||{}).value,rest=document.getElementById('qtNRest'),pk=document.getElementById('qtNPick'),ls=document.getElementById('qtNLocSec');
+  if(rest)rest.style.display=cat?'block':'none';if(pk)pk.style.display=cat?'none':'block';if(ls)ls.style.display=(cat==='Program')?'none':'block';
   const w=prog?'Program':'Build',l1=document.getElementById('qtNStartLab'),l2=document.getElementById('qtNFinishLab');
   if(l1)l1.textContent=w+' start';if(l2)l2.textContent=w+' finish';
   _qtProgCalc();
@@ -5044,13 +5046,16 @@ function qtNewToggle(show,edit){
   if(open){
     const e=edit||{},inp='class="edit-input" style="width:100%;margin-bottom:8px"',lab='style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);display:block;margin:0 0 3px"';
     b.innerHTML=`<div class="th-card">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button type="button" class="btn-cancel" style="padding:8px 14px;font-size:15px" onclick="qtNewToggle(false)">‹ Back</button><div style="font-size:17px;font-weight:700;color:var(--ink)">${isEdit?'Edit quote':dup?'Duplicate quote':_qtMulti?'New quote for several schools':'New quote for one school'}</div></div>
       ${_qtMulti?`<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px">Multiple quotes</div><div class="sub-meta" style="margin:0 0 8px">Fill in the quote once and choose the schools. Each school gets its own quote and number. Then you can email them all.</div>`:''}
       ${dup?`<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px">Duplicate of ${escHtml(e.id)}</div><div class="sub-meta" style="margin:0 0 8px">Change the school and anything else, then save. This creates a new quote with its own number.</div>`:''}
       ${isEdit?`<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:8px">Edit ${escHtml(e.id)}</div><div class="sub-meta" style="margin:-4px 0 8px">Saving rebuilds the quote and replaces the old PDF. ${e.status==='Sent'?'This quote was already emailed - use Email quote afterwards to send the new PDF.':''}</div>`:''}
+      <div><label ${lab}>Quote Type</label><select id="qtNCat" ${inp} onchange="_qtTypeChanged()"><option value=""${e.category?'':' selected'}>Choose type (required)</option><option value="Program"${e.category==='Program'?' selected':''}>Program</option><option value="Maker"${e.category==='Maker'?' selected':''}>Maker</option><option value="Miscellaneous"${e.category==='Miscellaneous'?' selected':''}>Miscellaneous</option></select></div>
+      <div id="qtNPick" class="sub-meta" style="margin:2px 0 0;display:${e.category?'none':'block'}">Choose a quote type to continue. Only the fields for that type will appear.</div>
+      <div id="qtNRest" style="display:${e.category?'block':'none'}">
       <label ${lab}>Summary (headline at the top of the quote)</label>
       <input id="qtNSummary" ${inp} maxlength="300" placeholder="e.g. An extreme makeover of the edible garden" value="${ea(e.summary||'')}">
-      <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Quote Type</label><select id="qtNCat" ${inp} onchange="_qtTypeChanged()"><option value=""${e.category?'':' selected'}>Choose type (required)</option><option value="Program"${e.category==='Program'?' selected':''}>Program</option><option value="Maker"${e.category==='Maker'?' selected':''}>Maker</option><option value="Miscellaneous"${e.category==='Miscellaneous'?' selected':''}>Miscellaneous</option></select></div>
-        <div style="flex:1;min-width:0"><label ${lab}>Template</label><select id="qtNForm" ${inp}${e.category?'':' disabled'}>${_qtFormOpts(e.category,e.form)}</select></div></div>
+      <label ${lab}>Template</label><select id="qtNForm" ${inp}${e.category?'':' disabled'}>${_qtFormOpts(e.category,e.form)}</select>
       ${_qtMulti?_qtMultiPickerHtml(lab,inp):`      <label ${lab}>School</label>
       <input id="qtNSite" ${inp} list="qtSchools" maxlength="200" placeholder="School (start typing)" autocomplete="off" oninput="_qtSchoolPicked()" onchange="_qtSchoolPicked()" value="${ea(e.site||'')}">
       <datalist id="qtSchools">${_qtSchoolNames().map(n=>`<option value="${ea(n)}">`).join('')}</datalist>
@@ -5085,13 +5090,13 @@ function qtNewToggle(show,edit){
       <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Price ($)</label><input id="qtNBulk" ${inp} type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" oninput="_qtTotalCalc()" value="${ea(edit&&e.total!==undefined?Math.round((Number(e.total)-(Number(e.adjustment)||0))*100)/100:'')}"></div>
         <div style="flex:1;min-width:0"><label ${lab}>Adjustment (+ or -)</label><input id="qtNAdj" ${inp} type="number" inputmode="decimal" step="0.01" placeholder="0.00" oninput="_qtTotalCalc()" value="${ea(edit&&e.adjustment?e.adjustment:'')}"></div>
         <div style="flex:1;min-width:0"><label ${lab}>Quote total</label><input id="qtNFinal" ${inp} readonly style="background:var(--mist)" placeholder="-"></div></div>
-      <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab} id="qtNStartLab">Build start</label><input id="qtNBuild" ${inp} type="date" value="${ea(/^\d{4}-\d{2}-\d{2}$/.test(e.startDate||e.buildDate||'')?(e.startDate||e.buildDate):'')}"></div>
+      <div id="qtNDates" style="display:${_qtMulti?'none':'flex'};gap:8px"><div style="flex:1;min-width:0"><label ${lab} id="qtNStartLab">Build start</label><input id="qtNBuild" ${inp} type="date" value="${ea(/^\d{4}-\d{2}-\d{2}$/.test(e.startDate||e.buildDate||'')?(e.startDate||e.buildDate):'')}"></div>
         <div style="flex:1;min-width:0"><label ${lab} id="qtNFinishLab">Build finish</label><input id="qtNFinish" ${inp} type="date" value="${ea(/^\d{4}-\d{2}-\d{2}$/.test(e.finishDate||'')?e.finishDate:'')}"></div></div>
-      ${_qtMulti?'':`      <div onclick="_qtLocToggle()" style="cursor:pointer;display:flex;align-items:center;gap:6px;margin:2px 0 8px;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver)"><span id="qtNLocArrow" style="font-size:15px;width:14px">${(isEdit&&e.location)?'▾':'▸'}</span>Garden location (map picture at the end of the quote)</div>
-      <div id="qtNLocWrap" style="display:${(isEdit&&e.location)?'block':'none'}"><div id="qtNLocBox" style="margin-bottom:8px"></div></div>`}
+      ${_qtMulti?'':`<div id="qtNLocSec">      <div onclick="_qtLocToggle()" style="cursor:pointer;display:flex;align-items:center;gap:6px;margin:2px 0 8px;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver)"><span id="qtNLocArrow" style="font-size:15px;width:14px">${(isEdit&&e.location)?'▾':'▸'}</span>Garden location (map picture at the end of the quote)</div>
+      <div id="qtNLocWrap" style="display:${(isEdit&&e.location)?'block':'none'}"><div id="qtNLocBox" style="margin-bottom:8px"></div></div></div>`}
       <label ${lab}>Internal comments (not on the quote)</label>
       <textarea id="qtNNotes" ${inp} rows="2" maxlength="2000" placeholder="Internal comments">${escHtml(e.notes||'')}</textarea>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${_qtMulti?'Create quotes':isEdit?'Save changes':'Save'}</button>${_qtMulti?'':`<button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button>`}<button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${_qtMulti?'Create quotes':isEdit?'Save changes':'Save'}</button>${_qtMulti?'':`<button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button>`}<button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div></div></div>`;
     _qtLocRender();
     _qtApplyType();
     if(_qtMulti)_qtMultiFill();
@@ -5105,7 +5110,8 @@ function qtNewToggle(show,edit){
     }
   }
   b.style.display=open?'block':'none';
-  ['qtTopRow','qtActRow','qtFilterRow','qtFilterNote','qtList'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=open?'none':(id==='qtTopRow'||id==='qtActRow'||id==='qtFilterRow'?'flex':'');});
+  [document.querySelector('#tab-quotes .page-header'),document.querySelector('#tab-quotes .ops-tree-host')].forEach(el=>{if(el)el.style.display=open?'none':'';});
+  ['qtTopRow','qtActRow','qtFilterRow','qtDD','qtFilterNote','qtList'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=open?'none':(id==='qtTopRow'||id==='qtActRow'||id==='qtFilterRow'?'flex':'');});
   if(open)window.scrollTo&&(()=>{try{b.scrollIntoView({block:'start'});}catch(e){}})();
   if(open&&!_qtQItems.length)loadQuotes();
   if(open&&!isEdit&&!_qtMulti)setTimeout(()=>{const n=document.getElementById('qtNSite');if(n)n.focus();},50);
@@ -5341,16 +5347,28 @@ function _qtMultiProgMode(){
 function _qtMultiSync(){
   document.querySelectorAll('#qtMList .qt-ms').forEach(r=>{
     const c=r.querySelector('input[type=checkbox]'),on=!!(c&&c.checked);
-    r.querySelectorAll('.qt-msp select,.qt-msp input').forEach(x=>{x.disabled=!on;});
+    r.querySelectorAll('.qt-msp select,.qt-msp input,.qt-msd input').forEach(x=>{x.disabled=!on;});
   });
 }
 function _qtMultiTick(c){
   const r=c.closest('.qt-ms');
-  if(r)r.querySelectorAll('.qt-msp select,.qt-msp input').forEach(x=>{x.disabled=!c.checked;});
-  _qtMultiUseRY();
+  if(r)r.querySelectorAll('.qt-msp select,.qt-msp input,.qt-msd input').forEach(x=>{x.disabled=!c.checked;});
+  _qtMultiUseRY();_qtMultiApplyDates();
   _qtMultiCount();
 }
 // Main toggle: ticked schools take their units from the most recent year (Sites > Ranger Program Units). Hand-typed units are left alone.
+// Bulk dates: the two boxes above the list fill every ticked school (and schools ticked later). force=true replaces dates typed by hand too.
+function _qtMultiApplyDates(force){
+  const bs=((document.getElementById('qtMBulkStart')||{}).value||''),bf=((document.getElementById('qtMBulkFinish')||{}).value||'');
+  document.querySelectorAll('#qtMList .qt-ms').forEach(r=>{
+    const c=r.querySelector('input[type=checkbox]');if(!c)return;
+    [['.qt-ms-start',bs],['.qt-ms-fin',bf]].forEach(([sel,bv])=>{
+      const inp=r.querySelector(sel);if(!inp)return;
+      if(c.checked&&bv&&(force===true||inp.value===''||inp.dataset.auto==='1')){inp.value=bv;inp.dataset.auto='1';}
+      else if((!c.checked||!bv)&&inp.dataset.auto==='1'){inp.value='';inp.dataset.auto='';}
+    });
+  });
+}
 function _qtMultiUseRY(){
   const on=!!(document.getElementById('qtMUseRY')||{}).checked;
   document.querySelectorAll('#qtMList .qt-ms').forEach(r=>{
@@ -5369,10 +5387,10 @@ function _qtMultiFill(msg){
     return;
   }
   const po=_qtMultiProgOptHtml(),ci='margin:0;padding:6px 8px;font-size:13px';
-  box.innerHTML=rows.map(r=>`<div class="qt-ms" data-n="${ea(r.n.toLowerCase())}" data-t="${ea(r.t)}" style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><label style="flex:1 1 220px;min-width:0;display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" value="${ea(r.n)}" data-e="${ea(r.e)}"${keep.has(r.n)?' checked':''} onchange="_qtMultiTick(this)" style="margin-top:3px"><span style="flex:1;min-width:0">${escHtml(r.n)}${r.e?'':' <span style="font-size:11px;color:var(--danger)">no principal email</span>'}</span></label><span class="qt-msp" style="display:none;flex:2 1 330px;gap:6px;align-items:center"><span class="qt-ms-ry" data-u="${r.u||0}" title="Units from the most recent year (Schools sheet)" style="flex:0 0 auto;min-width:54px;font-size:12px;color:var(--stone);line-height:1.2">${r.u?'Last yr<br><b style="font-size:14px;color:var(--ink)">'+r.u+'</b>':'Last yr<br>none'}</span><select class="edit-input qt-ms-item" style="flex:2 1 140px;min-width:0;${ci}" disabled>${po}</select><input class="edit-input qt-ms-units" oninput="this.dataset.auto=''" type="number" inputmode="numeric" min="1" step="1" placeholder="Units" style="flex:0 0 70px;width:70px;${ci}" disabled><input class="edit-input qt-ms-adj" type="number" inputmode="decimal" step="any" placeholder="Adj $" style="flex:0 0 84px;width:84px;${ci}" disabled></span></div>`).join('');
+  box.innerHTML=rows.map(r=>`<div class="qt-ms" data-n="${ea(r.n.toLowerCase())}" data-t="${ea(r.t)}" style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><label style="flex:1 1 220px;min-width:0;display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" value="${ea(r.n)}" data-e="${ea(r.e)}"${keep.has(r.n)?' checked':''} onchange="_qtMultiTick(this)" style="margin-top:3px"><span style="flex:1;min-width:0">${escHtml(r.n)}${r.e?'':' <span style="font-size:11px;color:var(--danger)">no principal email</span>'}</span></label><span class="qt-msp" style="display:none;flex:2 1 330px;gap:6px;align-items:center"><span class="qt-ms-ry" data-u="${r.u||0}" title="Units from the most recent year (Schools sheet)" style="flex:0 0 auto;min-width:54px;font-size:12px;color:var(--stone);line-height:1.2">${r.u?'Last yr<br><b style="font-size:14px;color:var(--ink)">'+r.u+'</b>':'Last yr<br>none'}</span><select class="edit-input qt-ms-item" style="flex:2 1 140px;min-width:0;${ci}" disabled>${po}</select><input class="edit-input qt-ms-units" oninput="this.dataset.auto=''" type="number" inputmode="numeric" min="1" step="1" placeholder="Units" style="flex:0 0 70px;width:70px;${ci}" disabled><input class="edit-input qt-ms-adj" type="number" inputmode="decimal" step="any" placeholder="Adj $" style="flex:0 0 84px;width:84px;${ci}" disabled></span><span class="qt-msd" style="display:flex;flex:1 1 100%;gap:6px;align-items:center;padding-left:26px;font-size:12px;color:var(--stone)">Start<input class="edit-input qt-ms-start" oninput="this.dataset.auto=\'\'" type="date" style="flex:0 0 138px;width:138px;${ci}" disabled>Finish<input class="edit-input qt-ms-fin" oninput="this.dataset.auto=\'\'" type="date" style="flex:0 0 138px;width:138px;${ci}" disabled></span></div>`).join('');
   const ts=document.getElementById('qtMType');
   if(ts){const cur=ts.value,types={};rows.forEach(r=>{if(r.t)types[r.t]=1;});ts.innerHTML='<option value="">All types</option>'+Object.keys(types).sort().map(t=>`<option value="${ea(t)}">${escHtml(t)}</option>`).join('');ts.value=cur;}
-  _qtMultiSync();_qtMultiProgMode();_qtMultiUseRY();_qtMultiFilter();_qtMultiCount();
+  _qtMultiSync();_qtMultiProgMode();_qtMultiUseRY();_qtMultiApplyDates();_qtMultiFilter();_qtMultiCount();
 }
 let _qtMLoading=false;
 async function _qtMultiLoad(){
@@ -5392,6 +5410,8 @@ function _qtMultiPickerHtml(lab,inp){
   return `<label ${lab}>Schools (choose one or more)</label>
       <div style="display:flex;gap:8px"><input id="qtMSearch" ${inp} type="search" style="flex:1;min-width:0;margin-bottom:8px" placeholder="Search schools" oninput="_qtMultiFilter()"><select id="qtMType" ${inp} style="flex:1;min-width:0;margin-bottom:8px" onchange="_qtMultiFilter()"><option value="">All types</option></select></div>
       <div style="display:flex;gap:8px"><select id="qtMRecent" ${inp} style="flex:1;min-width:0;margin-bottom:8px" onchange="_qtMultiRecentChanged()"><option value="">All schools</option><option value="has">With a quote created in the…</option><option value="none">With no quote created in the…</option></select><select id="qtMPeriod" ${inp} style="flex:1;min-width:0;margin-bottom:8px;display:none" onchange="_qtMultiFilter()">${_qtPeriodOpts('1d')}</select></div>
+      <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:0 0 8px"><div style="flex:1 1 130px;min-width:0"><label ${lab}>Start date for all ticked</label><input id="qtMBulkStart" ${inp} type="date" style="margin-bottom:0" onchange="_qtMultiApplyDates()"></div><div style="flex:1 1 130px;min-width:0"><label ${lab}>Finish date for all ticked</label><input id="qtMBulkFinish" ${inp} type="date" style="margin-bottom:0" onchange="_qtMultiApplyDates()"></div><button type="button" class="settings-btn" style="margin:0;padding:10px 14px;font-size:13px;width:auto" onclick="_qtMultiApplyDates(true)">Set on all ticked</button></div>
+      <div class="sub-meta" style="margin:-2px 0 8px">Each ticked school also has its own Start and Finish boxes you can change by hand. Blank means the dates are left empty on that quote.</div>
       <div id="qtMProgHdr" class="sub-meta" style="display:none;margin:0 0 6px"><b>Per school:</b> tick a school, then you can choose its own Program item, # of units and adjustment. Leave a field blank to use the Program fields below.</div>
       <label id="qtMRYBox" style="display:none;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="qtMUseRY" onchange="_qtMultiUseRY()" style="margin-top:3px"><span><b>Use the number of units from the most recent year</b><span style="display:block;font-size:12px;color:var(--stone)">Fills each ticked school's Units from its "Ranger Program Units" in the Schools sheet. You can still change any school by hand.</span></span></label>
       <div id="qtMList" style="max-height:340px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px"></div>
@@ -5443,7 +5463,7 @@ async function qtSubmitMulti(){
   if(!cat){showSaveToast('Choose a quote type: Program, Maker or Miscellaneous');return;}
   const rows=[...document.querySelectorAll('#qtMList .qt-ms')].filter(r=>{const c=r.querySelector('input[type=checkbox]');return c&&c.checked;});
   if(!rows.length){showSaveToast('Choose at least one school');return;}
-  const base={summary:v('qtNSummary'),form:v('qtNForm'),category:cat,scope:v('qtNScope'),startDate:v('qtNBuild'),buildDate:v('qtNBuild'),finishDate:v('qtNFinish'),notes:v('qtNNotes'),internalComments:v('qtNNotes')};
+  const base={summary:v('qtNSummary'),form:v('qtNForm'),category:cat,scope:v('qtNScope'),startDate:'',buildDate:'',finishDate:'',notes:v('qtNNotes'),internalComments:v('qtNNotes')};
   const picks=[];
   if(isProg){
     const topPid=v('qtNProgItem'),topUnits=Math.round(Number(v('qtNUnits'))||0),topAdj=v('qtNAdj');
@@ -5458,6 +5478,8 @@ async function qtSubmitMulti(){
       const sub=Math.round((Number(it.amount)||0)*(Number(it.adjuster)||1)*units*100)/100;
       const x={itemIds:[pid],itemQty:{[pid]:units},programUnits:units,bulkTotal:String(sub),adjustment:adj};
       if(own){if(it.startDate){x.startDate=it.startDate;x.buildDate=it.startDate;}if(it.finishDate)x.finishDate=it.finishDate;}
+      const rs=r.querySelector('.qt-ms-start').value,rf=r.querySelector('.qt-ms-fin').value;
+      if(rs){x.startDate=rs;x.buildDate=rs;}if(rf)x.finishDate=rf;
       picks.push({site:site,email:c.dataset.e||'',extra:x,tot:sub+adj});
     }
   }else{
@@ -5466,7 +5488,7 @@ async function qtSubmitMulti(){
     if(!itemIds.length){showSaveToast('Choose at least one item');return;}
     if(v('qtNBulk')===''||!(Number(v('qtNBulk'))>=0)){showSaveToast('Enter the total price for the quote');return;}
     const tot=Number(v('qtNBulk'))+(Number(v('qtNAdj'))||0);
-    rows.forEach(r=>{const c=r.querySelector('input[type=checkbox]');picks.push({site:c.value,email:c.dataset.e||'',extra:{itemIds:itemIds,itemQty:itemQty,programUnits:'',bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0},tot:tot});});
+    rows.forEach(r=>{const c=r.querySelector('input[type=checkbox]'),rs=r.querySelector('.qt-ms-start').value,rf=r.querySelector('.qt-ms-fin').value,x={itemIds:itemIds,itemQty:itemQty,programUnits:'',bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0};if(rs){x.startDate=rs;x.buildDate=rs;}if(rf)x.finishDate=rf;picks.push({site:c.value,email:c.dataset.e||'',extra:x,tot:tot});});
   }
   const grand=picks.reduce((n,x)=>n+x.tot,0);
   if(!confirm('Create '+picks.length+' quote'+(picks.length===1?'':'s')+(picks.length>1?', '+_qtMoney(grand)+' in total':' at '+_qtMoney(grand))+'? Each one is saved as a Draft with its own PDF. Nothing is emailed yet.'))return;
