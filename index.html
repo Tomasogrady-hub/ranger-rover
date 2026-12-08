@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.65 -->
+<!-- v12.66 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.65';
+const APP_VERSION='v12.66';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-08 7:16 AM PT - Multiple quotes step 3 starts clean (schools, item, starting units); Select all; less clutter';
+const BUILD_STAMP='2026-12-08 7:35 AM PT - Program item first, summary defaults to item name, scope label, Back button; PDF scope paragraph centered';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4944,6 +4944,7 @@ function _qtApplyType(){
   const prog=((document.getElementById('qtNCat')||{}).value)==='Program';
   const a=document.getElementById('qtNProg'),m=document.getElementById('qtNMaker');
   if(a)a.style.display=prog?'block':'none';if(m)m.style.display=prog?'none':'block';
+  const pp=document.getElementById('qtNProgPick');if(pp)pp.style.display=prog?'block':'none';
   const cat=(document.getElementById('qtNCat')||{}).value,rest=document.getElementById('qtNRest'),pk=document.getElementById('qtNPick'),ls=document.getElementById('qtNLocSec');
   if(rest)rest.style.display=cat?'block':'none';if(pk)pk.style.display=cat?'none':'block';if(ls)ls.style.display=(cat==='Program')?'none':'block';
   const w=prog?'Program':'Build',l1=document.getElementById('qtNStartLab'),l2=document.getElementById('qtNFinishLab');
@@ -4954,6 +4955,9 @@ function _qtApplyType(){
 // Choosing a Program item fills Program start / finish from the item's START / FINISH columns (still editable afterwards)
 function _qtProgPick(){
   const it=_qtQItems.find(i=>i.id===(document.getElementById('qtNProgItem')||{}).value);
+  const sm=document.getElementById('qtNSummary');
+  if(it&&sm&&(!sm.value||sm.dataset.auto==='1')){sm.value=String(it.name||'');sm.dataset.auto='1';}
+  if(_qtMulti)_qtMFullReveal();
   if(it){const a=document.getElementById('qtNBuild'),b=document.getElementById('qtNFinish');if(a&&it.startDate)a.value=it.startDate;if(b&&it.finishDate)b.value=it.finishDate;}
   _qtProgCalc();
 }
@@ -5047,7 +5051,9 @@ function qtNewToggle(show,edit){
   if(open){
     const e=edit||{},inp='class="edit-input" style="width:100%;margin-bottom:8px"',lab='style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);display:block;margin:0 0 3px"';
     const sumHtml=`<label ${lab}>Summary (headline at the top of the quote)</label>
-      <input id="qtNSummary" ${inp} maxlength="300" placeholder="e.g. An extreme makeover of the edible garden" value="${ea(e.summary||'')}">`;
+      <input id="qtNSummary" ${inp} maxlength="300" oninput="this.dataset.auto=''" placeholder="e.g. An extreme makeover of the edible garden" value="${ea(e.summary||'')}">`;
+    const progItemHtml=`<label ${lab}>Program item (choose one)</label>
+        <select id="qtNProgItem" ${inp} onchange="_qtProgPick()">${_qtProgOpts()}</select>`;
     b.innerHTML=`<div class="th-card">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button type="button" class="btn-cancel" style="padding:8px 14px;font-size:15px" onclick="_qtBack()">‹ Back</button><div style="font-size:17px;font-weight:700;color:var(--ink)">${isEdit?'Edit quote':dup?'Duplicate quote':_qtMulti?'New quote for several schools':'New quote for one school'}</div></div>
       ${_qtMulti?'<div id="qtMStepLab" class="sub-meta" style="margin:-4px 0 10px">Step 1 of 3 · Choose the quote type and template</div>':''}
@@ -5058,16 +5064,15 @@ function qtNewToggle(show,edit){
       <div id="qtNRest" style="display:${e.category?'block':'none'}">
       ${_qtMulti?'':sumHtml}
       <div id="qtNTplBox"><label ${lab}>Template</label><select id="qtNForm" ${inp}${e.category?'':' disabled'}>${_qtFormOpts(e.category,e.form)}</select></div>
-      ${_qtMulti?`<div id="qtMNav1" style="margin:10px 0"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(2)">Next: choose schools ›</button></div><div id="qtMS2" style="display:none">${_qtMultiPickerHtml(lab,inp)}</div><div id="qtMS3" style="display:none"><div id="qtMSetup"></div><div id="qtMFull" style="display:none">${sumHtml}`:`      <label ${lab}>School</label>
+      ${_qtMulti?`<div id="qtMNav1" style="margin:10px 0"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(2)">Next: choose schools ›</button></div><div id="qtMS2" style="display:none">${_qtMultiPickerHtml(lab,inp)}</div><div id="qtMS3" style="display:none"><div id="qtMSetup"></div><div id="qtMFull" style="display:none"><div id="qtNProgPick" style="display:none"><label ${lab}>Program item</label>${progItemHtml.replace(/^[^]*?<select/,'<select')}</div><div id="qtMFullRest">${sumHtml}`:`      <label ${lab}>School</label>
       <input id="qtNSite" ${inp} list="qtSchools" maxlength="200" placeholder="School (start typing)" autocomplete="off" oninput="_qtSchoolPicked()" onchange="_qtSchoolPicked()" value="${ea(e.site||'')}">
       <datalist id="qtSchools">${_qtSchoolNames().map(n=>`<option value="${ea(n)}">`).join('')}</datalist>
       <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Principal</label><input id="qtNName" ${inp} maxlength="120" placeholder="Principal name" value="${ea(e.contactName||'')}"></div><div style="flex:1;min-width:0"><label ${lab}>Principal email</label><input id="qtNEmail" ${inp} type="email" maxlength="200" placeholder="Principal email" value="${ea(e.contactEmail||'')}"></div></div>
       <div id="qtNHint" class="sub-meta" style="margin:-4px 0 8px"></div>`}
-      <label ${lab}>Paragraph about scope of work</label>
-      <textarea id="qtNScope" ${inp} rows="3" maxlength="2000" placeholder="A short paragraph describing the scope of work (optional)">${escHtml(e.scope||'')}</textarea>
+      <label ${lab}>Paragraph about scope of work and/or additional description</label>
+      <textarea id="qtNScope" ${inp} rows="3" maxlength="2000" placeholder="A short paragraph describing the scope of work and/or any additional description (optional)">${escHtml(e.scope||'')}</textarea>
       <div id="qtNProg" style="display:none">
-        <label ${lab}>Program item (choose one)</label>
-        <select id="qtNProgItem" ${inp} onchange="_qtProgPick()">${_qtProgOpts()}</select>
+        ${_qtMulti?'':progItemHtml}
         <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}># of units</label><input id="qtNUnits" ${inp} type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 1" oninput="_qtProgCalc()"></div>
           <div style="flex:1;min-width:0"><label ${lab}>Price per unit (amount × adjuster)</label><input id="qtNUnitPrice" ${inp} readonly placeholder="-" style="background:var(--mist)"></div>
           <div style="flex:1;min-width:0"><label ${lab}>Subtotal</label><input id="qtNSubtotal" ${inp} readonly placeholder="-" style="background:var(--mist)"></div></div>
@@ -5099,7 +5104,7 @@ function qtNewToggle(show,edit){
       ${_qtMulti?_qtMultiDetailHtml(lab,inp):''}
       <label ${lab}>Internal comments (not on the quote)</label>
       <textarea id="qtNNotes" ${inp} rows="2" maxlength="2000" placeholder="Internal comments">${escHtml(e.notes||'')}</textarea>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${_qtMulti?'Create quotes':isEdit?'Save changes':'Save'}</button>${_qtMulti?'':`<button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button>`}<button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div>${_qtMulti?'</div></div>':''}</div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${_qtMulti?'Create quotes':isEdit?'Save changes':'Save'}</button>${_qtMulti?'':`<button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button>`}<button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div>${_qtMulti?'</div></div></div>':''}</div></div>`;
     _qtLocRender();
     _qtApplyType();
     if(_qtMulti)_qtMultiFill();
@@ -5421,7 +5426,7 @@ function _qtMultiPickerHtml(lab,inp){
       <div id="qtMSlot2"><div id="qtMListWrap"><div id="qtMList" style="max-height:360px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px"></div></div></div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 8px"><div id="qtMCount" class="sub-meta" style="margin:0;flex:1;min-width:120px">0 schools chosen</div>
         <button type="button" class="settings-btn" style="${sm}" onclick="_qtMultiAll(true)">Select all</button><button type="button" class="settings-btn" style="${sm};background:var(--mist);color:var(--ink)" onclick="_qtMultiAll(false)">Clear all</button></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(3)">Next: details for these schools ›</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMStep(1)">‹ Type</button></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(3)">Next: details for these schools ›</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMStep(1)">Back</button></div>`;
 }
 // Step 3: details for every chosen school (bulk dates, last-year units, per-school item / units / adjustment)
 function _qtMultiDetailHtml(lab,inp){
@@ -5463,12 +5468,17 @@ function _qtMSetupGo(){
   else{if(c){c.checked=false;_qtMultiUseRY();}const u=document.getElementById('qtNUnits');if(u){u.value=String(Math.max(1,Math.round(Number((document.getElementById('qtMSetN')||{}).value)||1)));_qtProgCalc();}}
   _qtMPhaseSet('full');
 }
+function _qtMFullReveal(){
+  const r=document.getElementById('qtMFullRest');if(!r)return;
+  r.style.display=(!_qtMIsProg()||((document.getElementById('qtNProgItem')||{}).value))?'block':'none';
+}
 function _qtMPhaseSet(ph){
   _qtMPhase=ph;
   const st=document.getElementById('qtMSetup'),fu=document.getElementById('qtMFull');
   if(ph==='setup'&&st){st.innerHTML=_qtMSetupHtml();}
   if(st)st.style.display=ph==='setup'?'block':'none';
   if(fu)fu.style.display=ph==='full'?'block':'none';
+  if(ph==='full'){_qtProgPick();_qtMFullReveal();}
   const lab=document.getElementById('qtMStepLab');
   if(lab)lab.textContent=ph==='setup'?'Step 3 of 3 · Program item and units':'Step 3 of 3 · Details, dates and prices';
   const box=document.getElementById('qtAddBox');try{if(box)box.scrollIntoView({block:'start'});}catch(e){}

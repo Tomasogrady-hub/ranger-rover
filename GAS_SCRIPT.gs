@@ -10678,8 +10678,8 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
           for (var dd = 1; dd <= 2 && jIdx > -1; dd++) { if (jIdx + dd < body.getNumChildren() && hasPB(body.getChild(jIdx + dd))) { pbIdx = jIdx + dd; break; } }
           if (pbIdx > -1) {
             var sp2 = body.insertParagraph(pbIdx + 1, scopeTxt);
-            try { sp2.setHeading(DocumentApp.ParagraphHeading.NORMAL); sp2.setAlignment(DocumentApp.HorizontalAlignment.LEFT); sp2.setSpacingBefore(0); sp2.setSpacingAfter(16); sp2.setLineSpacing(1.15); } catch (eSs) {}
-            try { sp2.editAsText().setBold(false).setItalic(false).setFontSize(11).setForegroundColor('#222222'); } catch (eSt) {}
+            try { sp2.setHeading(DocumentApp.ParagraphHeading.NORMAL); sp2.setAlignment(DocumentApp.HorizontalAlignment.CENTER); sp2.setSpacingBefore(12); sp2.setSpacingAfter(22); sp2.setLineSpacing(1.3); } catch (eSs) {}
+            try { sp2.editAsText().setBold(true).setItalic(false).setFontSize(16).setForegroundColor('#2f4a2f'); } catch (eSt) {}
           } else { _acctBuildNote += ' Scope paragraph not placed (no page break found).'; }
         }
       } catch (eScope) { _acctBuildNote += ' Scope paragraph failed: ' + eScope.message + '.'; }
