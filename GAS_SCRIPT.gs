@@ -9786,18 +9786,19 @@ function _acctNext(prefix, sh, m, header) {
   if (prefix === 'Q' && yr === 2026 && max < 5101) max = 5101;
   return prefix + '-' + yr + '-' + ('0000' + (max + 1)).slice(-4);
 }
-// Quote numbers carry the type: Q-2026-5102-Prog, Q-2026-5102-Make, Q-2026-5102-Misc. Each type counts on its own, starting at 5102 (set Dec 7 2026).
+// Quote numbers are the running number, the type and the quote's year: 5101Prog2027, 5101Make2026, 5101Misc2026.
+// Each type counts on its own (across years) and the first one is 5101. The year is the program/build year, not the year the quote was created.
 var ACCT_QUOTE_SUFFIX = { Program: 'Prog', Maker: 'Make', Miscellaneous: 'Misc' };
-function _acctNextQuote(sh, m, cat) {
-  var yr = new Date().getFullYear(), c = m['Quote #'], sfx = ACCT_QUOTE_SUFFIX[String(cat)] || 'Misc';
+function _acctNextQuote(sh, m, cat, year) {
+  var c = m['Quote #'], sfx = ACCT_QUOTE_SUFFIX[String(cat)] || 'Misc', yr = Number(year) || new Date().getFullYear();
   if (!c) throw new Error('Column "Quote #" not found on ' + sh.getName() + '.');
-  var v = sh.getRange(1, c, sh.getMaxRows(), 1).getValues(), max = 5101;
-  var re = new RegExp('^Q-' + yr + '-(\\d+)-' + sfx + '$');
+  var v = sh.getRange(1, c, sh.getMaxRows(), 1).getValues(), max = 5100;
+  var re = new RegExp('^(\\d+)' + sfx + '(\\d{4})$');
   for (var i = 1; i < v.length; i++) {
     var mt = re.exec(String(v[i][0]).trim());
     if (mt && Number(mt[1]) > max) max = Number(mt[1]);
   }
-  return 'Q-' + yr + '-' + (max + 1) + '-' + sfx;
+  return (max + 1) + sfx + yr;
 }
 // The year a quote is for, read from its item text, e.g. "Garden Ranger Program 2026/2027 1 unit" gives 2026.
 function _acctYearFrom(text) {
@@ -9970,7 +9971,9 @@ function handleAcctCreateQuote(p) {
   var q, shape;
   try {
     var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), L = _acctSheet('Quote Lines'), lm = _acctHdr(L);
-    q = _acctNextQuote(Q, qm, cat);
+    var qYear = _acctYearFrom(_acctItemsText(lines));
+    if (!qYear) { var sd0 = _acctParseDate(p.startDate !== undefined ? p.startDate : p.buildDate); if (sd0 && sd0.getFullYear) qYear = sd0.getFullYear(); }
+    q = _acctNextQuote(Q, qm, cat, qYear || new Date().getFullYear());
     var now = new Date(), valid = new Date(now.getTime() + (Number(p.validDays) || ACCT_QUOTE_VALID_DAYS) * 86400000);
     var lr = _acctNextRow(L);
     lines.forEach(function (ln, i) {
@@ -10003,6 +10006,7 @@ function handleAcctCreateQuote(p) {
     SpreadsheetApp.flush();
     shape = _acctQuoteShape(_acctRowObj(Q, qr, qm));
   } finally { lock.releaseLock(); }
+  try { logActivity(String(p.actor || ''), 'created quote', q + ' for ' + site, 'quote', q); } catch (eLog) {}
   var out = { ok: true, id: q, quote: shape };
   if (itemsMode) {
     try { if (p.locationImage) _acctSaveLocation(q, cat, p.locationImage, false); } catch (eLoc) { out.locationError = eLoc.message; }
