@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.70 -->
+<!-- v12.71 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.70';
+const APP_VERSION='v12.71';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-09 11:20 AM PT - Typed dates follow the device (day/month in Ireland, month/day in the US)';
+const BUILD_STAMP='2026-12-09 11:35 AM PT - App reopens on the window you left; updates reload only when idle; wording on quote steps';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4373,7 +4373,7 @@ function showApp(){
   if(bs)bs.textContent='Built: '+BUILD_STAMP;
   if(lvl===1)_showBackendBuild();
   const flr=document.getElementById('forceLogoutRow');if(flr)flr.style.display=lvl===1?'block':'none';
-  switchTab('home');
+  _navRestore();
   setGreeting();
   loadNotes();
   loadData();
@@ -5066,7 +5066,7 @@ function qtNewToggle(show,edit){
       <div id="qtNRest" style="display:${e.category?'block':'none'}">
       ${_qtMulti?'':sumHtml}
       <div id="qtNTplBox"><label ${lab}>Template</label><select id="qtNForm" ${inp}${e.category?'':' disabled'}>${_qtFormOpts(e.category,e.form)}</select></div>
-      ${_qtMulti?`<div id="qtMNav1" style="margin:10px 0"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(2)">Next: choose schools ›</button></div><div id="qtMS2" style="display:none">${_qtMultiPickerHtml(lab,inp)}</div><div id="qtMS3" style="display:none"><div class="sub-meta" style="margin:0 0 10px;font-size:13px;line-height:1.45">What you set on this step is applied to <b>every</b> school you chose. On the next step you can fine-tune each school on its own.</div><div id="qtMSetup"></div><div id="qtMFull" style="display:none"><div id="qtNProgPick" style="display:none"><label ${lab}>Program item</label>${progItemHtml.replace(/^[^]*?<select/,'<select')}</div><div id="qtMFullRest">${sumHtml}`:`      <label ${lab}>School</label>
+      ${_qtMulti?`<div id="qtMNav1" style="margin:10px 0"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(2)">Next: choose schools ›</button></div><div id="qtMS2" style="display:none">${_qtMultiPickerHtml(lab,inp)}</div><div id="qtMS3" style="display:none"><div class="sub-meta" style="margin:0 0 10px;font-size:13px;line-height:1.45">What you set on this step is applied to <b>all of these schools</b>. On the next step you can fine-tune each school on its own.</div><div id="qtMSetup"></div><div id="qtMFull" style="display:none"><div id="qtNProgPick" style="display:none"><label ${lab}>Program item</label>${progItemHtml.replace(/^[^]*?<select/,'<select')}</div><div id="qtMFullRest">${sumHtml}`:`      <label ${lab}>School</label>
       <input id="qtNSite" ${inp} list="qtSchools" maxlength="200" placeholder="School (start typing)" autocomplete="off" oninput="_qtSchoolPicked()" onchange="_qtSchoolPicked()" value="${ea(e.site||'')}">
       <datalist id="qtSchools">${_qtSchoolNames().map(n=>`<option value="${ea(n)}">`).join('')}</datalist>
       <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Principal</label><input id="qtNName" ${inp} maxlength="120" placeholder="Principal name" value="${ea(e.contactName||'')}"></div><div style="flex:1;min-width:0"><label ${lab}>Principal email</label><input id="qtNEmail" ${inp} type="email" maxlength="200" placeholder="Principal email" value="${ea(e.contactEmail||'')}"></div></div>
@@ -5429,12 +5429,12 @@ function _qtMultiPickerHtml(lab,inp){
       <div id="qtMSlot2"><div id="qtMListWrap"><div id="qtMList" style="max-height:360px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px"></div></div></div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 8px"><div id="qtMCount" class="sub-meta" style="margin:0;flex:1;min-width:120px">0 schools chosen</div>
         <button type="button" class="settings-btn" style="${sm}" onclick="_qtMultiAll(true)">Select all</button><button type="button" class="settings-btn" style="${sm};background:var(--mist);color:var(--ink)" onclick="_qtMultiAll(false)">Clear all</button></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(3)">Next: details for all schools ›</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMStep(1)">Back</button></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(3)">Next: choose details for these schools ›</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMStep(1)">Back</button></div>`;
 }
 // Step 3 (common): start / finish dates for all schools
 function _qtMultiCommonHtml(lab,inp){
   return `<div style="border-top:1px solid var(--mist);margin:12px 0 8px;padding-top:12px">
-      <div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px">Start and finish dates for all schools</div>
+      <div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px">Start and finish dates for these schools</div>
       <div class="sub-meta" style="margin:0 0 8px">Type the date as numbers or tap the calendar. You can still give one school different dates on the next step.</div>
       <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:0 0 8px"><div style="flex:1 1 130px;min-width:0"><label ${lab}>Start date for all</label><input id="qtMBulkStart" ${inp} type="date" style="margin-bottom:0" onchange="_qtMultiApplyDates()"></div><div style="flex:1 1 130px;min-width:0"><label ${lab}>Finish date for all</label><input id="qtMBulkFinish" ${inp} type="date" style="margin-bottom:0" onchange="_qtMultiApplyDates()"></div><button type="button" class="settings-btn" style="margin:0;padding:10px 14px;font-size:13px;width:auto" onclick="_qtMultiApplyDates(true)">Set on all</button></div>
     </div>`;
@@ -5545,7 +5545,7 @@ function _qtMPhaseSet(ph){
   if(fu)fu.style.display=ph==='full'?'block':'none';
   if(ph==='full'){_qtProgPick();_qtMFullReveal();}
   const lab=document.getElementById('qtMStepLab');
-  if(lab)lab.textContent=ph==='setup'?'Step 3 of 4 · For all schools: Program item and units':'Step 3 of 4 · For all schools: details, price and dates';
+  if(lab)lab.textContent=ph==='setup'?'Step 3 of 4 · For these schools: Program item and units':'Step 3 of 4 · For these schools: details, price and dates';
   const box=document.getElementById('qtAddBox');try{if(box)box.scrollIntoView({block:'start'});}catch(e){}
 }
 function _qtMStep(n){
@@ -11905,7 +11905,7 @@ function _showUpdateBar(ver){
   let last={};try{last=JSON.parse(localStorage.getItem('rr_upd_try')||'{}');}catch(e){}
   if(last.v===ver&&Date.now()-(last.t||0)<15*60*1000)return;
   try{localStorage.setItem('rr_upd_try',JSON.stringify({v:ver,t:Date.now()}));}catch(e){}
-  let tries=0;const iv=setInterval(()=>{tries++;if(!_liveUserBusy()){clearInterval(iv);forceAppUpdate();}else if(tries>24)clearInterval(iv);},5000);
+  let tries=0;const iv=setInterval(()=>{tries++;if(!_liveUserBusy()&&Date.now()-LIVE.lastInput>180000){clearInterval(iv);forceAppUpdate();}else if(tries>120)clearInterval(iv);},5000);
 }
 function _liveSchedule(){
   clearTimeout(LIVE.timer);
@@ -13708,7 +13708,7 @@ function showOperationsPage(sub){
   const _staff=!!(SESSION&&Number(SESSION.accessLevel)<=2);
   if(_OPS_HR_PAGES.includes(sub)&&!_staff)sub='menu';
   if(_OPS_ACCT_PAGES.includes(sub)&&!(SESSION&&_navTabAllowed('quotes',Number(SESSION.accessLevel))))sub='menu';
-  _opsCurrentPage=sub;
+  _opsCurrentPage=sub;_navSave();
   if(sub!=='tab4'){_exitSmartMapFullscreen();_smartMapClosePanel();if(_smartMapFocused)_smartMapExitRangerFocus();}
   ['menu','acct','home','hr','jobs','applicants','interviews','onb','trn','rgr','tpl','po','inv','tab2','tab3','tab4','tab5','tab6'].forEach(k=>{
     const el=document.getElementById('ops-'+k);
@@ -14496,6 +14496,18 @@ function navTap(tab){
   const ct=document.getElementById('content');if(ct)ct.scrollTop=0;
   _navSetCollapsed(true);
 }
+// Remember the window the person was on, so coming back to the app (or an update reload) lands there, not on Latest
+function _navSave(){try{localStorage.setItem('rr_nav',JSON.stringify({tab:_activeTab,ops:_opsCurrentPage,data:(typeof _dataCurrentPage!=='undefined'?_dataCurrentPage:''),reach:(typeof _reachCurrentPage!=='undefined'?_reachCurrentPage:''),t:Date.now()}));}catch(e){}}
+function _navRestore(){
+  let n=null;try{n=JSON.parse(localStorage.getItem('rr_nav')||'null');}catch(e){}
+  if(!n||!n.tab||n.tab==='home'||Date.now()-(n.t||0)>12*3600*1000){switchTab('home');return;}
+  try{
+    if(n.data&&typeof _dataCurrentPage!=='undefined')_dataCurrentPage=n.data;
+    if(n.reach&&typeof _reachCurrentPage!=='undefined')_reachCurrentPage=n.reach;
+    if(n.tab==='operations'&&n.ops&&n.ops!=='menu'){_opsCurrentPage=n.ops;switchTab('operations');setTimeout(()=>{try{showOperationsPage(n.ops);}catch(e){}},0);}
+    else switchTab(n.tab,n.tab==='map');
+  }catch(e){switchTab('home');}
+}
 function switchTab(tab,initMapFlag=false){
   if(tab==='operations'&&SESSION&&SESSION.accessLevel>=3)tab='schools';
   if(tab==='cabin'&&SESSION&&SESSION.accessLevel>=3)tab='schools';
@@ -14507,7 +14519,7 @@ function switchTab(tab,initMapFlag=false){
     _tabHistory.push(_activeTab);
     try{history.pushState({rrNav:true,tab},'','');}catch(e){}
   }
-  _activeTab=tab;
+  _activeTab=tab;_navSave();
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
   if(!document.querySelector('.nav-btn[data-tab="'+tab+'"]')&&(tab==='quotes'||tab==='data')){const _nbo=document.getElementById('nav_operations');if(_nbo)_nbo.classList.add('active');}
   if(tab==='quotes'||tab==='data')_opsTreePaint();
