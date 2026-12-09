@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.72 -->
+<!-- v12.73 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.72';
+const APP_VERSION='v12.73';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-09 11:41 AM PT - Create quotes: clear on-screen errors, 1-unit fallback when last-year units are missing, failures open automatically';
+const BUILD_STAMP='2026-12-09 11:53 AM PT - Create quotes asks in-app (phone can silently block pop-up dialogs); any failure shows a red message';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -3919,6 +3919,16 @@ function lbSvg(px,anim){
 try{document.querySelectorAll('.lb-ico').forEach(e=>{e.innerHTML=lbSvg(parseInt(e.dataset.px,10)||24);});}catch(e){}
 
 // Friendly pop-up that explains WHY something could not be done (v11.54). msg is trusted HTML - escape dynamic parts.
+// In-app Yes/Cancel box. The browser's own confirm() can be silently blocked on phones, which made buttons look dead.
+function rrAsk(title,msg,yes){
+  return new Promise(res=>{
+    const old=document.getElementById('rrAsk');if(old)old.remove();
+    const d=document.createElement('div');d.id='rrAsk';d.className='rr-notice-ov';
+    d.innerHTML=`<div class="rr-notice"><div class="rr-notice-t">${escHtml(title)}</div><div class="rr-notice-m">${escHtml(msg)}</div><div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="rr-notice-b" data-y="1">${escHtml(yes||'OK')}</button><button type="button" class="rr-notice-b" data-y="0" style="background:var(--mist);color:var(--ink)">Cancel</button></div></div>`;
+    d.addEventListener('click',e=>{const b=e.target.closest?e.target.closest('button'):null;if(b||e.target===d){d.remove();res(!!(b&&b.dataset.y==='1'));}});
+    document.body.appendChild(d);
+  });
+}
 function showNotice(title,msg,btn){
   const old=document.getElementById('rrNotice');if(old)old.remove();
   const d=document.createElement('div');d.id='rrNotice';d.className='rr-notice-ov';
@@ -5621,6 +5631,10 @@ function _qtMultiPaint(html){
 }
 function _qtMultiClose(){const m=document.getElementById('qtMultiBox');if(m)m.remove();}
 async function qtSubmitMulti(){
+  try{await _qtSubmitMultiRun();}
+  catch(e){_qtJobBusy=false;_qtMErr('Could not create the quotes: '+((e&&e.message)||e));}
+}
+async function _qtSubmitMultiRun(){
   const _er=document.getElementById('qtMErr');if(_er)_er.style.display='none';
   const v=id=>((document.getElementById(id)||{}).value||'').trim();
   const cat=v('qtNCat'),isProg=cat==='Program';
@@ -5655,7 +5669,7 @@ async function qtSubmitMulti(){
     rows.forEach(r=>{const c=r.querySelector('input[type=checkbox]'),rs=r.querySelector('.qt-ms-start').value,rf=r.querySelector('.qt-ms-fin').value,x={itemIds:itemIds,itemQty:itemQty,programUnits:'',bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0};if(rs){x.startDate=rs;x.buildDate=rs;}if(rf)x.finishDate=rf;picks.push({site:c.value,email:c.dataset.e||'',extra:x,tot:tot});});
   }
   const grand=picks.reduce((n,x)=>n+x.tot,0);
-  if(!confirm('Create '+picks.length+' quote'+(picks.length===1?'':'s')+(picks.length>1?', '+_qtMoney(grand)+' in total':' at '+_qtMoney(grand))+'? Each one is saved as Not Sent with its own PDF. Nothing is emailed yet.'))return;
+  if(!(await rrAsk('Create '+picks.length+' quote'+(picks.length===1?'':'s')+'?','Create '+picks.length+' quote'+(picks.length===1?'':'s')+(picks.length>1?', '+_qtMoney(grand)+' in total':' at '+_qtMoney(grand))+'? Each one is saved as Not Sent with its own PDF. Nothing is emailed yet.','Create')))return;
   if(_qtJobGuard())return;
   _qtJobBusy=true;_qtMStop=false;_qtMRes=[];qtNewToggle(false);
   showSaveToast('Creating '+picks.length+' quote'+(picks.length===1?'':'s')+' - progress is in the corner. You can keep using the app.');
@@ -5705,7 +5719,7 @@ function _qtMultiResults(note){
 async function qtMultiEmailAll(){
   const list=_qtMRes.filter(r=>r.id&&!r.pdfErr&&r.email&&!r.sent);
   if(!list.length)return;
-  if(!confirm('Email '+list.length+' quote'+(list.length===1?'':'s')+' now? Each goes to its own school principal with the PDF. Emails cannot be unsent.'))return;
+  if(!(await rrAsk('Email '+list.length+' quote'+(list.length===1?'':'s')+'?','Email '+list.length+' quote'+(list.length===1?'':'s')+' now? Each goes to its own school principal with the PDF. Emails cannot be unsent.','Send emails')))return;
   for(const r of list){
     r.busy=true;r.sendErr='';_qtMultiResults('Emailing '+(list.indexOf(r)+1)+' of '+list.length+'…');
     try{
