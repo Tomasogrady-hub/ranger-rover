@@ -889,6 +889,7 @@ function _doPostRoute(e) {
       case 'acctCreateQuote':  return respond(handleAcctCreateQuote(p));
       case 'acctUpdateQuote':  return respond(handleAcctUpdateQuote(p));
       case 'acctRenameQuote':  return respond(handleAcctRenameQuote(p));
+      case 'acctBuildPdf':     return respond(handleAcctBuildPdf(p));
       case 'acctSendQuote':    return respond(handleAcctSendQuote(p));
       case 'acctQuoteContacts': return respond(handleAcctQuoteContacts(p));
       case 'acctBatchRecipients': return respond(handleAcctBatchRecipients(p));
@@ -10010,7 +10011,7 @@ function handleAcctCreateQuote(p) {
   var out = { ok: true, id: q, quote: shape };
   if (itemsMode) {
     try { if (p.locationImage) _acctSaveLocation(q, cat, p.locationImage, false); } catch (eLoc) { out.locationError = eLoc.message; }
-    try { shape = _acctRebuild(q); out.quote = shape; if (_acctBuildNote) out.buildNote = _acctBuildNote; } catch (e) { out.buildError = e.message; }
+    if (!p.deferPdf) { try { shape = _acctRebuild(q); out.quote = shape; if (_acctBuildNote) out.buildNote = _acctBuildNote; } catch (e) { out.buildError = e.message; } }
   }
   if (p.sendNow) {
     try { out.quote = _acctSendQuote(q); out.sent = true; }
@@ -10907,6 +10908,17 @@ function handleAcctUpdateQuote(p) {
 }
 
 // Changes a quote's number everywhere it is used (Quotes, Quote Lines, Purchase Orders and Approvals) and rebuilds the PDF under the new number.
+// Builds (or rebuilds) one quote's PDF. Used after a multi-school batch so each quote is saved first and PDFs follow one by one.
+function handleAcctBuildPdf(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var q = String(p.id || '').trim();
+  if (!q) return { ok: false, error: 'No quote chosen.' };
+  try {
+    _acctBuildNote = '';
+    var shape = _acctRebuild(q);
+    return { ok: true, id: q, quote: shape, buildNote: _acctBuildNote || '' };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
 function handleAcctRenameQuote(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   var oldId = String(p.id || '').trim(), nu = String(p.newId || '').trim();

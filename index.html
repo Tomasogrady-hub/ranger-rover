@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.68 -->
+<!-- v12.69 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.68';
+const APP_VERSION='v12.69';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-09 11:12 AM PT - Quote dates typeable or picker; Draft shown as Not Sent; Multiple quotes in 4 steps (common to all, then fine-tune by school)';
+const BUILD_STAMP='2026-12-09 11:17 AM PT - Multiple quotes: quotes saved first, PDFs built after, with time limits so a slow phone connection cannot freeze a batch';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4495,6 +4495,8 @@ function setQtView(m){_qtView=m;try{localStorage.setItem('rr_qt_view',m);}catch(
 function _qtCanUse(){return !!(SESSION&&Number(SESSION.accessLevel)<=2&&!SESSION.l25);}
 function _qtSave(){try{localStorage.setItem(QT_CK,JSON.stringify({items:_qtItems,quotes:_qtQuotes,qitems:_qtQItems}));}catch(e){}}
 function _qtCall(action,extra){return gasPost(Object.assign({action:action,actor:SESSION.email},extra||{}));}
+// Same call, but gives up waiting after ms (a stalled phone connection can never freeze a batch)
+function _qtCallT(action,extra,ms){return Promise.race([_qtCall(action,extra),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);}
 function _qtMoney(n){return '$'+(Number(n)||0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
 function _qtDate(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return d?escHtml(d):'';return new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});}
 function _qtPill(st){
@@ -5195,7 +5197,7 @@ function qtEmailMulti(){
   const sel='class="edit-input" style="width:100%;margin-bottom:8px"',lab='style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);display:block;margin:0 0 3px"',sm='margin:0;padding:6px 12px;font-size:13px';
   m.innerHTML=`<div style="background:var(--paper,#fff);border-radius:14px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px">
     <div style="font-size:17px;font-weight:700;color:var(--ink)">Email multiple quotes</div>
-    <div class="sub-meta" style="margin:2px 0 10px">Choose the quotes, choose who gets them, and send. Each school gets its own email with its own PDF and an Approve link.</div>
+    <div class="sub-meta" style="margin:2px 0 10px">Choose the quotes, choose who gets them, and send. Each school gets its own email with its own PDF.</div>
     <label ${lab}>Send to</label>
     <select id="qtEmMode" ${sel} onchange="_qtEmRecipients()">${QT_EM_MODES.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select>
     <div class="sub-meta" style="margin:-4px 0 8px">Principal is the quote's contact (the principal unless you changed it). SAA, Main contact 1 and 2 come from the school's row in the Sites sheet.</div>
@@ -5655,36 +5657,46 @@ async function qtSubmitMulti(){
     _qtJobShow({state:'run',title:`Creating quote ${i+1} of ${picks.length}`,sub:pk.site+' - each PDF takes a few seconds. You can keep using the app.',pct:i/picks.length*100,actions:[{label:'Stop after this one',quiet:true,fn:()=>{_qtMStop=true;_qtJobShow({state:'run',title:'Stopping after this one...',sub:'',pct:-1});}}]});
     const rec={site:pk.site,email:pr.email,id:'',err:'',pdfErr:'',sent:false};
     try{
-      const r=await _qtCall('acctCreateQuote',Object.assign({format:'Items'},base,pk.extra,{site:pk.site,contactName:pr.name,contactEmail:pr.email}));
-      if(r&&r.ok){rec.id=r.id;rec.pdfErr=r.buildError||'';_qtReplace(r.quote);if(_activeTab==='quotes')renderQuotes();}
+      const r=await _qtCallT('acctCreateQuote',Object.assign({format:'Items',deferPdf:true},base,pk.extra,{site:pk.site,contactName:pr.name,contactEmail:pr.email}),75000);
+      if(r&&r.ok){rec.id=r.id;_qtReplace(r.quote);if(_activeTab==='quotes')renderQuotes();}
       else rec.err=(r&&r.error)||'Could not save';
-    }catch(e){rec.err='Connection error - check whether it was saved';}
+    }catch(e){rec.err=(e&&e.message==='timeout')?'No answer from the server - it may still have saved, check the Quotes list':'Connection error - check whether it was saved';}
     _qtMRes.push(rec);
+  }
+  // PDFs are built one at a time after every quote exists, so a slow PDF can never stop the rest from being created
+  const todo=_qtMRes.filter(r=>r.id);
+  for(let j=0;j<todo.length;j++){
+    const r=todo[j];
+    _qtJobShow({state:'run',title:`Building PDF ${j+1} of ${todo.length}`,sub:r.site+' - the quotes are already saved. You can keep using the app.',pct:j/todo.length*100,actions:[]});
+    try{
+      const b=await _qtCallT('acctBuildPdf',{id:r.id},150000);
+      if(b&&b.ok){if(b.quote)_qtReplace(b.quote);}else r.pdfErr=(b&&b.error)||'PDF failed';
+    }catch(e){r.pdfWait=true;}
   }
   _qtJobBusy=false;
   renderQuotes();
   const note=_qtMStop&&_qtMRes.length<picks.length?'Stopped. '+(picks.length-_qtMRes.length)+' school'+(picks.length-_qtMRes.length===1?' was':'s were')+' not created.':'';
-  const okN=_qtMRes.filter(r=>r.id).length,failN=_qtMRes.filter(r=>r.err).length;
-  _qtJobShow({state:failN?'err':'done',title:okN+' quote'+(okN===1?'':'s')+' created'+(failN?', '+failN+' failed':''),sub:note||'Open the results to email them to the principals.',actions:[{label:'View results',fn:()=>_qtMultiResults(note)},{label:'Close',quiet:true,fn:_qtJobClose}]});
+  const okN=_qtMRes.filter(r=>r.id).length,failN=_qtMRes.filter(r=>r.err).length,waitN=_qtMRes.filter(r=>r.pdfWait).length;
+  _qtJobShow({state:failN?'err':'done',title:okN+' quote'+(okN===1?'':'s')+' created'+(failN?', '+failN+' failed':''),sub:note||(waitN?waitN+' PDF'+(waitN===1?' is':'s are')+' still building - it will be ready when you email the quote.':'Open the results to email them to the principals.'),actions:[{label:'View results',fn:()=>_qtMultiResults(note)},{label:'Close',quiet:true,fn:_qtJobClose}]});
 }
 function _qtMultiResults(note){
   const R=_qtMRes,okN=R.filter(r=>r.id).length,failN=R.filter(r=>r.err).length;
   const mail=R.filter(r=>r.id&&!r.pdfErr&&r.email&&!r.sent&&!r.busy);
   const sentN=R.filter(r=>r.sent).length;
   const rows=R.map((r,i)=>{
-    const st=r.err?`<span style="color:var(--danger)">${escHtml(r.err)}</span>`:r.busy?'Emailing…':r.sent?'<span style="color:#1e6b34">✓ Emailed to '+escHtml(r.email)+'</span>':r.sendErr?`<span style="color:var(--danger)">Not emailed: ${escHtml(r.sendErr)}</span>`:r.pdfErr?`<span style="color:var(--danger)">Saved, PDF failed: ${escHtml(r.pdfErr)}</span>`:r.email?'Draft saved · '+escHtml(r.email):'<span style="color:var(--danger)">Draft saved · no principal email</span>';
+    const st=r.err?`<span style="color:var(--danger)">${escHtml(r.err)}</span>`:r.busy?'Emailing…':r.sent?'<span style="color:#1e6b34">✓ Emailed to '+escHtml(r.email)+'</span>':r.sendErr?`<span style="color:var(--danger)">Not emailed: ${escHtml(r.sendErr)}</span>`:r.pdfErr?`<span style="color:var(--danger)">Saved, PDF failed: ${escHtml(r.pdfErr)}</span>`:r.email?'Not Sent · '+escHtml(r.email):'<span style="color:var(--danger)">Draft saved · no principal email</span>';
     return `<div style="padding:8px 0;border-bottom:1px solid var(--mist);display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:600;color:var(--ink)">${escHtml(r.site)}${r.id?' <span style="font-weight:400;color:var(--silver);font-size:12px">'+escHtml(r.id)+'</span>':''}</div><div style="font-size:12px;color:var(--stone)">${st}</div></div>${r.id?`<button type="button" class="settings-btn" style="margin:0;width:auto;padding:6px 10px;font-size:12px;background:var(--mist);color:var(--ink)" onclick="qtMultiReach(${i})">Reach ›</button>`:''}</div>`;
   }).join('');
   _qtMultiPaint(`<div style="font-size:16px;font-weight:700;color:var(--ink)">${okN} quote${okN===1?'':'s'} created${failN?', '+failN+' failed':''}${sentN?', '+sentN+' emailed':''}</div>
     ${note?`<div class="sub-meta" style="margin:4px 0">${escHtml(note)}</div>`:''}
-    <div class="sub-meta" style="margin:4px 0 6px">Email sends each PDF to that school's principal with an Approve link, and marks the quote Sent. Reach lets you pick other people at that school first.</div>
+    <div class="sub-meta" style="margin:4px 0 6px">Email sends each PDF to that school's principal and marks the quote Sent. Reach lets you pick other people at that school first.</div>
     <div style="margin:6px 0 10px">${rows}</div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${mail.length?`<button type="button" class="settings-btn" style="margin:0" onclick="qtMultiEmailAll()">Email ${mail.length} to principals now</button>`:''}<button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMultiClose()">Done</button></div>`);
 }
 async function qtMultiEmailAll(){
   const list=_qtMRes.filter(r=>r.id&&!r.pdfErr&&r.email&&!r.sent);
   if(!list.length)return;
-  if(!confirm('Email '+list.length+' quote'+(list.length===1?'':'s')+' now? Each goes to its own school principal with the PDF and an Approve link. Emails cannot be unsent.'))return;
+  if(!confirm('Email '+list.length+' quote'+(list.length===1?'':'s')+' now? Each goes to its own school principal with the PDF. Emails cannot be unsent.'))return;
   for(const r of list){
     r.busy=true;r.sendErr='';_qtMultiResults('Emailing '+(list.indexOf(r)+1)+' of '+list.length+'…');
     try{
