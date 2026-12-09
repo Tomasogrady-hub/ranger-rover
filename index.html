@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.69 -->
+<!-- v12.70 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.69';
+const APP_VERSION='v12.70';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-09 11:17 AM PT - Multiple quotes: quotes saved first, PDFs built after, with time limits so a slow phone connection cannot freeze a batch';
+const BUILD_STAMP='2026-12-09 11:20 AM PT - Typed dates follow the device (day/month in Ireland, month/day in the US)';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5435,7 +5435,7 @@ function _qtMultiPickerHtml(lab,inp){
 function _qtMultiCommonHtml(lab,inp){
   return `<div style="border-top:1px solid var(--mist);margin:12px 0 8px;padding-top:12px">
       <div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px">Start and finish dates for all schools</div>
-      <div class="sub-meta" style="margin:0 0 8px">Type the date (for example 09/06/2027) or tap the calendar. You can still give one school different dates on the next step.</div>
+      <div class="sub-meta" style="margin:0 0 8px">Type the date as numbers or tap the calendar. You can still give one school different dates on the next step.</div>
       <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:0 0 8px"><div style="flex:1 1 130px;min-width:0"><label ${lab}>Start date for all</label><input id="qtMBulkStart" ${inp} type="date" style="margin-bottom:0" onchange="_qtMultiApplyDates()"></div><div style="flex:1 1 130px;min-width:0"><label ${lab}>Finish date for all</label><input id="qtMBulkFinish" ${inp} type="date" style="margin-bottom:0" onchange="_qtMultiApplyDates()"></div><button type="button" class="settings-btn" style="margin:0;padding:10px 14px;font-size:13px;width:auto" onclick="_qtMultiApplyDates(true)">Set on all</button></div>
     </div>`;
 }
@@ -5450,13 +5450,15 @@ function _qtMultiDetailHtml(lab,inp){
 }
 // Moving between the three steps (Multiple quotes only)
 // Quote dates: type the date (09/06/2027, 9-6-27, 09062027) or tap the calendar; the real date input stays the source of truth
-function _qtDtFmt(iso){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?m[2]+'/'+m[3]+'/'+m[1]:'';}
+// Numeric dates follow this device's habit: day/month/year in Ireland, month/day/year in the US
+const _QT_DAYFIRST=(()=>{try{const o=new Intl.DateTimeFormat(undefined).formatToParts(new Date(2000,10,25)).map(x=>x.type).filter(t=>t==='day'||t==='month');return o[0]==='day';}catch(e){return false;}})();
+function _qtDtFmt(iso){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?(_QT_DAYFIRST?m[3]+'/'+m[2]:m[2]+'/'+m[3])+'/'+m[1]:'';}
 function _qtDtParse(t){
   t=String(t||'').trim();if(!t)return '';
   let m,y,mo,d;
   if(m=/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(t)){y=+m[1];mo=+m[2];d=+m[3];}
-  else if(m=/^(\d{1,2})[\/\-.,\s](\d{1,2})[\/\-.,\s](\d{2}|\d{4})$/.exec(t)){mo=+m[1];d=+m[2];y=+m[3];if(m[3].length===2)y+=2000;}
-  else if(m=/^(\d{2})(\d{2})(\d{4})$/.exec(t)){mo=+m[1];d=+m[2];y=+m[3];}
+  else if(m=/^(\d{1,2})[\/\-.,\s](\d{1,2})[\/\-.,\s](\d{2}|\d{4})$/.exec(t)){if(_QT_DAYFIRST){d=+m[1];mo=+m[2];}else{mo=+m[1];d=+m[2];}y=+m[3];if(m[3].length===2)y+=2000;}
+  else if(m=/^(\d{2})(\d{2})(\d{4})$/.exec(t)){if(_QT_DAYFIRST){d=+m[1];mo=+m[2];}else{mo=+m[1];d=+m[2];}y=+m[3];}
   else return null;
   const dt=new Date(y,mo-1,d);
   if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d)return null;
@@ -5466,7 +5468,7 @@ function _qtDtEnhance(inp){
   if(inp._qtDt||!inp.parentNode)return;inp._qtDt=1;
   const dv=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
   const wrap=document.createElement('span');wrap.className='qt-dt';wrap.style.cssText='display:flex;gap:6px;align-items:stretch;flex:1 1 auto;min-width:0;position:relative';
-  const tx=document.createElement('input');tx.type='text';tx.setAttribute('inputmode','decimal');tx.setAttribute('autocomplete','off');tx.placeholder='mm/dd/yyyy';
+  const tx=document.createElement('input');tx.type='text';tx.setAttribute('inputmode','decimal');tx.setAttribute('autocomplete','off');tx.placeholder=_QT_DAYFIRST?'dd/mm/yyyy':'mm/dd/yyyy';
   tx.className=String(inp.className||'').split(/\s+/).filter(c=>c&&c.indexOf('qt-ms-')!==0).join(' ');
   tx.style.cssText=inp.style.cssText;tx.style.flex='1 1 auto';tx.style.minWidth='0';tx.style.width='100%';
   const btn=document.createElement('button');btn.type='button';btn.textContent='📅';btn.setAttribute('aria-label','Pick a date');
@@ -5478,7 +5480,7 @@ function _qtDtEnhance(inp){
   const fire=()=>{['input','change'].forEach(t=>inp.dispatchEvent(new Event(t,{bubbles:true})));};
   tx.addEventListener('change',()=>{
     const iso=_qtDtParse(tx.value);
-    if(iso===null){tx.style.borderColor='#c0392b';showSaveToast('Date not recognised - type it like 09/06/2027');setTimeout(sync,1200);return;}
+    if(iso===null){tx.style.borderColor='#c0392b';showSaveToast('Date not recognised - type it like '+(_QT_DAYFIRST?'06/09/2027 (6 Sep 2027)':'09/06/2027 (Sep 6, 2027)'));setTimeout(sync,1200);return;}
     dv.set.call(inp,iso);sync();fire();
   });
   tx.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tx.blur();}});
