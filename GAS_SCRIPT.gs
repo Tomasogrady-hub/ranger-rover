@@ -9940,7 +9940,7 @@ function handleAcctCreateQuote(p) {
   var site = String(p.site || '').trim();
   if (!site) return { ok: false, error: 'Choose a school.' };
   var email = String(p.contactEmail || '').trim();
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'That contact email does not look right.' };
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { if (p.sendNow) return { ok: false, error: 'That contact email does not look right.' }; email = ''; }
   if (p.sendNow && !email) return { ok: false, error: 'Add a contact email to send the quote.' };
   var itemsMode = String(p.format || '') === 'Items', bulk = 0, lines;
   if (itemsMode) {

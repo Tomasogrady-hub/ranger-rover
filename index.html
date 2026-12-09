@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.71 -->
+<!-- v12.72 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.71';
+const APP_VERSION='v12.72';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-09 11:35 AM PT - App reopens on the window you left; updates reload only when idle; wording on quote steps';
+const BUILD_STAMP='2026-12-09 11:41 AM PT - Create quotes: clear on-screen errors, 1-unit fallback when last-year units are missing, failures open automatically';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5106,7 +5106,7 @@ function qtNewToggle(show,edit){
       ${_qtMulti?_qtMultiCommonHtml(lab,inp):''}
       <label ${lab}>Internal comments (not on the quote)</label>
       <textarea id="qtNNotes" ${inp} rows="2" maxlength="2000" placeholder="Internal comments">${escHtml(e.notes||'')}</textarea>
-      ${_qtMulti?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(4)">Next: fine-tune each school ›</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtBack()">Back</button></div></div></div></div><div id="qtMS4" style="display:none">${_qtMultiDetailHtml(lab,inp)}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">Create quotes</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtBack()">Back</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div></div>`:`<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${isEdit?'Save changes':'Save'}</button><button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div>`}</div></div>`;
+      ${_qtMulti?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(4)">Next: fine-tune each school ›</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtBack()">Back</button></div></div></div></div><div id="qtMS4" style="display:none">${_qtMultiDetailHtml(lab,inp)}<div id="qtMErr" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:#fbe7e5;color:#a3332b;font-size:14px;line-height:1.4;font-weight:600"></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">Create quotes</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtBack()">Back</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div></div>`:`<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${isEdit?'Save changes':'Save'}</button><button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div>`}</div></div>`;
     _qtLocRender();
     _qtApplyType();
     if(_qtMulti)_qtMultiFill();
@@ -5445,7 +5445,7 @@ function _qtMultiDetailHtml(lab,inp){
       <div class="sub-meta" style="margin:0 0 10px;font-size:13px;line-height:1.5">Everything from the last step is already filled in for each school below. Change only what is different for a school: its own Program item, number of units, adjustment, start or finish date. Leave a field blank to keep the common value. Untick a school to leave it out. When you are happy, tap <b>Create quotes</b> - each school gets its own quote and number, saved as Not Sent so nothing is emailed yet.</div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><div id="qtMDCount" class="sub-meta" style="margin:0;flex:1;min-width:140px"></div><button type="button" class="settings-btn" style="margin:0;padding:6px 12px;font-size:13px;width:auto;background:var(--mist);color:var(--ink)" onclick="_qtMStep(2)">‹ Change schools</button></div>
       <div id="qtMProgHdr" class="sub-meta" style="display:none;margin:0 0 6px"><b>Per school:</b> choose its own Program item, # of units and adjustment. Leave a field blank to use the Program fields from the last step.</div>
-      <label id="qtMRYBox" style="display:none;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="qtMUseRY" onchange="_qtMultiUseRY()" style="margin-top:3px"><span><b>Use the number of units from the most recent year</b><span style="display:block;font-size:12px;color:var(--stone)">Fills each school's Units from its "Ranger Program Units" in the Schools sheet. You can still change any school by hand.</span></span></label>
+      <label id="qtMRYBox" style="display:none;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="qtMUseRY" onchange="_qtMultiUseRY()" style="margin-top:3px"><span><b>Use the number of units from the most recent year</b><span style="display:block;font-size:12px;color:var(--stone)">Fills each school's Units from its "Ranger Program Units" in the Schools sheet. A school with no last-year units starts at 1 unit. You can still change any school by hand.</span></span></label>
       <div id="qtMSlot4"></div>`;
 }
 // Moving between the three steps (Multiple quotes only)
@@ -5594,6 +5594,11 @@ function _qtJobGuard(){
   showSaveToast('Still working on the last job - its progress box is at the bottom right, just above the menu');
   return true;
 }
+function _qtMErr(msg){
+  showSaveToast(msg);
+  const e=document.getElementById('qtMErr');
+  if(e){e.textContent=msg;e.style.display='block';try{e.scrollIntoView({block:'center'});}catch(x){}}
+}
 function _qtJobShow(o){
   _qtJobAt=Date.now();
   let el=document.getElementById('qtJob');
@@ -5616,11 +5621,12 @@ function _qtMultiPaint(html){
 }
 function _qtMultiClose(){const m=document.getElementById('qtMultiBox');if(m)m.remove();}
 async function qtSubmitMulti(){
+  const _er=document.getElementById('qtMErr');if(_er)_er.style.display='none';
   const v=id=>((document.getElementById(id)||{}).value||'').trim();
   const cat=v('qtNCat'),isProg=cat==='Program';
-  if(!cat){showSaveToast('Choose a quote type: Program, Maker or Miscellaneous');return;}
+  if(!cat){_qtMErr('Choose a quote type: Program, Maker or Miscellaneous');return;}
   const rows=[...document.querySelectorAll('#qtMList .qt-ms')].filter(r=>{const c=r.querySelector('input[type=checkbox]');return c&&c.checked;});
-  if(!rows.length){showSaveToast('Choose at least one school');return;}
+  if(!rows.length){_qtMErr('Choose at least one school');return;}
   const base={summary:v('qtNSummary'),form:v('qtNForm'),category:cat,scope:v('qtNScope'),startDate:'',buildDate:'',finishDate:'',notes:v('qtNNotes'),internalComments:v('qtNNotes')};
   const picks=[];
   if(isProg){
@@ -5628,11 +5634,11 @@ async function qtSubmitMulti(){
     for(const r of rows){
       const c=r.querySelector('input[type=checkbox]'),site=c.value;
       const own=r.querySelector('.qt-ms-item').value,pid=own||topPid,uv=r.querySelector('.qt-ms-units').value.trim(),av=r.querySelector('.qt-ms-adj').value.trim();
-      const units=uv!==''?Math.round(Number(uv)||0):topUnits,it=_qtQItems.find(i=>i.id===pid);
-      if(!pid||!it){showSaveToast('Choose a Program item for '+site+' (in its row, or in the Program fields below)');return;}
-      if(!(units>=1)){showSaveToast('Enter the # of units for '+site+' (in its row, or below)');return;}
+      const units=uv!==''?Math.round(Number(uv)||0):(topUnits||1),it=_qtQItems.find(i=>i.id===pid);
+      if(!pid||!it){_qtMErr('Choose a Program item for '+site+' (in its row, or in the Program fields below)');return;}
+      if(!(units>=1)){_qtMErr('Enter the # of units for '+site+' (in its row, or below)');return;}
       const adj=av!==''?Number(av):(Number(topAdj)||0);
-      if(isNaN(adj)){showSaveToast('The adjustment for '+site+' is not a number');return;}
+      if(isNaN(adj)){_qtMErr('The adjustment for '+site+' is not a number');return;}
       const sub=Math.round((Number(it.amount)||0)*(Number(it.adjuster)||1)*units*100)/100;
       const x={itemIds:[pid],itemQty:{[pid]:units},programUnits:units,bulkTotal:String(sub),adjustment:adj};
       if(own){if(it.startDate){x.startDate=it.startDate;x.buildDate=it.startDate;}if(it.finishDate)x.finishDate=it.finishDate;}
@@ -5643,8 +5649,8 @@ async function qtSubmitMulti(){
   }else{
     const itemIds=[...document.querySelectorAll('#qtNItemList input[type=checkbox]:checked')].map(c=>c.value);
     const itemQty={};document.querySelectorAll('#qtNItemList .qt-qty').forEach(q=>{if(itemIds.indexOf(q.dataset.id)>-1)itemQty[q.dataset.id]=/^n\/?a$/i.test(String(q.value).trim())?'N/A':Math.max(1,Math.round(Number(q.value)||1));});
-    if(!itemIds.length){showSaveToast('Choose at least one item');return;}
-    if(v('qtNBulk')===''||!(Number(v('qtNBulk'))>=0)){showSaveToast('Enter the total price for the quote');return;}
+    if(!itemIds.length){_qtMErr('Choose at least one item');return;}
+    if(v('qtNBulk')===''||!(Number(v('qtNBulk'))>=0)){_qtMErr('Enter the total price for the quote');return;}
     const tot=Number(v('qtNBulk'))+(Number(v('qtNAdj'))||0);
     rows.forEach(r=>{const c=r.querySelector('input[type=checkbox]'),rs=r.querySelector('.qt-ms-start').value,rf=r.querySelector('.qt-ms-fin').value,x={itemIds:itemIds,itemQty:itemQty,programUnits:'',bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0};if(rs){x.startDate=rs;x.buildDate=rs;}if(rf)x.finishDate=rf;picks.push({site:c.value,email:c.dataset.e||'',extra:x,tot:tot});});
   }
@@ -5679,6 +5685,7 @@ async function qtSubmitMulti(){
   renderQuotes();
   const note=_qtMStop&&_qtMRes.length<picks.length?'Stopped. '+(picks.length-_qtMRes.length)+' school'+(picks.length-_qtMRes.length===1?' was':'s were')+' not created.':'';
   const okN=_qtMRes.filter(r=>r.id).length,failN=_qtMRes.filter(r=>r.err).length,waitN=_qtMRes.filter(r=>r.pdfWait).length;
+  if(failN){try{_qtMultiResults(note);}catch(e){}}
   _qtJobShow({state:failN?'err':'done',title:okN+' quote'+(okN===1?'':'s')+' created'+(failN?', '+failN+' failed':''),sub:note||(waitN?waitN+' PDF'+(waitN===1?' is':'s are')+' still building - it will be ready when you email the quote.':'Open the results to email them to the principals.'),actions:[{label:'View results',fn:()=>_qtMultiResults(note)},{label:'Close',quiet:true,fn:_qtJobClose}]});
 }
 function _qtMultiResults(note){
