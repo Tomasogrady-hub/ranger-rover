@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.75 -->
+<!-- v12.76 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.75';
+const APP_VERSION='v12.76';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-09 12:32 PM PT - Opens on Home, quiet refresh, multi-quote dates filled, two fields removed';
+const BUILD_STAMP='2026-12-09 1:01 PM PT - Units note, two fields hidden, returns to last screen';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5089,10 +5089,10 @@ function qtNewToggle(show,edit){
         <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}># of units</label><input id="qtNUnits" ${inp} type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 1" oninput="_qtProgCalc()"></div>
           <div style="flex:1;min-width:0"><label ${lab}>Price per unit (amount × adjuster)</label><input id="qtNUnitPrice" ${inp} readonly placeholder="-" style="background:var(--mist)"></div>
           <div style="flex:1;min-width:0"><label ${lab}>Subtotal</label><input id="qtNSubtotal" ${inp} readonly placeholder="-" style="background:var(--mist)"></div></div>
-        <label ${lab} style="${_qtMulti?'display:none':''}">Description for this many units</label>
-        <div id="qtNProgDesc" style="${_qtMulti?'display:none;':''}font-size:13px;line-height:1.45;color:var(--stone);background:var(--mist);border-radius:10px;padding:8px 10px;margin-bottom:8px;min-height:20px"></div>
-        <label ${lab} style="${_qtMulti?'display:none':''}">Quote line name (as it appears on the quote)</label>
-        <input id="qtNLineName" ${inp} ${_qtMulti?'type="hidden"':''} readonly placeholder="Choose an item and enter the units" style="background:var(--mist)">
+        <div style="display:${_qtMulti?'none':'block'}"><label ${lab}>Description for this many units</label>
+        <div id="qtNProgDesc" style="font-size:13px;line-height:1.45;color:var(--stone);background:var(--mist);border-radius:10px;padding:8px 10px;margin-bottom:8px;min-height:20px"></div>
+        <label ${lab}>Quote line name (as it appears on the quote)</label>
+        <input id="qtNLineName" ${inp} readonly placeholder="Choose an item and enter the units" style="background:var(--mist)"></div>
       </div>
       <div id="qtNMaker">
       <label ${lab}>Quote Items</label>
@@ -5547,6 +5547,12 @@ function _qtMSetupGo(){
   if(ry){if(c){c.checked=true;_qtMultiUseRY();}}
   else{if(c){c.checked=false;_qtMultiUseRY();}const u=document.getElementById('qtNUnits');if(u){u.value=String(Math.max(1,Math.round(Number((document.getElementById('qtMSetN')||{}).value)||1)));_qtProgCalc();}}
   _qtMPhaseSet('full');
+  const note=document.getElementById('qtMUnitsNote'),pg=document.getElementById('qtNProg');
+  if(pg){
+    let n=note;if(!n){n=document.createElement('div');n.id='qtMUnitsNote';n.style.cssText='background:var(--mist);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;color:var(--ink)';pg.insertBefore(n,pg.firstChild);}
+    const u=(document.getElementById('qtNUnits')||{}).value;
+    n.innerHTML=ry?'<b>Units:</b> each school uses its own units from last year. You can change them school by school on the next step.':'<b>Units:</b> every school starts with '+escHtml(String(u||1))+' unit'+(String(u||1)==='1'?'':'s')+'. You can change them school by school on the next step.';
+  }
 }
 function _qtMFullReveal(){
   const r=document.getElementById('qtMFullRest');if(!r)return;
@@ -14527,7 +14533,7 @@ function navTap(tab){
 function _navSave(){try{localStorage.setItem('rr_nav',JSON.stringify({tab:_activeTab,ops:_opsCurrentPage,data:(typeof _dataCurrentPage!=='undefined'?_dataCurrentPage:''),reach:(typeof _reachCurrentPage!=='undefined'?_reachCurrentPage:''),t:Date.now()}));}catch(e){}}
 function _navRestore(){
   let n=null;try{n=JSON.parse(localStorage.getItem('rr_nav')||'null');}catch(e){}
-  if(!n||!n.tab||n.tab==='home'||Date.now()-(n.t||0)>3*60*1000){switchTab('home');return;}
+  if(!n||!n.tab||n.tab==='home'||Date.now()-(n.t||0)>45*60*1000){switchTab('home');return;}
   try{
     if(n.data&&typeof _dataCurrentPage!=='undefined')_dataCurrentPage=n.data;
     if(n.reach&&typeof _reachCurrentPage!=='undefined')_reachCurrentPage=n.reach;
