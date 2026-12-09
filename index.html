@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.74 -->
+<!-- v12.75 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.74';
+const APP_VERSION='v12.75';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-09 12:00 PM PT - Fix: Create quotes could not find the principal lookup';
+const BUILD_STAMP='2026-12-09 12:32 PM PT - Opens on Home, quiet refresh, multi-quote dates filled, two fields removed';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4970,7 +4970,8 @@ function _qtProgPick(){
   const sm=document.getElementById('qtNSummary');
   if(it&&sm&&(!sm.value||sm.dataset.auto==='1')){sm.value=String(it.name||'');sm.dataset.auto='1';}
   if(_qtMulti)_qtMFullReveal();
-  if(it){const a=document.getElementById('qtNBuild'),b=document.getElementById('qtNFinish');if(a&&it.startDate)a.value=it.startDate;if(b&&it.finishDate)b.value=it.finishDate;}
+  if(it){const a=document.getElementById('qtNBuild'),b=document.getElementById('qtNFinish');if(a&&it.startDate)a.value=it.startDate;if(b&&it.finishDate)b.value=it.finishDate;
+    if(_qtMulti){const ms=document.getElementById('qtMBulkStart'),mf=document.getElementById('qtMBulkFinish');if(ms&&it.startDate)ms.value=it.startDate;if(mf&&it.finishDate)mf.value=it.finishDate;_qtMultiApplyDates();}}
   _qtProgCalc();
 }
 function _qtProgCalc(){
@@ -5088,10 +5089,10 @@ function qtNewToggle(show,edit){
         <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}># of units</label><input id="qtNUnits" ${inp} type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 1" oninput="_qtProgCalc()"></div>
           <div style="flex:1;min-width:0"><label ${lab}>Price per unit (amount × adjuster)</label><input id="qtNUnitPrice" ${inp} readonly placeholder="-" style="background:var(--mist)"></div>
           <div style="flex:1;min-width:0"><label ${lab}>Subtotal</label><input id="qtNSubtotal" ${inp} readonly placeholder="-" style="background:var(--mist)"></div></div>
-        <label ${lab}>Description for this many units</label>
-        <div id="qtNProgDesc" style="font-size:13px;line-height:1.45;color:var(--stone);background:var(--mist);border-radius:10px;padding:8px 10px;margin-bottom:8px;min-height:20px"></div>
-        <label ${lab}>Quote line name (as it appears on the quote)</label>
-        <input id="qtNLineName" ${inp} readonly placeholder="Choose an item and enter the units" style="background:var(--mist)">
+        <label ${lab} style="${_qtMulti?'display:none':''}">Description for this many units</label>
+        <div id="qtNProgDesc" style="${_qtMulti?'display:none;':''}font-size:13px;line-height:1.45;color:var(--stone);background:var(--mist);border-radius:10px;padding:8px 10px;margin-bottom:8px;min-height:20px"></div>
+        <label ${lab} style="${_qtMulti?'display:none':''}">Quote line name (as it appears on the quote)</label>
+        <input id="qtNLineName" ${inp} ${_qtMulti?'type="hidden"':''} readonly placeholder="Choose an item and enter the units" style="background:var(--mist)">
       </div>
       <div id="qtNMaker">
       <label ${lab}>Quote Items</label>
@@ -6271,6 +6272,7 @@ async function loadData(force=false){
       _vp.then(v=>{if(v)_liveAdopt(v,['sites','chores']);});
       // Render schools & chores tabs right away
       renderAll();
+      _hideLoadOv();
     }
   }catch(e){setSync(false);}
 
@@ -14525,7 +14527,7 @@ function navTap(tab){
 function _navSave(){try{localStorage.setItem('rr_nav',JSON.stringify({tab:_activeTab,ops:_opsCurrentPage,data:(typeof _dataCurrentPage!=='undefined'?_dataCurrentPage:''),reach:(typeof _reachCurrentPage!=='undefined'?_reachCurrentPage:''),t:Date.now()}));}catch(e){}}
 function _navRestore(){
   let n=null;try{n=JSON.parse(localStorage.getItem('rr_nav')||'null');}catch(e){}
-  if(!n||!n.tab||n.tab==='home'||Date.now()-(n.t||0)>12*3600*1000){switchTab('home');return;}
+  if(!n||!n.tab||n.tab==='home'||Date.now()-(n.t||0)>3*60*1000){switchTab('home');return;}
   try{
     if(n.data&&typeof _dataCurrentPage!=='undefined')_dataCurrentPage=n.data;
     if(n.reach&&typeof _reachCurrentPage!=='undefined')_reachCurrentPage=n.reach;
