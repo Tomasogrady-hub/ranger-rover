@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.66 -->
+<!-- v12.67 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.66';
+const APP_VERSION='v12.67';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-08 7:35 AM PT - Program item first, summary defaults to item name, scope label, Back button; PDF scope paragraph centered';
+const BUILD_STAMP='2026-12-09 10:41 AM PT - Progress box sits above the menu; stuck-job guard so Create quotes never blocks on a finished job';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4592,7 +4592,7 @@ async function _qtRenumberSave(id){
   const nu=((document.getElementById('qtNumIn')||{}).value||'').trim();
   if(!nu||nu===id){showSaveToast('Type a new number');return;}
   if(_qtQuotes.some(x=>x.id===nu)){showSaveToast(nu+' is already used by another quote');return;}
-  if(_qtJobBusy){showSaveToast('Another job is still running - check the progress window');return;}
+  if(_qtJobGuard())return;
   const m=document.getElementById('qtNumBox');if(m)m.remove();
   _qtJobBusy=true;
   _qtJobShow({state:'run',title:'Renumbering '+id,sub:'Changing it to '+nu+' and rebuilding the PDF. You can keep using the app.',pct:-1});
@@ -5268,7 +5268,7 @@ async function _qtEmSend(){
   const mode=(document.getElementById('qtEmMode')||{}).value||'principal',label=(QT_EM_MODES.find(x=>x[0]===mode)||[])[1]||'';
   const again=ids.filter(id=>{const x=_qtQuotes.find(v=>v.id===id);return x&&x.status==='Sent';}).length;
   if(!confirm('Email '+ids.length+' quote'+(ids.length===1?'':'s')+' now to: '+label+'?'+(again?'\n\n'+again+' of them were already emailed before and will be sent again.':'')+'\n\nEmails cannot be unsent.'))return;
-  if(_qtJobBusy){showSaveToast('Another job is still running - check the progress window');return;}
+  if(_qtJobGuard())return;
   _qtJobBusy=true;
   const bx=document.getElementById('qtEmBox');if(bx)bx.remove();
   showSaveToast('Emailing '+ids.length+' quote'+(ids.length===1?'':'s')+' - progress is in the corner. You can keep using the app.');
@@ -5518,10 +5518,21 @@ function _qtMultiCount(){
   const d=document.getElementById('qtMDCount');if(d)d.textContent=n+' school'+(n===1?'':'s')+' - untick one to drop it from this batch.';
 }
 // Small progress window in the corner for long jobs (building PDFs, emailing). The rest of the app stays usable while it runs.
-let _qtJobMin=false,_qtJobActs=[],_qtJobBusy=false;
+let _qtJobMin=false,_qtJobActs=[],_qtJobBusy=false,_qtJobAt=0;
+// Blocks a second job while one is really running; a stuck flag (no progress box, or no update for 3 minutes) is cleared instead of blocking
+function _qtJobGuard(){
+  if(!_qtJobBusy)return false;
+  const el=document.getElementById('qtJob');
+  if(!el||Date.now()-_qtJobAt>180000){_qtJobBusy=false;if(el)el.remove();return false;}
+  _qtJobMin=false;if(el._o)_qtJobShow(el._o);
+  try{el.style.transition='transform .2s';el.style.transform='scale(1.06)';setTimeout(()=>{el.style.transform='';},350);}catch(e){}
+  showSaveToast('Still working on the last job - its progress box is at the bottom right, just above the menu');
+  return true;
+}
 function _qtJobShow(o){
+  _qtJobAt=Date.now();
   let el=document.getElementById('qtJob');
-  if(!el){el=document.createElement('div');el.id='qtJob';el.style.cssText='position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);width:min(310px,calc(100vw - 24px));z-index:9000;background:var(--paper,#fff);border:1px solid var(--mist);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.22);font-family:var(--font-b);overflow:hidden';document.body.appendChild(el);}
+  if(!el){el=document.createElement('div');el.id='qtJob';el.style.cssText='position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 120px);width:min(310px,calc(100vw - 24px));z-index:9999;background:var(--paper,#fff);border:1px solid var(--mist);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.22);font-family:var(--font-b);overflow:hidden';document.body.appendChild(el);}
   const run=o.state==='run';
   if(!run)_qtJobMin=false;
   _qtJobActs=(o.actions||[]).map(a=>a.fn);
@@ -5574,7 +5585,7 @@ async function qtSubmitMulti(){
   }
   const grand=picks.reduce((n,x)=>n+x.tot,0);
   if(!confirm('Create '+picks.length+' quote'+(picks.length===1?'':'s')+(picks.length>1?', '+_qtMoney(grand)+' in total':' at '+_qtMoney(grand))+'? Each one is saved as a Draft with its own PDF. Nothing is emailed yet.'))return;
-  if(_qtJobBusy){showSaveToast('Another job is still running - check the progress window');return;}
+  if(_qtJobGuard())return;
   _qtJobBusy=true;_qtMStop=false;_qtMRes=[];qtNewToggle(false);
   showSaveToast('Creating '+picks.length+' quote'+(picks.length===1?'':'s')+' - progress is in the corner. You can keep using the app.');
   for(let i=0;i<picks.length;i++){
@@ -5645,7 +5656,7 @@ async function qtSubmit(sendNow){
   if(!v('qtNSite')){showSaveToast('Choose a school');return;}
   if(!itemIds.length){showSaveToast('Choose at least one item');return;}
   if(v('qtNBulk')===''||!(Number(v('qtNBulk'))>=0)){showSaveToast('Enter the total price for the quote');return;}
-  if(_qtJobBusy){showSaveToast('Another quote is still building - check the progress window');return;}
+  if(_qtJobGuard())return;
   const b1=document.getElementById('qtSaveBtn'),b2=document.getElementById('qtSendBtn'),box=document.getElementById('qtAddBox');
   const editing=_qtEditId,site=v('qtNSite');
   const payload={locationImage:_qtLoc.img||'',locationClear:!!(_qtLoc.clear&&!_qtLoc.img),summary:v('qtNSummary'),form:v('qtNForm'),category:v('qtNCat'),site:site,contactName:v('qtNName'),contactEmail:v('qtNEmail'),scope:v('qtNScope'),itemIds:itemIds,itemQty:itemQty,programUnits:programUnits,bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0,startDate:v('qtNBuild'),buildDate:v('qtNBuild'),finishDate:v('qtNFinish'),notes:v('qtNNotes'),internalComments:v('qtNNotes')};
