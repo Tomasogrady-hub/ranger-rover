@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.67 -->
+<!-- v12.68 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1496,7 +1496,7 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
         <option value="new">Sort: Newest</option><option value="old">Sort: Oldest</option><option value="site">Sort: School A–Z</option><option value="amt">Sort: Amount (high first)</option>
       </select>
       <select id="qtStatusF" class="settings-input" style="margin:0;flex:1;min-width:0" onchange="renderQuotes()">
-        <option value="">All statuses</option><option value="__open__">Waiting on approval</option><option value="Draft">Draft</option><option value="Sent">Sent</option><option value="Approved">Approved</option><option value="Declined">Declined</option><option value="Expired">Expired</option>
+        <option value="">All statuses</option><option value="__open__">Waiting on approval</option><option value="Draft">Not Sent</option><option value="Sent">Sent</option><option value="Approved">Approved</option><option value="Declined">Declined</option><option value="Expired">Expired</option>
       </select>
       <select id="qtTypeF" class="settings-input" style="margin:0;flex:1;min-width:0" onchange="renderQuotes()">
         <option value="">All types</option><option value="Program">Program</option><option value="Maker">Maker</option><option value="Miscellaneous">Miscellaneous</option>
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.67';
+const APP_VERSION='v12.68';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-09 10:41 AM PT - Progress box sits above the menu; stuck-job guard so Create quotes never blocks on a finished job';
+const BUILD_STAMP='2026-12-09 11:12 AM PT - Quote dates typeable or picker; Draft shown as Not Sent; Multiple quotes in 4 steps (common to all, then fine-tune by school)';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4499,7 +4499,7 @@ function _qtMoney(n){return '$'+(Number(n)||0).toFixed(2).replace(/\B(?=(\d{3})+
 function _qtDate(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return d?escHtml(d):'';return new Date(+m[1],+m[2]-1,+m[3]).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});}
 function _qtPill(st){
   const c={Draft:['#eceae2','#555'],Sent:['#e3eefb','#1d4f8f'],Approved:['#e4f3e7','#1e6b34'],Declined:['#fbe7e5','#a3332b'],Expired:['#f1ead7','#7a6420']}[st]||['#eceae2','#555'];
-  return `<span class="imp-pill" style="font-size:12px;background:${c[0]};color:${c[1]};border-color:transparent">${escHtml(st||'Draft')}</span>`;
+  return `<span class="imp-pill" style="font-size:12px;background:${c[0]};color:${c[1]};border-color:transparent">${escHtml((!st||st==='Draft')?'Not Sent':st)}</span>`;
 }
 function loadQuotes(){
   if(!CFG.URL)return Promise.resolve();
@@ -4567,7 +4567,7 @@ function _qtCardHtml(x){
   if(x.pdf)acts.push(`<a class="settings-btn" style="${btn};text-decoration:none;display:inline-block" href="${ea(x.pdf)}" target="_blank" rel="noopener">📄 PDF</a>`);
   if(waiting&&x.link)acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtCopyLink('${i}')">🔗 Copy approval link</button>`);
   if(waiting)acts.push(`<button type="button" class="settings-btn" style="${btn};color:var(--danger)" onclick="qtStatus('${i}','Declined')">Mark declined</button>`);
-  if(x.status==='Declined'||x.status==='Expired')acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtStatus('${i}','Draft')">Reopen as draft</button>`);
+  if(x.status==='Declined'||x.status==='Expired')acts.push(`<button type="button" class="settings-btn" style="${btn}" onclick="qtStatus('${i}','Draft')">Reopen as Not Sent</button>`);
   return `<div class="th-card" id="qtc-${i}"><div style="display:flex;align-items:flex-start;gap:8px">
       <div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600;color:var(--ink)">${escHtml(x.site)}</div>${x.summary?`<div style="font-size:13px;color:var(--stone);margin-top:2px">${escHtml(x.summary)}</div>`:''}
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px">${_qtPill(x.status)}<span style="font-size:12px;color:var(--silver)">${escHtml(x.id)} · ${escHtml(x.category)}${x.format==='Items'?' · Item list':''}${x.form?' · '+escHtml(x.form):''} · ${_qtDate(x.date)}</span></div></div>
@@ -5056,7 +5056,7 @@ function qtNewToggle(show,edit){
         <select id="qtNProgItem" ${inp} onchange="_qtProgPick()">${_qtProgOpts()}</select>`;
     b.innerHTML=`<div class="th-card">
       <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button type="button" class="btn-cancel" style="padding:8px 14px;font-size:15px" onclick="_qtBack()">‹ Back</button><div style="font-size:17px;font-weight:700;color:var(--ink)">${isEdit?'Edit quote':dup?'Duplicate quote':_qtMulti?'New quote for several schools':'New quote for one school'}</div></div>
-      ${_qtMulti?'<div id="qtMStepLab" class="sub-meta" style="margin:-4px 0 10px">Step 1 of 3 · Choose the quote type and template</div>':''}
+      ${_qtMulti?'<div id="qtMStepLab" class="sub-meta" style="margin:-4px 0 10px">Step 1 of 4 · Choose the quote type and template</div>':''}
       ${dup?`<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px">Duplicate of ${escHtml(e.id)}</div><div class="sub-meta" style="margin:0 0 8px">Change the school and anything else, then save. This creates a new quote with its own number.</div>`:''}
       ${isEdit?`<div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:8px">Edit ${escHtml(e.id)}</div><div class="sub-meta" style="margin:-4px 0 8px">Saving rebuilds the quote and replaces the old PDF. ${e.status==='Sent'?'This quote was already emailed - use Email quote afterwards to send the new PDF.':''}</div>`:''}
       <div id="qtNTypeBox"><label ${lab}>Quote Type</label><select id="qtNCat" ${inp} onchange="_qtTypeChanged()"><option value=""${e.category?'':' selected'}>Choose type (required)</option><option value="Program"${e.category==='Program'?' selected':''}>Program</option><option value="Maker"${e.category==='Maker'?' selected':''}>Maker</option><option value="Miscellaneous"${e.category==='Miscellaneous'?' selected':''}>Miscellaneous</option></select></div>
@@ -5064,7 +5064,7 @@ function qtNewToggle(show,edit){
       <div id="qtNRest" style="display:${e.category?'block':'none'}">
       ${_qtMulti?'':sumHtml}
       <div id="qtNTplBox"><label ${lab}>Template</label><select id="qtNForm" ${inp}${e.category?'':' disabled'}>${_qtFormOpts(e.category,e.form)}</select></div>
-      ${_qtMulti?`<div id="qtMNav1" style="margin:10px 0"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(2)">Next: choose schools ›</button></div><div id="qtMS2" style="display:none">${_qtMultiPickerHtml(lab,inp)}</div><div id="qtMS3" style="display:none"><div id="qtMSetup"></div><div id="qtMFull" style="display:none"><div id="qtNProgPick" style="display:none"><label ${lab}>Program item</label>${progItemHtml.replace(/^[^]*?<select/,'<select')}</div><div id="qtMFullRest">${sumHtml}`:`      <label ${lab}>School</label>
+      ${_qtMulti?`<div id="qtMNav1" style="margin:10px 0"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(2)">Next: choose schools ›</button></div><div id="qtMS2" style="display:none">${_qtMultiPickerHtml(lab,inp)}</div><div id="qtMS3" style="display:none"><div class="sub-meta" style="margin:0 0 10px;font-size:13px;line-height:1.45">What you set on this step is applied to <b>every</b> school you chose. On the next step you can fine-tune each school on its own.</div><div id="qtMSetup"></div><div id="qtMFull" style="display:none"><div id="qtNProgPick" style="display:none"><label ${lab}>Program item</label>${progItemHtml.replace(/^[^]*?<select/,'<select')}</div><div id="qtMFullRest">${sumHtml}`:`      <label ${lab}>School</label>
       <input id="qtNSite" ${inp} list="qtSchools" maxlength="200" placeholder="School (start typing)" autocomplete="off" oninput="_qtSchoolPicked()" onchange="_qtSchoolPicked()" value="${ea(e.site||'')}">
       <datalist id="qtSchools">${_qtSchoolNames().map(n=>`<option value="${ea(n)}">`).join('')}</datalist>
       <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Principal</label><input id="qtNName" ${inp} maxlength="120" placeholder="Principal name" value="${ea(e.contactName||'')}"></div><div style="flex:1;min-width:0"><label ${lab}>Principal email</label><input id="qtNEmail" ${inp} type="email" maxlength="200" placeholder="Principal email" value="${ea(e.contactEmail||'')}"></div></div>
@@ -5101,13 +5101,14 @@ function qtNewToggle(show,edit){
         <div style="flex:1;min-width:0"><label ${lab} id="qtNFinishLab">Build finish</label><input id="qtNFinish" ${inp} type="date" value="${ea(/^\d{4}-\d{2}-\d{2}$/.test(e.finishDate||'')?e.finishDate:'')}"></div></div>
       ${_qtMulti?'':`<div id="qtNLocSec">      <div onclick="_qtLocToggle()" style="cursor:pointer;display:flex;align-items:center;gap:6px;margin:2px 0 8px;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver)"><span id="qtNLocArrow" style="font-size:15px;width:14px">${(isEdit&&e.location)?'▾':'▸'}</span>Garden location (map picture at the end of the quote)</div>
       <div id="qtNLocWrap" style="display:${(isEdit&&e.location)?'block':'none'}"><div id="qtNLocBox" style="margin-bottom:8px"></div></div></div>`}
-      ${_qtMulti?_qtMultiDetailHtml(lab,inp):''}
+      ${_qtMulti?_qtMultiCommonHtml(lab,inp):''}
       <label ${lab}>Internal comments (not on the quote)</label>
       <textarea id="qtNNotes" ${inp} rows="2" maxlength="2000" placeholder="Internal comments">${escHtml(e.notes||'')}</textarea>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${_qtMulti?'Create quotes':isEdit?'Save changes':'Save'}</button>${_qtMulti?'':`<button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button>`}<button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div>${_qtMulti?'</div></div></div>':''}</div></div>`;
+      ${_qtMulti?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(4)">Next: fine-tune each school ›</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtBack()">Back</button></div></div></div></div><div id="qtMS4" style="display:none">${_qtMultiDetailHtml(lab,inp)}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">Create quotes</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtBack()">Back</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div></div>`:`<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtSaveBtn" onclick="qtSubmit(false)">${isEdit?'Save changes':'Save'}</button><button type="button" class="settings-btn" style="margin:0" id="qtSendBtn" onclick="qtSubmit(true)">Save &amp; choose recipients</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="qtNewToggle(false)">Cancel</button></div>`}</div></div>`;
     _qtLocRender();
     _qtApplyType();
     if(_qtMulti)_qtMultiFill();
+    _qtDtInit();
     if(edit){
       const ids=new Set((edit.itemIds||[]).map(String));
       const qm=edit.itemQty||{};
@@ -5426,20 +5427,80 @@ function _qtMultiPickerHtml(lab,inp){
       <div id="qtMSlot2"><div id="qtMListWrap"><div id="qtMList" style="max-height:360px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px"></div></div></div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-2px 0 8px"><div id="qtMCount" class="sub-meta" style="margin:0;flex:1;min-width:120px">0 schools chosen</div>
         <button type="button" class="settings-btn" style="${sm}" onclick="_qtMultiAll(true)">Select all</button><button type="button" class="settings-btn" style="${sm};background:var(--mist);color:var(--ink)" onclick="_qtMultiAll(false)">Clear all</button></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(3)">Next: details for these schools ›</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMStep(1)">Back</button></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" onclick="_qtMStep(3)">Next: details for all schools ›</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtMStep(1)">Back</button></div>`;
 }
-// Step 3: details for every chosen school (bulk dates, last-year units, per-school item / units / adjustment)
-function _qtMultiDetailHtml(lab,inp){
+// Step 3 (common): start / finish dates for all schools
+function _qtMultiCommonHtml(lab,inp){
   return `<div style="border-top:1px solid var(--mist);margin:12px 0 8px;padding-top:12px">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><div style="font-size:15px;font-weight:700;color:var(--ink);flex:1;min-width:140px">Details for each school</div><button type="button" class="settings-btn" style="margin:0;padding:6px 12px;font-size:13px;width:auto;background:var(--mist);color:var(--ink)" onclick="_qtMStep(2)">‹ Change schools</button></div>
-      <div id="qtMDCount" class="sub-meta" style="margin:0 0 8px"></div>
+      <div style="font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px">Start and finish dates for all schools</div>
+      <div class="sub-meta" style="margin:0 0 8px">Type the date (for example 09/06/2027) or tap the calendar. You can still give one school different dates on the next step.</div>
       <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:0 0 8px"><div style="flex:1 1 130px;min-width:0"><label ${lab}>Start date for all</label><input id="qtMBulkStart" ${inp} type="date" style="margin-bottom:0" onchange="_qtMultiApplyDates()"></div><div style="flex:1 1 130px;min-width:0"><label ${lab}>Finish date for all</label><input id="qtMBulkFinish" ${inp} type="date" style="margin-bottom:0" onchange="_qtMultiApplyDates()"></div><button type="button" class="settings-btn" style="margin:0;padding:10px 14px;font-size:13px;width:auto" onclick="_qtMultiApplyDates(true)">Set on all</button></div>
-      <div id="qtMProgHdr" class="sub-meta" style="display:none;margin:0 0 6px"><b>Per school:</b> choose its own Program item, # of units and adjustment. Leave a field blank to use the Program fields above.</div>
-      <label id="qtMRYBox" style="display:none;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="qtMUseRY" onchange="_qtMultiUseRY()" style="margin-top:3px"><span><b>Use the number of units from the most recent year</b><span style="display:block;font-size:12px;color:var(--stone)">Fills each school's Units from its "Ranger Program Units" in the Schools sheet. You can still change any school by hand.</span></span></label>
-      <div id="qtMSlot3"></div>
     </div>`;
 }
+// Step 4: fine-tune each chosen school
+function _qtMultiDetailHtml(lab,inp){
+  return `<div style="font-size:16px;font-weight:700;color:var(--ink);margin:0 0 6px">Fine-tune each school</div>
+      <div class="sub-meta" style="margin:0 0 10px;font-size:13px;line-height:1.5">Everything from the last step is already filled in for each school below. Change only what is different for a school: its own Program item, number of units, adjustment, start or finish date. Leave a field blank to keep the common value. Untick a school to leave it out. When you are happy, tap <b>Create quotes</b> - each school gets its own quote and number, saved as Not Sent so nothing is emailed yet.</div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px"><div id="qtMDCount" class="sub-meta" style="margin:0;flex:1;min-width:140px"></div><button type="button" class="settings-btn" style="margin:0;padding:6px 12px;font-size:13px;width:auto;background:var(--mist);color:var(--ink)" onclick="_qtMStep(2)">‹ Change schools</button></div>
+      <div id="qtMProgHdr" class="sub-meta" style="display:none;margin:0 0 6px"><b>Per school:</b> choose its own Program item, # of units and adjustment. Leave a field blank to use the Program fields from the last step.</div>
+      <label id="qtMRYBox" style="display:none;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:14px;color:var(--ink);cursor:pointer"><input type="checkbox" id="qtMUseRY" onchange="_qtMultiUseRY()" style="margin-top:3px"><span><b>Use the number of units from the most recent year</b><span style="display:block;font-size:12px;color:var(--stone)">Fills each school's Units from its "Ranger Program Units" in the Schools sheet. You can still change any school by hand.</span></span></label>
+      <div id="qtMSlot4"></div>`;
+}
 // Moving between the three steps (Multiple quotes only)
+// Quote dates: type the date (09/06/2027, 9-6-27, 09062027) or tap the calendar; the real date input stays the source of truth
+function _qtDtFmt(iso){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?m[2]+'/'+m[3]+'/'+m[1]:'';}
+function _qtDtParse(t){
+  t=String(t||'').trim();if(!t)return '';
+  let m,y,mo,d;
+  if(m=/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(t)){y=+m[1];mo=+m[2];d=+m[3];}
+  else if(m=/^(\d{1,2})[\/\-.,\s](\d{1,2})[\/\-.,\s](\d{2}|\d{4})$/.exec(t)){mo=+m[1];d=+m[2];y=+m[3];if(m[3].length===2)y+=2000;}
+  else if(m=/^(\d{2})(\d{2})(\d{4})$/.exec(t)){mo=+m[1];d=+m[2];y=+m[3];}
+  else return null;
+  const dt=new Date(y,mo-1,d);
+  if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d)return null;
+  return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+}
+function _qtDtEnhance(inp){
+  if(inp._qtDt||!inp.parentNode)return;inp._qtDt=1;
+  const dv=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+  const wrap=document.createElement('span');wrap.className='qt-dt';wrap.style.cssText='display:flex;gap:6px;align-items:stretch;flex:1 1 auto;min-width:0;position:relative';
+  const tx=document.createElement('input');tx.type='text';tx.setAttribute('inputmode','decimal');tx.setAttribute('autocomplete','off');tx.placeholder='mm/dd/yyyy';
+  tx.className=String(inp.className||'').split(/\s+/).filter(c=>c&&c.indexOf('qt-ms-')!==0).join(' ');
+  tx.style.cssText=inp.style.cssText;tx.style.flex='1 1 auto';tx.style.minWidth='0';tx.style.width='100%';
+  const btn=document.createElement('button');btn.type='button';btn.textContent='📅';btn.setAttribute('aria-label','Pick a date');
+  btn.style.cssText='margin:0;padding:0 10px;border:1px solid var(--mist);background:var(--mist);border-radius:10px;font-size:16px;cursor:pointer;flex:0 0 auto';
+  inp.parentNode.insertBefore(wrap,inp);wrap.appendChild(tx);wrap.appendChild(btn);wrap.appendChild(inp);
+  inp.style.cssText='position:absolute;right:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;margin:0';inp.tabIndex=-1;
+  const sync=()=>{tx.value=_qtDtFmt(dv.get.call(inp));tx.disabled=inp.disabled;btn.disabled=inp.disabled;tx.style.borderColor='';};
+  Object.defineProperty(inp,'value',{get(){return dv.get.call(this);},set(v){dv.set.call(this,v);sync();},configurable:true});
+  const fire=()=>{['input','change'].forEach(t=>inp.dispatchEvent(new Event(t,{bubbles:true})));};
+  tx.addEventListener('change',()=>{
+    const iso=_qtDtParse(tx.value);
+    if(iso===null){tx.style.borderColor='#c0392b';showSaveToast('Date not recognised - type it like 09/06/2027');setTimeout(sync,1200);return;}
+    dv.set.call(inp,iso);sync();fire();
+  });
+  tx.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tx.blur();}});
+  btn.addEventListener('click',()=>{try{inp.showPicker();}catch(e){try{inp.focus();inp.click();}catch(e2){}}});
+  inp.addEventListener('change',sync);
+  try{new MutationObserver(sync).observe(inp,{attributes:true,attributeFilter:['disabled']});}catch(e){}
+  sync();
+}
+function _qtDtScan(root){
+  if(!root||root.nodeType!==1)return;
+  if(root.matches&&root.matches('input[type=date]'))_qtDtEnhance(root);
+  if(root.querySelectorAll)root.querySelectorAll('input[type=date]').forEach(_qtDtEnhance);
+}
+// Runs for the whole app: every date field anywhere gets typing plus the calendar button
+function _qtDtInit(){
+  if(window._qtDtObs){return;}
+  const go=()=>{
+    _qtDtScan(document.body);
+    window._qtDtObs=new MutationObserver(ms=>{ms.forEach(m=>m.addedNodes.forEach(_qtDtScan));});
+    window._qtDtObs.observe(document.body,{childList:true,subtree:true});
+  };
+  if(document.body)go();else document.addEventListener('DOMContentLoaded',go);
+}
+_qtDtInit();
 function _qtBack(){
   if(_qtMulti&&_qtMStepN===3&&_qtMPhase==='full'&&_qtMIsProg()){_qtMPhaseSet('setup');return;}
   if(_qtMulti&&_qtMStepN>1)_qtMStep(_qtMStepN-1);else qtNewToggle(false);
@@ -5480,23 +5541,23 @@ function _qtMPhaseSet(ph){
   if(fu)fu.style.display=ph==='full'?'block':'none';
   if(ph==='full'){_qtProgPick();_qtMFullReveal();}
   const lab=document.getElementById('qtMStepLab');
-  if(lab)lab.textContent=ph==='setup'?'Step 3 of 3 · Program item and units':'Step 3 of 3 · Details, dates and prices';
+  if(lab)lab.textContent=ph==='setup'?'Step 3 of 4 · For all schools: Program item and units':'Step 3 of 4 · For all schools: details, price and dates';
   const box=document.getElementById('qtAddBox');try{if(box)box.scrollIntoView({block:'start'});}catch(e){}
 }
 function _qtMStep(n){
   if(n>=2&&!((document.getElementById('qtNCat')||{}).value)){showSaveToast('Choose a quote type first');return;}
-  if(n===3&&!document.querySelector('#qtMList input[type=checkbox]:checked')){showSaveToast('Choose at least one school');return;}
-  _qtMStepN=n;
+  if(n>=3&&!document.querySelector('#qtMList input[type=checkbox]:checked')){showSaveToast('Choose at least one school');return;}
+  const prev=_qtMStepN;_qtMStepN=n;
   const show=(id,on)=>{const e=document.getElementById(id);if(e)e.style.display=on?'block':'none';};
-  show('qtNTypeBox',n===1);show('qtNTplBox',n===1);show('qtMNav1',n===1);show('qtMS2',n===2);show('qtMS3',n===3);
-  const w=document.getElementById('qtMListWrap'),slot=document.getElementById(n===3?'qtMSlot3':'qtMSlot2');
+  show('qtNTypeBox',n===1);show('qtNTplBox',n===1);show('qtMNav1',n===1);show('qtMS2',n===2);show('qtMS3',n===3);show('qtMS4',n===4);
+  const w=document.getElementById('qtMListWrap'),slot=document.getElementById(n===4?'qtMSlot4':'qtMSlot2');
   if(w&&slot&&w.parentNode!==slot)slot.appendChild(w);
-  const l=document.getElementById('qtMList');if(l)l.style.maxHeight=n===3?'none':'360px';
-  _qtMMode=n===3?'detail':'pick';
+  const l=document.getElementById('qtMList');if(l)l.style.maxHeight=n===4?'none':'360px';
+  _qtMMode=n===4?'detail':'pick';
   const lab=document.getElementById('qtMStepLab');
-  if(lab)lab.textContent=n===1?'Step 1 of 3 · Choose the quote type and template':n===2?'Step 2 of 3 · Choose the schools':'Step 3 of 3 · Details, dates and prices';
+  if(lab&&n!==3)lab.textContent=n===1?'Step 1 of 4 · Choose the quote type and template':n===2?'Step 2 of 4 · Choose the schools':'Step 4 of 4 · Fine-tune each school';
   _qtMultiProgMode();_qtMultiFilter();_qtMultiCount();_qtMultiSync();
-  if(n===3)_qtMPhaseSet(_qtMIsProg()?'setup':'full');
+  if(n===3)_qtMPhaseSet((_qtMIsProg()&&prev!==4)?'setup':'full');
   else{const box=document.getElementById('qtAddBox');try{if(box)box.scrollIntoView({block:'start'});}catch(e){}}
 }
 function _qtMultiFilter(){
@@ -5584,7 +5645,7 @@ async function qtSubmitMulti(){
     rows.forEach(r=>{const c=r.querySelector('input[type=checkbox]'),rs=r.querySelector('.qt-ms-start').value,rf=r.querySelector('.qt-ms-fin').value,x={itemIds:itemIds,itemQty:itemQty,programUnits:'',bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0};if(rs){x.startDate=rs;x.buildDate=rs;}if(rf)x.finishDate=rf;picks.push({site:c.value,email:c.dataset.e||'',extra:x,tot:tot});});
   }
   const grand=picks.reduce((n,x)=>n+x.tot,0);
-  if(!confirm('Create '+picks.length+' quote'+(picks.length===1?'':'s')+(picks.length>1?', '+_qtMoney(grand)+' in total':' at '+_qtMoney(grand))+'? Each one is saved as a Draft with its own PDF. Nothing is emailed yet.'))return;
+  if(!confirm('Create '+picks.length+' quote'+(picks.length===1?'':'s')+(picks.length>1?', '+_qtMoney(grand)+' in total':' at '+_qtMoney(grand))+'? Each one is saved as Not Sent with its own PDF. Nothing is emailed yet.'))return;
   if(_qtJobGuard())return;
   _qtJobBusy=true;_qtMStop=false;_qtMRes=[];qtNewToggle(false);
   showSaveToast('Creating '+picks.length+' quote'+(picks.length===1?'':'s')+' - progress is in the corner. You can keep using the app.');

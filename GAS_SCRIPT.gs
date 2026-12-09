@@ -10050,7 +10050,7 @@ function _acctMailParts(q) {
   if (!r) throw new Error('Quote not found: ' + q);
   var o = _acctRowObj(Q, r, qm);
   if (o['Status'] === 'Approved') throw new Error(q + ' is already approved.');
-  if (o['Status'] === 'Declined') throw new Error(q + ' was declined. Change its status back to Draft first.');
+  if (o['Status'] === 'Declined') throw new Error(q + ' was declined. Change its status back to Not Sent first.');
   var folderId = ACCT_FOLDERS[String(o['Category'])];
   if (!folderId) throw new Error('This quote has no type (Program / Maker / Miscellaneous).');
   var lines = _acctLines(q);
@@ -10086,11 +10086,10 @@ function _acctMailParts(q) {
     (summary ? '<p style="font-size:16px;margin:8px 0"><b>' + _acctEsc(summary) + '</b></p>' : '') +
     (scope ? '<p>' + _acctEsc(scope) + '</p>' : '') + list +
     '<p style="font-size:15px">Total: <b>' + _acctMoney(total) + '</b></p>' +
-    '<p><a href="' + link + '" style="background:#2f6b35;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block;font-weight:bold">Review &amp; approve this quote</a></p>' +
-    '<p>You can also just reply to this email with your purchase order or written approval.</p>' +
+    '<p>Please reply to this email with your purchase order.</p>' +
     '<p>Thank you,<br>' + _acctEsc(ACCT_ORG_NAME) + '</p>';
   var text = 'Quote ' + q + ' for ' + site + (summary ? ' - ' + summary : '') + '\n' + (names.length ? 'Includes: ' + names.join('; ') + '\n' : '') +
-    'Total ' + _acctMoney(total) + '.\nApprove here: ' + link;
+    'Total ' + _acctMoney(total) + '.\nPlease reply to this email with your purchase order.';
   return { Q: Q, qm: qm, r: r, o: o, file: file, docUrl: docUrl, subject: 'Quote ' + q + ' from ' + ACCT_ORG_NAME + ' - ' + site, html: body, text: text };
 }
 function _acctMarkSent(m) {
