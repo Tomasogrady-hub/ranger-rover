@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.97';
+const APP_VERSION='v12.98';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 2:16 PM PT - Read-only calls (interviews, activity, etc) also drop and retry when they hang';
+const BUILD_STAMP='2026-12-10 2:21 PM PT - No start-up fetch for Instagram, Threads or Ladybug status; AI summaries delayed';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4217,9 +4217,10 @@ function hmLoadIg(){
   // Show whatever we already have instantly; fetch fresh posts quietly in the background
   if(!_hmIgItems.length){
     try{const c=JSON.parse(localStorage.getItem(HM_IG_CK)||'null');if(c&&Array.isArray(c.items)&&c.items.length){_hmIgItems=c.items;_hmIgAt=Number(c.at)||0;}}catch(e){}
-    if(_hmIgItems.length)_hmIgPaint();else _hmIgSkeleton();
+    if(_hmIgItems.length||!window._hmTap)_hmIgPaint();else _hmIgSkeleton();
   }
   if(!CFG.URL||_hmIgLoading)return;
+  if(!window._hmTap)return; // v12.98: the Instagram posts are only fetched after the person taps Latest, never at start-up
   if(_hmIgItems.length&&Date.now()-_hmIgAt<HM_IG_FRESH_MS)return;
   _hmIgLoading=true;
   // Wait a moment so the schools data gets the network first
@@ -4298,7 +4299,6 @@ function _navBtn(tab,label,extraId=''){
   return `<button class="nav-btn" id="nav_${tab}" data-tab="${tab}" onclick="navTap('${tab}')">${label}</button>`;
 }
 function buildNav(lvl){
-  _threadsKick();
   const row1=document.getElementById('navRow1');
   const row2=document.getElementById('navRow2');
   if(!row1||!row2)return;
@@ -4424,9 +4424,8 @@ function showApp(){
   loadData();
   loadAppSettings(); // load plants-on/off + broadcast message
   if(!SESSION.l25)setTimeout(()=>loadSubs(false),4000); // Sub badge — background, never blocks startup
-  if(lvl<=2)setTimeout(_aiLoadSummaries,3000); // AI summaries — background, cached locally
+  if(lvl<=2)setTimeout(_aiLoadSummaries,45000); // AI summaries — background, cached locally
   try{_askRoverApplyVis();}catch(e){}
-  if(lvl===1)setTimeout(_aiSettingsStatus,6000);
 }
 
 /* ═══ API ═══ */
@@ -14617,6 +14616,7 @@ function navTap(tab){
   if(tab==='data')_dataCurrentPage='menu';
   if(tab==='reach')_reachCurrentPage='home';
   if(tab==='operations')_opsCurrentPage='menu';
+  if(tab==='home')window._hmTap=true;
   switchTab(tab,tab==='map');
   const ct=document.getElementById('content');if(ct)ct.scrollTop=0;
   _navSetCollapsed(true);
@@ -14669,7 +14669,7 @@ function switchTab(tab,initMapFlag=false){
   if(tab==='quotes')initQuotes();
   if(tab==='cabin')initCabin();
   if(tab==='reach'){showReachPage(_reachCurrentPage||'home');}
-  if(tab==='settings'){setTimeout(renderNavVisibilityPanel,0);setTimeout(_igStatusLoad,50);}
+  if(tab==='settings'){setTimeout(renderNavVisibilityPanel,0);setTimeout(_igStatusLoad,50);if(SESSION&&SESSION.accessLevel===1)setTimeout(_aiSettingsStatus,400);}
   if(tab==='data'){showDataPage(_dataCurrentPage||'menu');}
   if(tab==='action')renderAction();
   _navSetCollapsed(tab==='calendar');
