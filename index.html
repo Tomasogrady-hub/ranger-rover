@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.104';
+const APP_VERSION='v12.105';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 2:43 PM PT - Set up training first checks the TB file and app sign-in';
+const BUILD_STAMP='2026-12-10 2:55 PM PT - No automatic reload while working; quote wizard hides unit and price boxes for last-year units';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5120,7 +5120,7 @@ function qtNewToggle(show,edit){
       <textarea id="qtNScope" ${inp} rows="3" maxlength="2000" placeholder="A short paragraph describing the scope of work and/or any additional description (optional)">${escHtml(e.scope||'')}</textarea>
       <div id="qtNProg" style="display:none">
         ${_qtMulti?'':progItemHtml}
-        <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}># of units</label><input id="qtNUnits" ${inp} type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 1" oninput="_qtProgCalc()"></div>
+        <div id="qtMUnitsRow" style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}># of units</label><input id="qtNUnits" ${inp} type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 1" oninput="_qtProgCalc()"></div>
           <div style="flex:1;min-width:0"><label ${lab}>Price per unit (amount × adjuster)</label><input id="qtNUnitPrice" ${inp} readonly placeholder="-" style="background:var(--mist)"></div>
           <div style="flex:1;min-width:0"><label ${lab}>Subtotal</label><input id="qtNSubtotal" ${inp} readonly placeholder="-" style="background:var(--mist)"></div></div>
         <div style="display:${_qtMulti?'none':'block'}"><label ${lab}>Description for this many units</label>
@@ -5141,7 +5141,7 @@ function qtNewToggle(show,edit){
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtNiSave" onclick="_qtNewItemSave()">Save &amp; add to this quote</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtNewItemToggle(false)">Cancel</button></div>
       </div>
       </div>
-      <div style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Price ($)</label><input id="qtNBulk" ${inp} type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" oninput="_qtTotalCalc()" value="${ea(edit&&e.total!==undefined?Math.round((Number(e.total)-(Number(e.adjustment)||0))*100)/100:'')}"></div>
+      <div id="qtMPriceRow" style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}>Price ($)</label><input id="qtNBulk" ${inp} type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" oninput="_qtTotalCalc()" value="${ea(edit&&e.total!==undefined?Math.round((Number(e.total)-(Number(e.adjustment)||0))*100)/100:'')}"></div>
         <div style="flex:1;min-width:0"><label ${lab}>Adjustment (+ or -)</label><input id="qtNAdj" ${inp} type="number" inputmode="decimal" step="0.01" placeholder="0.00" oninput="_qtTotalCalc()" value="${ea(edit&&e.adjustment?e.adjustment:'')}"></div>
         <div style="flex:1;min-width:0"><label ${lab}>Quote total</label><input id="qtNFinal" ${inp} readonly style="background:var(--mist)" placeholder="-"></div></div>
       <div id="qtNDates" style="display:${_qtMulti?'none':'flex'};gap:8px"><div style="flex:1;min-width:0"><label ${lab} id="qtNStartLab">Build start</label><input id="qtNBuild" ${inp} type="date" value="${ea(/^\d{4}-\d{2}-\d{2}$/.test(e.startDate||e.buildDate||'')?(e.startDate||e.buildDate):'')}"></div>
@@ -5581,6 +5581,8 @@ function _qtMSetupGo(){
   if(ry){if(c){c.checked=true;_qtMultiUseRY();}}
   else{if(c){c.checked=false;_qtMultiUseRY();}const u=document.getElementById('qtNUnits');if(u){u.value=String(Math.max(1,Math.round(Number((document.getElementById('qtMSetN')||{}).value)||1)));_qtProgCalc();}}
   _qtMPhaseSet('full');
+  // v12.105: with each school's own units from last year there is nothing to fill in for units or price here
+  ['qtMUnitsRow','qtMPriceRow'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display=ry?'none':'flex';});
   const note=document.getElementById('qtMUnitsNote'),pg=document.getElementById('qtNProg');
   if(pg){
     let n=note;if(!n){n=document.createElement('div');n.id='qtMUnitsNote';n.style.cssText='background:var(--mist);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;color:var(--ink)';pg.insertBefore(n,pg.firstChild);}
@@ -12020,13 +12022,14 @@ function _showUpdateBar(ver){
   b.style='position:fixed;left:12px;right:12px;top:calc(var(--safe-top) + 8px);z-index:30000;background:var(--enrich-dark);color:#fff;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-family:var(--font-b);font-size:15px';
   b.innerHTML='<span style="flex:1">✨ New version '+escHtml(ver)+' is available</span><button style="background:#D1A054;color:#2F3B2C;border:none;border-radius:8px;padding:9px 14px;font-weight:800;font-size:14px;cursor:pointer" onclick="forceAppUpdate()">Update now</button>';
   document.body.appendChild(b);
-  // apply on its own once the person is not mid-edit (checked every 5s, up to 2 min).
+  // v12.105: applies on its own only when the person has been idle on the Latest screen for 10 minutes; anywhere else the bar waits for a tap, so work is never reset.
+  // (older note) apply on its own once the person is not mid-edit.
   // Only auto-apply once per version per 15 min, so if the web host is still
   // serving the old page for a few minutes we never loop reloading.
   let last={};try{last=JSON.parse(localStorage.getItem('rr_upd_try')||'{}');}catch(e){}
   if(last.v===ver&&Date.now()-(last.t||0)<15*60*1000)return;
   try{localStorage.setItem('rr_upd_try',JSON.stringify({v:ver,t:Date.now()}));}catch(e){}
-  let tries=0;const iv=setInterval(()=>{tries++;if(!_liveUserBusy()&&Date.now()-LIVE.lastInput>180000){clearInterval(iv);forceAppUpdate();}else if(tries>120)clearInterval(iv);},5000);
+  let tries=0;const iv=setInterval(()=>{tries++;if(_activeTab==='home'&&!_liveUserBusy()&&Date.now()-LIVE.lastInput>600000){clearInterval(iv);forceAppUpdate();}else if(tries>120)clearInterval(iv);},5000);
 }
 function _liveSchedule(){
   clearTimeout(LIVE.timer);
