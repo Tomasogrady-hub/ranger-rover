@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.93';
+const APP_VERSION='v12.94';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 1:54 PM PT - Server keeps the people list for 2 minutes (faster HR calls)';
+const BUILD_STAMP='2026-12-10 2:02 PM PT - People load alongside schools; Applicants shows Loading instead of Nobody here';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -6301,6 +6301,8 @@ async function loadData(force=false){
     renderAll();return;
   }
 
+  // v12.94: people load alongside schools (not after them), so one slow call no longer holds the other back
+  _loadHumansBackground();
   // ── PHASE 1: Sites + Chores (fast) ────────────────────────────────────────
   if(!(DATA.sites&&DATA.sites.length))_showLoadOv();
   try{
@@ -6317,8 +6319,6 @@ async function loadData(force=false){
     }
   }catch(e){setSync(false);}
 
-  // ── PHASE 2: Humans + Roles (background) ──────────────────────────────────
-  _loadHumansBackground();
 }
 
 async function _loadHumansBackground(){
@@ -6344,6 +6344,7 @@ async function _loadHumansBackgroundInner(){
       if(_activeTab==='rangers'||_activeTab==='people')_renderDirtyTab(_activeTab);
       if(SESSION&&SESSION.accessLevel<=2)updateRangerFilterCounts();
       _resyncOwnAccessLevel();
+      try{if(document.getElementById('apPageBody'))_apPageRender();}catch(e2){}
     }
   }catch(e){setSync(false);}
 }
@@ -13454,8 +13455,8 @@ function _apPageRender(){
   const chip=(k,l)=>'<button style="padding:7px 13px;border-radius:99px;border:1px solid var(--mist);font-size:13px;font-weight:600;cursor:pointer;'+(f===k?'background:var(--ink);color:#fff;':'background:var(--fog);color:var(--ink);')+'" onclick="_apPg.f=\''+k+'\';_apPageRender()">'+l+' ('+cnt[k]+')</button>';
   box.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px">'+chip('all','All')+chip('new','To schedule')+chip('process','In interview process')+chip('done','Interviewed')+'</div>'+
     (_iv.loaded?'':'<div class="hr-m" style="margin:6px 0">Checking interview status…</div>')+
-    (list.length?_hrAppsHtml(list):'<div class="settings-note" style="padding:16px 0">Nobody here.</div>');
-  const c=document.getElementById('apPageCount');if(c)c.textContent=all.length+' total';
+    (list.length?_hrAppsHtml(list):(_humansLoaded?'<div class="settings-note" style="padding:16px 0">Nobody here.</div>':'<div class="settings-note" style="padding:16px 0">Loading people…</div>'));
+  const c=document.getElementById('apPageCount');if(c)c.textContent=(_humansLoaded||all.length)?all.length+' total':'';
   _apProgPaint();_initLazyImages();
 }
 function _apPageOpen(){
