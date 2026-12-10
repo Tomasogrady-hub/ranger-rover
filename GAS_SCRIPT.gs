@@ -659,8 +659,8 @@ function _payloadCached(scope, fresh, builder) {
     var CH = 90000, n = Math.ceil(gz.length / CH);
     if (n > 0 && n <= 20) {
       var put = {}; for (var k = 0; k < n; k++) put['pcd_' + scope + '_' + k] = gz.substr(k * CH, CH);
-      cache.putAll(put, 300);
-      cache.put(mk, JSON.stringify({ v: ver, n: n }), 300);
+      cache.putAll(put, 21600);
+      cache.put(mk, JSON.stringify({ v: ver, n: n }), 21600);
     }
   } catch (e2) { Logger.log('payload cache write ' + scope + ': ' + e2.message); }
   return data;
