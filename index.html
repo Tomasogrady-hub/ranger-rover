@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.77 -->
+<!-- v12.78 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.77';
+const APP_VERSION='v12.78';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 8:57 AM PT - Plant fact notes removed from loading screens';
+const BUILD_STAMP='2026-12-10 9:02 AM PT - Floating plant-fact note removed';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5826,6 +5826,7 @@ const _BUSY_OVERLAYS='#rrLoadOv,#refresh-blocker,#photo-upload-overlay,#video-up
 function rrBusyStart(){_busyN++;if(_busyN===1){clearTimeout(_busyTimer);_busyTimer=setTimeout(_busyShow,900);}}
 function rrBusyEnd(){_busyN=Math.max(0,_busyN-1);if(_busyN===0){clearTimeout(_busyTimer);_busyHide();}}
 function _busyPaint(){
+  return; // plant-fact floating note switched off for now (v12.78)
   let el=document.getElementById('rrBusy');
   if(document.querySelector(_BUSY_OVERLAYS)){if(el)el.classList.remove('on');return;} // those screens carry their own thread
   const t=randomThread();if(!t)return;
