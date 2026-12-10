@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.95';
+const APP_VERSION='v12.96';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 2:07 PM PT - A read that hangs is dropped after 15s and retried';
+const BUILD_STAMP='2026-12-10 2:12 PM PT - Fix: schools missing after people-first load; empty saved copy is ignored';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -6276,7 +6276,9 @@ async function loadData(force=false){
     const age=Date.now()-ts;
     if(c&&age<CFG.STALE_TTL&&_cacheGrpOk(c)){
       try{
-        DATA=JSON.parse(c);
+        const _dd=JSON.parse(c);
+        if(!(_dd.sites&&_dd.sites.length))throw new Error('saved copy has no schools');
+        DATA=_dd;
         _humansLoaded=!!(DATA.humans&&DATA.humans.length);
         syncTS(ts);renderAll();
         if(age<CFG.TTL){setTimeout(_liveCheck,50);return;}
@@ -6318,6 +6320,8 @@ async function loadData(force=false){
       // Render schools & chores tabs right away
       renderAll();
       _hideLoadOv();
+      // if people arrived first, the saved copy was held back until schools were in it - save it now
+      if(_humansLoaded){try{localStorage.setItem(CFG.CK,JSON.stringify(DATA));const n2=Date.now();localStorage.setItem(CFG.TK,n2);syncTS(n2);}catch(e3){}}
     }
   }catch(e){setSync(false);}
 
@@ -6339,8 +6343,8 @@ async function _loadHumansBackgroundInner(){
       _updateHdrAvatar();
       setSync(true);
       const n=Date.now();
-      localStorage.setItem(CFG.CK,JSON.stringify(DATA));
-      localStorage.setItem(CFG.TK,n);syncTS(n);
+      if(DATA.sites&&DATA.sites.length){localStorage.setItem(CFG.CK,JSON.stringify(DATA));
+      localStorage.setItem(CFG.TK,n);syncTS(n);}
       // Mark rangers/people tabs dirty; render immediately if one is active
       _tabDirty.rangers=true;_tabDirty.people=true;_tabDirty.reach=true;
       if(_activeTab==='rangers'||_activeTab==='people')_renderDirtyTab(_activeTab);
