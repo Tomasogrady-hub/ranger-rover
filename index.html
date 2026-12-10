@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.103';
+const APP_VERSION='v12.104';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 2:33 PM PT - Invite, then Waiting for them to respond, then Set up training';
+const BUILD_STAMP='2026-12-10 2:43 PM PT - Set up training first checks the TB file and app sign-in';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -10920,7 +10920,7 @@ function renderPD(h,edit){
         ${mobile?`<a class="dcta filled" href="tel:${cleanPhone(mobile)}">📞 Call</a>`:''}
         ${mobile?`<a class="dcta blue" href="sms:${cleanPhone(mobile)}">💬 Text</a>`:''}
         ${email?(SESSION&&SESSION.accessLevel<=2?`<button class="dcta" onclick="reachPerson('${ea(email)}')">📡 Reach</button>`:`<a class="dcta" href="${gmailUrl(email)}" target="_blank" rel="noopener">✉ Email</a>`):''}
-        ${email&&_ivIsStaff()&&_ivBtnRole(h)?`<button class="dcta" onclick="infoOpen('${ea(email)}')">✉ Send info</button><button class="dcta" onclick="ivOpen('${ea(email)}')">📅 Interview</button><button class="dcta" onclick="infoOpen('${ea(email)}','training')">🎓 Invite to the App and Training</button><button class="dcta" onclick="ivOpen('${ea(email)}','',{training:true})">🏫 Set up training</button>`:''}
+        ${email&&_ivIsStaff()&&_ivBtnRole(h)?`<button class="dcta" onclick="infoOpen('${ea(email)}')">✉ Send info</button><button class="dcta" onclick="ivOpen('${ea(email)}')">📅 Interview</button><button class="dcta" onclick="infoOpen('${ea(email)}','training')">🎓 Invite to the App and Training</button><button class="dcta" onclick="trainOpen('${ea(email)}')">🏫 Set up training</button>`:''}
         <button class="dcta" id="pd-forward-btn" onclick="forwardContactCard('${ea(email||name)}')" style="border-color:var(--enrich-dark);color:var(--enrich-dark)">📤 Forward</button>
       </div>
       ${_personActionsHtml(email)}
@@ -12713,6 +12713,49 @@ function _ivGuessPosition(h){
   const p=(_hr.positions||[]).find(x=>String(x.id).toLowerCase()===id);
   return p?String((p.values||{})['Public Title']||(p.values||{})['Name of Position Internal']||''):'';
 }
+
+/* v12.104: before setting up training, check (1) a TB file is uploaded and (2) the person is an active app user (created a password) */
+function trainOpen(email){
+  if(!_ivIsStaff())return;
+  const h=gh(email);if(!h){alert('Person not found');return;}
+  const first=(h['First Name']||h.FirstName||fullName(h)||'').split(' ')[0]||'this person';
+  const tb=String(h['TB Test']||'').trim(),hasTb=!!tb,active=!!h['Has Password'];
+  const me=gh(SESSION.email),meName=me?fullName(me):SESSION.email;
+  const todo=[];
+  if(!hasTb)todo.push('We still do not have your TB clearance on file. Please get your TB test done and send or upload the result to us as soon as you can.');
+  if(!active)todo.push('Please open the Ranger Rover app invitation we sent you, create your password and sign in once, so you are set up in the app.');
+  const subj='Enrich LA - getting your training set up';
+  const body='Hi '+first+',\n\nWe are ready to set up your Garden Ranger training!'+(todo.length?'\n\nBefore we can lock in a time:\n\n'+todo.map(t=>'- '+t).join('\n'):'')+'\n\nThank you,\n'+meName+'\nEnrich LA';
+  const old=document.getElementById('rrTrainChk');if(old)old.remove();
+  const d=document.createElement('div');d.id='rrTrainChk';d.className='rr-notice-ov';
+  const row=(ok,txt)=>'<div style="display:flex;gap:8px;padding:5px 0;font-size:14px;line-height:1.4"><span>'+(ok?'✅':'⚠️')+'</span><span>'+txt+'</span></div>';
+  d.innerHTML='<div class="rr-notice" style="max-width:440px"><div class="rr-notice-t">Before you set up training</div>'+
+    row(hasTb,hasTb?'A TB test file is uploaded for '+escHtml(first)+'. <b>Please open it and make sure it is approved.</b> <a href="'+ea(tb)+'" target="_blank" rel="noopener" style="color:var(--grove);font-weight:600">Open TB file</a>':'<b>No TB test file is uploaded</b> for '+escHtml(first)+'. Training should wait until their TB clearance is on file.')+
+    row(active,active?escHtml(first)+' is an active app user.':'<b>'+escHtml(first)+' has not signed in to the app yet</b> (no password created). Remind them to open the invitation, create a password and sign in once.')+
+    (todo.length?'<div style="margin-top:8px"><div style="font-size:13px;font-weight:600;margin-bottom:4px">✉ Email '+escHtml(first)+' that we are ready (you can edit this first)</div><textarea id="trnMsg" style="width:100%;min-height:150px;box-sizing:border-box;border:1px solid var(--mist);border-radius:8px;padding:8px;font:inherit;font-size:14px">'+escHtml(body)+'</textarea></div>':'')+
+    '<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">'+
+    (todo.length?'<button type="button" class="rr-notice-b" data-k="mail" style="margin-top:0">✉ Send email to '+escHtml(first)+'</button>':'')+
+    '<button type="button" class="rr-notice-b" data-k="go" style="margin-top:0'+(todo.length?';background:var(--sage,#4a7c4a)':'')+'">🏫 Continue to set up training</button>'+
+    '<button type="button" class="rr-notice-b" data-k="no" style="margin-top:0;background:var(--mist);color:var(--ink)">Cancel</button></div></div>';
+  d.addEventListener('click',async e=>{
+    const b=e.target.closest?e.target.closest('button'):null;
+    if(!b){if(e.target===d)d.remove();return;}
+    const k=b.dataset.k;
+    if(k==='no'){d.remove();return;}
+    if(k==='go'){d.remove();ivOpen(email,'',{training:true});return;}
+    if(k==='mail'){
+      const msg=((document.getElementById('trnMsg')||{}).value||'').trim();if(!msg)return;
+      b.disabled=true;b.textContent='Sending…';
+      try{
+        const r=await gasPost({action:'sendMailMerge',messages:[{to:email,subject:subj,body:msg}],cc:'',bcc:'',fromEmail:SESSION.email,category:'',mode:'email_individual',templateSubject:subj,templateMessage:msg});
+        if(r&&r.ok===false)throw new Error(r.error||'Send failed');
+        if(r&&!r.sent&&r.errors&&r.errors.length)throw new Error(String(r.errors[0]));
+        d.remove();showToast('✉ Email sent to '+first);
+      }catch(er){b.disabled=false;b.textContent='✉ Send email to '+first;alert('Could not send: '+er.message);}
+    }
+  });
+  document.body.appendChild(d);
+}
 function ivOpen(email,existingId,opts){
   if(!_ivIsStaff())return;
   const h=gh(email);if(!h){alert('Person not found');return;}
@@ -12989,7 +13032,7 @@ function _apNextHtml(em,d){
 }
 function _apGo(b){
   const em=b.dataset.em,a=b.dataset.act,id=b.dataset.id;
-  if(a==='info')infoOpen(em);else if(a==='train')infoOpen(em,'training');else if(a==='iv')ivOpen(em);else if(a==='ivtrain')ivOpen(em,'',{training:true});
+  if(a==='info')infoOpen(em);else if(a==='train')infoOpen(em,'training');else if(a==='iv')ivOpen(em);else if(a==='ivtrain')trainOpen(em);
   else if(a==='ivid')ivOpen(em,id);else if(a==='details')ivDetails(id);else if(a==='person')showPersonDetail(em);
 }
 function _apSetFilt(f){_apFilt=f;_apChips();}
