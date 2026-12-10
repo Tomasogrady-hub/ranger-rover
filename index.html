@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.80 -->
+<!-- v12.81 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.80';
+const APP_VERSION='v12.81';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 9:25 AM PT - Clean up email retries once and shows the reason';
+const BUILD_STAMP='2026-12-10 9:42 AM PT - Email send: clear message when the connection drops';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -19721,7 +19721,8 @@ async function _sendMailMerge(together){
     if(res.errors&&res.errors.length) console.warn('Mail merge errors:',res.errors);
   }catch(e){
     if(btn){btn.textContent='✉ Send Email'+(together?'':' (Mail Merge)');btn.style.pointerEvents='';}
-    if(st)st.textContent='⚠ '+e.message;
+    const _net=/failed to fetch|networkerror|load failed|network request failed/i.test(String(e.message||''));
+    if(st)st.textContent=_net?'⚠ The connection dropped before the app heard back. The email may already have been sent - check your Gmail Sent folder before sending again. ('+e.message+')':'⚠ '+e.message;
   }
 }
 
