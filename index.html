@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.105';
+const APP_VERSION='v12.106';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 2:55 PM PT - No automatic reload while working; quote wizard hides unit and price boxes for last-year units';
+const BUILD_STAMP='2026-12-10 3:03 PM PT - Fine-tune step: units pre-filled from the start choice, no last-year options';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5090,7 +5090,7 @@ function qtNewToggle(show,edit){
   const b=document.getElementById('qtAddBox');if(!b)return;
   const mu=!!(edit&&edit.multi);if(mu)edit=undefined;
   const open=(typeof show==='boolean')?show:b.style.display==='none';
-  _qtMulti=!!(open&&mu);
+  _qtMulti=!!(open&&mu);window._qtMSU=null; // a new quote starts without the previous start-units choice
   _qtMStepN=1;_qtMMode='pick';
   const dup=!!(edit&&edit.dup),isEdit=!!edit&&!dup;
   _qtEditId=(open&&isEdit)?edit.id:'';
@@ -5404,8 +5404,11 @@ function _qtMultiProgMode(){
   const det=_qtMMode==='detail';
   document.querySelectorAll('#qtMList .qt-msp').forEach(e=>{e.style.display=(prog&&det)?'flex':'none';});
   document.querySelectorAll('#qtMList .qt-msd').forEach(e=>{e.style.display=det?'flex':'none';});
-  const rb=document.getElementById('qtMRYBox');if(rb)rb.style.display=prog?'flex':'none';
-  const h=document.getElementById('qtMProgHdr');if(h)h.style.display=prog?'block':'none';
+  const su=window._qtMSU,decided=!!(prog&&su);
+  const rb=document.getElementById('qtMRYBox');if(rb)rb.style.display=(prog&&!decided)?'flex':'none';
+  document.querySelectorAll('#qtMList .qt-ms-ry').forEach(e=>{e.style.display=(decided&&su.mode==='n')?'none':'';});
+  const h=document.getElementById('qtMProgHdr');if(h){h.style.display=prog?'block':'none';
+    if(decided&&su.mode==='n')h.innerHTML='<b>Per school:</b> each school starts with '+su.n+' unit'+(su.n===1?'':'s')+'. Change a school\'s units, adjustment or dates if it is different. Leave a field blank to use the Program fields from the last step.';}
 }
 function _qtMultiSync(){
   document.querySelectorAll('#qtMList .qt-ms').forEach(r=>{
@@ -5434,6 +5437,13 @@ function _qtMultiApplyDates(force){
   });
 }
 function _qtMultiUseRY(){
+  const su=window._qtMSU;
+  if(su&&su.mode==='n'){
+    document.querySelectorAll('#qtMList .qt-ms').forEach(r=>{const c=r.querySelector('input[type=checkbox]'),inp=r.querySelector('.qt-ms-units');if(!c||!inp)return;
+      if(c.checked&&(inp.value===''||inp.dataset.auto==='1')){inp.value=String(su.n);inp.dataset.auto='1';}
+      else if(!c.checked&&inp.dataset.auto==='1'){inp.value='';inp.dataset.auto='';}});
+    return;
+  }
   const on=!!(document.getElementById('qtMUseRY')||{}).checked;
   document.querySelectorAll('#qtMList .qt-ms').forEach(r=>{
     const c=r.querySelector('input[type=checkbox]'),inp=r.querySelector('.qt-ms-units'),ry=r.querySelector('.qt-ms-ry');if(!c||!inp||!ry)return;
@@ -5577,6 +5587,7 @@ function _qtMSetupItem(){const v=(document.getElementById('qtMSetItem')||{}).val
 function _qtMSetupGo(){
   _qtMSetupItem();
   const ry=((document.querySelector('input[name=qtMSetU]:checked')||{}).value)==='ry';
+  window._qtMSU={mode:ry?'ry':'n',n:Math.max(1,Math.round(Number((document.getElementById('qtMSetN')||{}).value)||1))};
   const c=document.getElementById('qtMUseRY');
   if(ry){if(c){c.checked=true;_qtMultiUseRY();}}
   else{if(c){c.checked=false;_qtMultiUseRY();}const u=document.getElementById('qtNUnits');if(u){u.value=String(Math.max(1,Math.round(Number((document.getElementById('qtMSetN')||{}).value)||1)));_qtProgCalc();}}
