@@ -5996,7 +5996,33 @@ function _subRoleCat(roleName, roleCats) {
   return roleCats[n] || '';
 }
 
+// v12.93: the people list is rebuilt from the whole Humans sheet on every HR call (1-3 s each). Keep it for up to 2 minutes,
+// and drop it as soon as the Humans data version changes. Stored in 90k pieces because one cache entry holds at most 100 KB.
 function _subPeople() {
+  var cache = null, key = '';
+  try {
+    cache = CacheService.getScriptCache();
+    key = 'subppl_' + (PropertiesService.getScriptProperties().getProperty('rr_ver_humans') || '0');
+    var n = parseInt(cache.get(key + '_n') || '0', 10);
+    if (n > 0) {
+      var keys = []; for (var i = 0; i < n; i++) keys.push(key + '_' + i);
+      var got = cache.getAll(keys), s = '';
+      for (var j = 0; j < n; j++) { if (got[key + '_' + j] == null) { s = null; break; } s += got[key + '_' + j]; }
+      if (s) return JSON.parse(s);
+    }
+  } catch (e) {}
+  var map = _subPeopleRaw();
+  try {
+    if (cache) {
+      var js = JSON.stringify(map), parts = {}, cnt = 0;
+      for (var p = 0; p < js.length; p += 90000) { parts[key + '_' + cnt] = js.substr(p, 90000); cnt++; }
+      parts[key + '_n'] = String(cnt);
+      cache.putAll(parts, 120);
+    }
+  } catch (e2) {}
+  return map;
+}
+function _subPeopleRaw() {
   var roleCats = {};
   getRoles().forEach(function(r){
     var k = String(r.name || '').toLowerCase().replace(/[\s\-]+/g, '_').trim();
