@@ -9409,6 +9409,11 @@ function _apBuildEvents(email, name, role, applied, logRows, ivRows, people) {
 }
 // The 10 progress steps (same labels the app shows).
 function _apSteps(ev) {
+  var arr = _apStepsRaw(ev), hi = -1;
+  arr.forEach(function(v, i){ if (v) hi = i; });
+  return arr.map(function(v, i){ return i <= hi; }); // the furthest step reached counts every earlier step as done, even if it was skipped
+}
+function _apStepsRaw(ev) {
   var has = function(fn) { return ev.some(fn); }, w = function(e) { return String(e.what || ''); }, tr = function(e) { return /training/i.test(w(e)); };
   return [
     has(function(e){ return e.type === 'applied'; }),
