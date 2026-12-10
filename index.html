@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.98';
+const APP_VERSION='v12.99';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 2:21 PM PT - No start-up fetch for Instagram, Threads or Ladybug status; AI summaries delayed';
+const BUILD_STAMP='2026-12-10 2:24 PM PT - Next-step line skips interview steps once the training invitation is sent';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -12930,11 +12930,11 @@ function _apNext(em,d){
       return T('us',kind.charAt(0).toUpperCase()+kind.slice(1)+' is set for '+(a.chosen?a.chosen.label:'the chosen time'),'Hold it, then mark it Done so the next step appears.','ivid','Open '+kind,a.id);
     }
   }
-  if(!st[1])return T('us','Send them the position information','Email the information file and ask them to say if they are still interested.','info','✉ Send information');
-  if(!st[2])return T('them','Waiting for them to say they are still interested','The information was sent. Their reply moves them forward.');
-  if(!st[3])return T('us','Invite them to an interview','They are interested. Offer them interview times.','iv','📅 Invite to interview');
-  if(!st[4])return T('them','Waiting for them to pick an interview time');
-  if(!st[5])return T('us','Hold the interview, then mark it Done','They picked a time. After it happens, mark it Done.','iv','Open interview');
+  if(!st[6]&&!st[1])return T('us','Send them the position information','Email the information file and ask them to say if they are still interested.','info','✉ Send information');
+  if(!st[6]&&!st[2])return T('them','Waiting for them to say they are still interested','The information was sent. Their reply moves them forward.');
+  if(!st[6]&&!st[3])return T('us','Invite them to an interview','They are interested. Offer them interview times.','iv','📅 Invite to interview');
+  if(!st[6]&&!st[4])return T('them','Waiting for them to pick an interview time');
+  if(!st[6]&&!st[5])return T('us','Hold the interview, then mark it Done','They picked a time. After it happens, mark it Done.','iv','Open interview');
   if(!st[6])return T('us','Invite them to the App and Training','The interview is done. Send the app and training invitation. This also gives them access to the app.','train','🎓 Invite to the App and Training');
   if(!st[7])return T('them','Waiting for them to reply about training','Their reply moves them forward.');
   if(!st[8])return T('us','Set up their training','Choose the school, trainer and time slots to offer.','ivtrain','🏫 Set up training');
