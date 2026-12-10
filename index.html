@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.94';
+const APP_VERSION='v12.95';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 2:02 PM PT - People load alongside schools; Applicants shows Loading instead of Nobody here';
+const BUILD_STAMP='2026-12-10 2:07 PM PT - A read that hangs is dropped after 15s and retried';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -2826,12 +2826,14 @@ const CFG={
           let hi=true;if(!isGet){try{hi=!_BUSY_SILENT.has(nm);}catch(x){}}
           return slot(hi).then(async()=>{
             // a slot is handed back when the call ends OR after 20s, so one stuck call can never block the rest
-            let done=false;const rel=()=>{if(!done){done=true;free();}};const tm=setTimeout(rel,20000);
+            let done=false;const rel=()=>{if(!done){done=true;free();}};const tm=setTimeout(rel,isGet?16000:20000);
             const t1=Date.now(),L=(window._rrTimes=window._rrTimes||[]),ent={n:nm,wait:t1-t0,ms:0,t:t0,ok:true};
             L.push(ent);if(L.length>60)L.shift();
             try{
-              try{return await orig(u,o);}
-              catch(e){if(!isGet){ent.ok=false;throw e;}await new Promise(r=>setTimeout(r,1500));return await orig(u,o);}
+              // v12.95: a read that has not answered in 15s is dropped and asked again once (a hung call used to sit for 120s)
+              const go=ms=>{if(!isGet||(o&&o.signal))return orig(u,o);const ac=new AbortController(),tt=setTimeout(()=>ac.abort(),ms);return orig(u,Object.assign({},o||{},{signal:ac.signal})).finally(()=>clearTimeout(tt));};
+              try{return await go(15000);}
+              catch(e){if(!isGet){ent.ok=false;throw e;}ent.retry=true;await new Promise(r=>setTimeout(r,800));return await go(30000);}
             }catch(e2){ent.ok=false;throw e2;}
             finally{ent.ms=Date.now()-t1;clearTimeout(tm);rel();}
           });
