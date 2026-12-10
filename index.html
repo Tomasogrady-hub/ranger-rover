@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.106';
+const APP_VERSION='v12.107';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 3:03 PM PT - Fine-tune step: units pre-filled from the start choice, no last-year options';
+const BUILD_STAMP='2026-12-10 3:20 PM PT - Quote for several schools: step 3 no longer shows units, price or total fields';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5592,14 +5592,9 @@ function _qtMSetupGo(){
   if(ry){if(c){c.checked=true;_qtMultiUseRY();}}
   else{if(c){c.checked=false;_qtMultiUseRY();}const u=document.getElementById('qtNUnits');if(u){u.value=String(Math.max(1,Math.round(Number((document.getElementById('qtMSetN')||{}).value)||1)));_qtProgCalc();}}
   _qtMPhaseSet('full');
-  // v12.105: with each school's own units from last year there is nothing to fill in for units or price here
-  ['qtMUnitsRow','qtMPriceRow'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display=ry?'none':'flex';});
-  const note=document.getElementById('qtMUnitsNote'),pg=document.getElementById('qtNProg');
-  if(pg){
-    let n=note;if(!n){n=document.createElement('div');n.id='qtMUnitsNote';n.style.cssText='background:var(--mist);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;color:var(--ink)';pg.insertBefore(n,pg.firstChild);}
-    const u=(document.getElementById('qtNUnits')||{}).value;
-    n.innerHTML=ry?'<b>Units:</b> each school uses its own units from last year. You can change them school by school on the next step.':'<b>Units:</b> every school starts with '+escHtml(String(u||1))+' unit'+(String(u||1)==='1'?'':'s')+'. You can change them school by school on the next step.';
-  }
+  // v12.107: units, price and total fields are not shown on this step (values are still calculated behind the scenes)
+  ['qtMUnitsRow','qtMPriceRow'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display='none';});
+  const note=document.getElementById('qtMUnitsNote');if(note)note.remove();
 }
 function _qtMFullReveal(){
   const r=document.getElementById('qtMFullRest');if(!r)return;
