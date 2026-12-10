@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.84 -->
+<!-- v12.85 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.84';
+const APP_VERSION='v12.85';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 12:34 PM PT - Server calls queued 3 at a time (no more bursts)';
+const BUILD_STAMP='2026-12-10 12:41 PM PT - A stuck server call can no longer block the queue';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -2821,10 +2821,12 @@ const CFG={
         if(!big){
           const isGet=!o||!o.method||String(o.method).toUpperCase()==='GET';
           return slot().then(async()=>{
+            // a slot is handed back when the call ends OR after 20s, so one stuck call can never block the rest
+            let done=false;const rel=()=>{if(!done){done=true;free();}};const tm=setTimeout(rel,20000);
             try{
               try{return await orig(u,o);}
               catch(e){if(!isGet)throw e;await new Promise(r=>setTimeout(r,1500));return await orig(u,o);}
-            }finally{free();}
+            }finally{clearTimeout(tm);rel();}
           });
         }
       }
