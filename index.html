@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.101';
+const APP_VERSION='v12.102';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 2:29 PM PT - Closing a chore offers a quick closed email via Reach';
+const BUILD_STAMP='2026-12-10 2:31 PM PT - After the App and Training invitation the next step is Set up training';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -12976,8 +12976,7 @@ function _apNext(em,d){
   if(!st[6]&&!st[4])return T('them','Waiting for them to pick an interview time');
   if(!st[6]&&!st[5])return T('us','Hold the interview, then mark it Done','They picked a time. After it happens, mark it Done.','iv','Open interview');
   if(!st[6])return T('us','Invite them to the App and Training','The interview is done. Send the app and training invitation. This also gives them access to the app.','train','🎓 Invite to the App and Training');
-  if(!st[7])return T('them','Waiting for them to reply about training','Their reply moves them forward.');
-  if(!st[8])return T('us','Set up their training','Choose the school, trainer and time slots to offer.','ivtrain','🏫 Set up training');
+  if(!st[8])return T('us','Set up their training','The App and Training invitation is sent. Choose the school, trainer and time slots to offer.','ivtrain','🏫 Set up training');
   if(!st[9])return T('them','Waiting for them to pick a training time');
   return T('done','All steps complete','Ready to become a Ranger. Change their role when they start.','person','Open their card');
 }
