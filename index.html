@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.81 -->
+<!-- v12.82 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.81';
+const APP_VERSION='v12.82';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 9:42 AM PT - Email send: clear message when the connection drops';
+const BUILD_STAMP='2026-12-10 9:45 AM PT - Email send gives up after 90s and explains why';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -19643,6 +19643,15 @@ async function _sendViaTwilio(together){
 // ── Send Email via GAS/GmailApp — true mail merge (no device mail app) ────────
 // Individually: each recipient gets their own personalised subject+body, sent
 // server-side in one batch. Together: one email, one subject/body, to everyone.
+// Explains in plain words why a server call got no answer: no internet, or internet fine but the Apps Script server is slow/stuck
+async function _whyNoAnswer(e){
+  const to=String((e&&e.message)||'')==='__timeout__';
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)return 'This device has no internet connection right now.';
+  let web=false;
+  try{const c=new AbortController();setTimeout(()=>c.abort(),6000);const r=await fetch('./manifest.json?t='+Date.now(),{cache:'no-store',signal:c.signal});web=!!r&&r.ok;}catch(x){web=false;}
+  if(!web)return 'Your internet looks very slow or down (the app could not even reach its own website).';
+  return to?'Your internet is fine, but the Google Apps Script server did not answer within 90 seconds (it is slow or stuck on Google\'s side).':'Your internet is fine, but the Google Apps Script server dropped the connection (it is slow, restarting, or over its daily limits).';
+}
 async function _sendMailMerge(together){
   const subj   = (document.getElementById('reachSubject')||{value:''}).value.trim();
   const rawMsg = (document.getElementById('reachMessage')||{value:''}).value.trim();
@@ -19708,11 +19717,11 @@ async function _sendMailMerge(together){
     : recipients.map(r=>({ to: r.email, subject: _tokPlain(subj,r), body: _tokPlain(rawMsg,r), html: _tokHtml(rawMsg,r) }));
   _reachRichSendHtml = null;
   try{
-    const res = await gasPost(Object.assign({
+    const res = await Promise.race([gasPost(Object.assign({
       action:'sendMailMerge', messages, cc, bcc, fromEmail:SESSION?SESSION.email:'', category:'',
       mode: together ? 'email_together' : 'email_individual',
       templateSubject: subj, templateMessage: (_rich && _rich.formatted) ? _rich.template : rawMsg
-    }, _reachRichPayloadExtras()));
+    }, _reachRichPayloadExtras())),new Promise((_,rej)=>setTimeout(()=>rej(new Error('__timeout__')),90000))]);
     if(res && res.ok===false) throw new Error(res.error||'Send failed');
     const sent=res.sent||0, failed=res.failed||0;
     if(!sent&&failed&&res.errors&&res.errors.length) throw new Error('Email failed - '+String(res.errors[0]).slice(0,300));
@@ -19721,8 +19730,12 @@ async function _sendMailMerge(together){
     if(res.errors&&res.errors.length) console.warn('Mail merge errors:',res.errors);
   }catch(e){
     if(btn){btn.textContent='✉ Send Email'+(together?'':' (Mail Merge)');btn.style.pointerEvents='';}
-    const _net=/failed to fetch|networkerror|load failed|network request failed/i.test(String(e.message||''));
-    if(st)st.textContent=_net?'⚠ The connection dropped before the app heard back. The email may already have been sent - check your Gmail Sent folder before sending again. ('+e.message+')':'⚠ '+e.message;
+    const _net=/failed to fetch|networkerror|load failed|network request failed|__timeout__/i.test(String(e.message||''));
+    if(_net){
+      if(st)st.textContent='⚠ No answer yet from the server - working out why...';
+      const why=await _whyNoAnswer(e);
+      if(st)st.textContent='⚠ '+why+' The email may or may not have gone out - check your Gmail Sent folder before sending again.';
+    }else if(st)st.textContent='⚠ '+e.message;
   }
 }
 
