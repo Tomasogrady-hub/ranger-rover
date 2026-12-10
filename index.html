@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.100';
+const APP_VERSION='v12.101';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 2:26 PM PT - The furthest step reached counts every earlier step as done';
+const BUILD_STAMP='2026-12-10 2:29 PM PT - Closing a chore offers a quick closed email via Reach';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -6989,10 +6989,49 @@ async function saveChoreEdit(choreId){
   })();
 }
 
+
+/* v12.101: closing a chore offers a quick "this chore has been closed" email, sent through the Reach mail system */
+function _choreCloseWho(c){
+  const me=String(SESSION&&SESSION.email||'').toLowerCase(),seen={},out=[];
+  [['Asked by',c['Asked by']||c.AskedBy],['Assigned to',c['Assigned to']||c.AssignedTo]].forEach(x=>{
+    const e=String(x[1]||'').trim().toLowerCase();
+    if(!e||e===me||seen[e]||!/^[^@\s]+@[^@\s]+$/.test(e))return;
+    seen[e]=1;const h=gh(e);out.push({email:e,name:h?fullName(h):e,role:x[0]});
+  });
+  return out;
+}
+function _choreClosePick(c,description){
+  return new Promise(res=>{
+    const old=document.getElementById('rrChClose');if(old)old.remove();
+    const who=c?_choreCloseWho(c):[];
+    const d=document.createElement('div');d.id='rrChClose';d.className='rr-notice-ov';
+    d.innerHTML='<div class="rr-notice"><div class="rr-notice-t">Mark as closed?</div><div class="rr-notice-m">'+escHtml(String(description||'').slice(0,80))+'</div>'+
+      (who.length?'<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--fog,#f3f1ea)"><div style="font-size:13px;font-weight:600;margin-bottom:4px">✉ Also email that it has been closed</div>'+
+        who.map((w,i)=>'<label style="display:flex;gap:8px;align-items:center;font-size:14px;padding:3px 0"><input type="checkbox" class="rcc-em" data-e="'+ea(w.email)+'" data-n="'+ea(w.name)+'"'+'> <span>'+escHtml(w.name)+' <span style="color:var(--stone);font-size:12px">('+escHtml(w.role)+')</span></span></label>').join('')+'</div>':'')+
+      '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="rr-notice-b" data-y="1">Close chore</button><button type="button" class="rr-notice-b" data-y="0" style="background:var(--mist);color:var(--ink)">Cancel</button></div></div>';
+    d.addEventListener('click',e=>{const b=e.target.closest?e.target.closest('button'):null;if(!b&&e.target!==d)return;
+      const ok=!!(b&&b.dataset.y==='1');
+      const emails=ok?[].slice.call(d.querySelectorAll('.rcc-em')).filter(x=>x.checked).map(x=>({email:x.dataset.e,name:x.dataset.n})):[];
+      d.remove();res(ok?{emails}:null);});
+    document.body.appendChild(d);
+  });
+}
+async function _choreCloseMail(c,description,emails){
+  if(!emails||!emails.length)return;
+  try{
+    const me=gh(SESSION.email),meName=me?fullName(me):SESSION.email,site=c?(c.Site||c.site||''):'',task=String(description||(c&&(c.Task||c.task))||'').trim();
+    const subj='Chore closed'+(site?' - '+site:'');
+    const messages=emails.map(x=>({to:x.email,subject:subj,body:'Hi '+String(x.name||'').split(' ')[0]+',\n\nThis chore has been closed:\n\n'+task+(site?'\n('+site+')':'')+'\n\nThank you,\n'+meName+'\nEnrich LA'}));
+    const r=await gasPost({action:'sendMailMerge',messages:messages,cc:'',bcc:'',fromEmail:SESSION.email,category:'',mode:'email_individual',templateSubject:subj,templateMessage:messages[0].body});
+    if(r&&r.ok===false)throw new Error(r.error||'Send failed');
+    if(r&&!r.sent&&r.errors&&r.errors.length)throw new Error(String(r.errors[0]));
+    showToast('✉ Closed-chore email sent to '+emails.map(x=>String(x.name||x.email).split(' ')[0]).join(', '));
+  }catch(e){showSaveToast('⚠ Chore closed, but the email was not sent: '+e.message);}
+}
 async function closeChoreFromDetail(choreId,description){
-  if(!confirm(`Mark "${description.slice(0,60)}" as Closed?`))return;
-  // Update local data immediately so it vanishes from the list right away
   const c=DATA.chores.find(x=>(x.ID||x.id)===choreId);
+  const _pk=await _choreClosePick(c,description);if(!_pk)return;
+  // Update local data immediately so it vanishes from the list right away
   if(c)c.Status='Closed';
   localStorage.setItem(CFG.CK,JSON.stringify(DATA));
   _playChime();
@@ -7000,7 +7039,7 @@ async function closeChoreFromDetail(choreId,description){
   switchTab('chores');
   renderAll();
   // Confirm with server in background
-  try{await closeChoreApi(choreId);}
+  try{await closeChoreApi(choreId);_choreCloseMail(c,description,_pk.emails);}
   catch(e){
     // Revert if server failed
     if(c)c.Status='Open';
@@ -11147,13 +11186,13 @@ async function doReassign(choreId,siteName,el){
   }catch(e){showSaveToast('⚠ Error: '+e.message);}
 }
 async function closeChore(choreId,description){
-  if(!confirm(`Mark "${description.slice(0,50)}" as Closed?`))return;
   const c=DATA.chores.find(x=>(x.ID||x.id)===choreId);
+  const _pk=await _choreClosePick(c,description);if(!_pk)return;
   if(c)c.Status='Closed';
   localStorage.setItem(CFG.CK,JSON.stringify(DATA));
   _playChime();
   renderAll();
-  try{await closeChoreApi(choreId);}
+  try{await closeChoreApi(choreId);_choreCloseMail(c,description,_pk.emails);}
   catch(e){
     if(c)c.Status='Open';
     localStorage.setItem(CFG.CK,JSON.stringify(DATA));
