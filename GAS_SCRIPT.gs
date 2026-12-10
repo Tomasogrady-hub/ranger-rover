@@ -9253,7 +9253,12 @@ function handleSendApplicantInfo(p) {
       ((p.sendText === true || p.sendText === 'true') && ap.sms ? ' + text' : ''));
     logActivity(me.email, training ? 'sent training invitation' : 'sent applicant information', ap.name, 'human', email);
     _apNote(email, me.first + (training ? ' invited ' + ap.name + ' to training (information sent).' : ' sent information about the position to ' + ap.name + '.'));
-    return { ok: true, attached: attached, fileName: fname, hadFile: !!info };
+    // The App and Training invitation also lets them sign in: blank / non-staff level becomes Access Level 3 (own schools and chores only).
+    var access = { changed: false };
+    if (training && !(p.grantAccess === false || p.grantAccess === 'false')) {
+      try { access = _grantAppAccess(email, me.email, ap.name); } catch (ea) { access = { changed: false, error: ea.message }; }
+    }
+    return { ok: true, attached: attached, fileName: fname, hadFile: !!info, accessGranted: !!access.changed, accessLevel: access.level, accessError: access.error || '' };
   } catch (e) { return { ok: false, error: e.message }; }
 }
 
@@ -11635,4 +11640,23 @@ function handleSaveMsgTemplate(p) {
     logActivity(p.actor || '', p.reset ? 'reset message wording' : 'saved message wording', key, 'template', '');
     return { ok: true };
   } catch (e) { return { ok: false, error: e.message }; }
+}
+
+
+// Sets a person's Access Level to 3 when they have none (or a level above 3). Anyone already at Level 1, 2, 2.5 or 3 is left alone.
+function _grantAppAccess(email, actorEmail, name) {
+  var d = humansData(), ei = d.h.indexOf('Email'), ai = d.h.indexOf('Access Level');
+  if (ei === -1 || ai === -1) throw new Error('Access Level column not found in Humans.');
+  var want = String(email || '').trim().toLowerCase();
+  for (var r = 1; r < d.data.length; r++) {
+    if (String(d.data[r][ei] || '').trim().toLowerCase() !== want) continue;
+    var cur = parseFloat(d.data[r][ai]);
+    if (!isNaN(cur) && cur > 0 && cur <= 3) return { changed: false, level: cur };
+    d.sheet.getRange(r + 1, ai + 1).setValue(3);
+    SpreadsheetApp.flush();
+    try { bumpLiveVersion(['humans']); } catch (e) {}
+    logActivity(actorEmail || '', 'gave app access (Level 3)', name || email, 'human', email);
+    return { changed: true, level: 3 };
+  }
+  return { changed: false, error: 'Person not found in Humans.' };
 }

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.88 -->
+<!-- v12.89 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.88';
+const APP_VERSION='v12.89';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 1:23 PM PT - Edit an email and keep it just once or save it for next time';
+const BUILD_STAMP='2026-12-10 1:26 PM PT - Invite to the App and Training gives Level 3 access, with warning';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -6187,7 +6187,7 @@ function _roleFormValues(pfx){const o={};_roleEditableHeaders().forEach((h,i)=>{
   if(_isInfoH(h)){const s=document.getElementById(pfx+'K'+_INFO_HS.indexOf(h)+'InfoSel');if(s)o[h]=s.value;return;}
   o[h]=((document.getElementById(pfx+'F'+i)||{}).value||'').trim();});return o;}
 const _INFO_HS=['Information File','Information File 1','Information File 2'];
-const _INFO_LBL=['Information file (older column - used by Send info if File 1 is empty)','Information File 1 (attached when you tap Send info)','Information File 2 (attached when you tap Invite to training)'];
+const _INFO_LBL=['Information file (older column - used by Send info if File 1 is empty)','Information File 1 (attached when you tap Send info)','Information File 2 (attached when you tap Invite to the App and Training)'];
 function _isInfoH(h){return _INFO_HS.indexOf(h)>-1;}
 function _roleMountInfo(pfx,r){if(!_rolesAdmin)return;_INFO_HS.forEach((h,n)=>{if(_rolesAdmin.headers.indexOf(h)>-1)_mountInfoField(pfx+'K'+n,r?_roleVal(r,h):'',_INFO_LBL[n]);});}
 function roleAddToggle(show){
@@ -10873,7 +10873,7 @@ function renderPD(h,edit){
         ${mobile?`<a class="dcta filled" href="tel:${cleanPhone(mobile)}">📞 Call</a>`:''}
         ${mobile?`<a class="dcta blue" href="sms:${cleanPhone(mobile)}">💬 Text</a>`:''}
         ${email?(SESSION&&SESSION.accessLevel<=2?`<button class="dcta" onclick="reachPerson('${ea(email)}')">📡 Reach</button>`:`<a class="dcta" href="${gmailUrl(email)}" target="_blank" rel="noopener">✉ Email</a>`):''}
-        ${email&&_ivIsStaff()&&_ivBtnRole(h)?`<button class="dcta" onclick="infoOpen('${ea(email)}')">✉ Send info</button><button class="dcta" onclick="ivOpen('${ea(email)}')">📅 Interview</button><button class="dcta" onclick="infoOpen('${ea(email)}','training')">🎓 Invite to training</button><button class="dcta" onclick="ivOpen('${ea(email)}','',{training:true})">🏫 Set up training</button>`:''}
+        ${email&&_ivIsStaff()&&_ivBtnRole(h)?`<button class="dcta" onclick="infoOpen('${ea(email)}')">✉ Send info</button><button class="dcta" onclick="ivOpen('${ea(email)}')">📅 Interview</button><button class="dcta" onclick="infoOpen('${ea(email)}','training')">🎓 Invite to the App and Training</button><button class="dcta" onclick="ivOpen('${ea(email)}','',{training:true})">🏫 Set up training</button>`:''}
         <button class="dcta" id="pd-forward-btn" onclick="forwardContactCard('${ea(email||name)}')" style="border-color:var(--enrich-dark);color:var(--enrich-dark)">📤 Forward</button>
       </div>
       ${_personActionsHtml(email)}
@@ -12550,7 +12550,8 @@ function infoOpen(email,stage){
   const ov=document.createElement('div');ov.className='sub-ov';ov.id='infOverlay';
   ov.onclick=e=>{if(e.target===ov)ov.remove();};
   const lbl='display:flex;align-items:center;gap:10px;margin:10px 0 0;font-weight:400;font-size:15px;color:var(--ink);letter-spacing:0;text-transform:none';
-  ov.innerHTML='<div class="sub-sheet"><h3>'+(tr?'Invite to training':'Send information')+'</h3><div class="sub-meta" style="margin:-6px 0 8px">To <b>'+escHtml(fullName(h)||email)+'</b> · '+escHtml(role)+'</div>'+
+  ov.innerHTML='<div class="sub-sheet"><h3>'+(tr?'Invite to the App and Training':'Send information')+'</h3><div class="sub-meta" style="margin:-6px 0 8px">To <b>'+escHtml(fullName(h)||email)+'</b> · '+escHtml(role)+'</div>'+
+    (tr?'<div style="margin:0 0 8px;padding:8px 10px;border-radius:10px;background:#fff4e0;border:1px solid #e8c98a;font-size:14px;color:#7a5200">⚠ Sending this also <b>gives '+escHtml(first)+' access to the app</b> (Access Level 3: they will see only the schools and chores they are linked to).</div>':'')+
     '<div class="sub-lbl">Subject</div><input class="sub-in" id="infSubj" value="'+ea(subjV)+'">'+
     '<div class="sub-lbl">Message</div><textarea class="sub-in" id="infMsg" rows="9"></textarea>'+
     '<div style="margin:8px 0 0;padding:8px 10px;background:var(--fog);border-radius:10px"><div style="font-size:13px;color:var(--stone);margin-bottom:2px">Changed the wording? Choose what happens to it:</div>'+
@@ -12586,6 +12587,10 @@ async function _infResetTpl(){
 async function _infSend(){
   const msg=((document.getElementById('infMsg')||{}).value||'').trim();
   if(!msg){alert('Write a message first.');return;}
+  if(_inf.stage==='training'){
+    const ok=await rrAsk('Give '+_inf.first+' access to the app?','Sending this invitation will also change '+_inf.first+' to Access Level 3, so they can sign in to Ranger Rover with this email address. They will see only the schools and chores they are linked to. If they are already staff, their access stays as it is.','Send and give access');
+    if(!ok)return;
+  }
   const btn=document.getElementById('infSend');if(btn){btn.disabled=true;btn.textContent='Sending…';}
   const att=document.getElementById('infAtt');
   try{
@@ -12602,7 +12607,8 @@ async function _infSend(){
         _msgTplSave(_inf.stage==='training'?'training':'info',{subject:((document.getElementById('infSubj')||{}).value||'').trim(),body:tb});
       }
     }catch(e){}
-    showToast(r.hadFile&&!r.attached?'✉ Sent to '+_inf.first+' (file too large to attach - link included)':'✉ Information sent to '+_inf.first);
+    if(r.accessGranted){try{const hh=gh(_inf.email);if(hh){hh['Access Level']=3;localStorage.setItem(CFG.CK,JSON.stringify(DATA));}}catch(e){}}
+    showToast((r.hadFile&&!r.attached?'✉ Sent to '+_inf.first+' (file too large to attach - link included)':'✉ Information sent to '+_inf.first)+(r.accessGranted?' · app access given (Level 3)':(r.accessError?' · ⚠ could not set app access: '+r.accessError:'')));
     _apTallyFill(_inf.email);_apProg.at=0;
   }catch(e){alert('Connection problem - please try again.');if(btn){btn.disabled=false;btn.textContent='Send';}}
 }
@@ -12921,7 +12927,7 @@ function _apNext(em,d){
   if(!st[3])return T('us','Invite them to an interview','They are interested. Offer them interview times.','iv','📅 Invite to interview');
   if(!st[4])return T('them','Waiting for them to pick an interview time');
   if(!st[5])return T('us','Hold the interview, then mark it Done','They picked a time. After it happens, mark it Done.','iv','Open interview');
-  if(!st[6])return T('us','Invite them to training','The interview is done. Send the training invitation.','train','🎓 Invite to training');
+  if(!st[6])return T('us','Invite them to the App and Training','The interview is done. Send the app and training invitation. This also gives them access to the app.','train','🎓 Invite to the App and Training');
   if(!st[7])return T('them','Waiting for them to reply about training','Their reply moves them forward.');
   if(!st[8])return T('us','Set up their training','Choose the school, trainer and time slots to offer.','ivtrain','🏫 Set up training');
   if(!st[9])return T('them','Waiting for them to pick a training time');
