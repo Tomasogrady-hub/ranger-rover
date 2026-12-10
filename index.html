@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.78 -->
+<!-- v12.79 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.78';
+const APP_VERSION='v12.79';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 9:02 AM PT - Floating plant-fact note removed';
+const BUILD_STAMP='2026-12-10 9:10 AM PT - School save closes after 4s and finishes in background';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -10610,7 +10610,14 @@ async function saveSiteEdit(siteKey){
       nonImgUpdates['_logSubject'] = _saveSiteName;
       nonImgUpdates['_logSubjType']= 'site';
       nonImgUpdates['_logDetail']  = _editedCols;
-      await saveToSheet('Sites',siteKey,nonImgUpdates);  // Key (col A) is the lookup — reliable on all platforms
+      // Wait up to 4s for the sheet; if it is slower than that, close now and let it finish in the background
+      const _sp=saveToSheet('Sites',siteKey,nonImgUpdates);  // Key (col A) is the lookup — reliable on all platforms
+      let _fin=false,_bgErr=null;
+      _sp.then(()=>{_fin=true;},e=>{_fin=true;_bgErr=e;});
+      await Promise.race([_sp.catch(()=>{}),new Promise(r=>setTimeout(r,4000))]);
+      if(_fin&&_bgErr)throw _bgErr;
+      const _late=!_fin;
+      if(_late)_sp.then(()=>showSaveToast('✓ '+_saveSiteName+' saved'),e=>showSaveToast('⚠ '+_saveSiteName+' did not finish saving ('+e.message+') - open it and save again'));
       // Merge ALL updates (including image URLs) into local DATA
       const site=DATA.sites.find(s=>sf(s,'Name','name')===_saveSiteName||(s.Key||s.key||'')===siteKey);
       if(site)Object.assign(site,updates);
@@ -10620,7 +10627,8 @@ async function saveSiteEdit(siteKey){
       hideBlockingOverlay();
       closeDetailImmediate();
       switchTab(window._opsEditMode?'operations':'schools');
-      showSaveToast(window._opsEditMode?('✓ '+_saveSiteName+' saved — please refresh to see updated calculations'):('✓ '+_saveSiteName+' saved'));
+      if(!_late)showSaveToast(window._opsEditMode?('✓ '+_saveSiteName+' saved — please refresh to see updated calculations'):('✓ '+_saveSiteName+' saved'));
+      else showSaveToast('Saving '+_saveSiteName+' in the background...');
     }catch(e){
       hideBlockingOverlay();
       const _sb2=document.querySelector('.btn-save');
