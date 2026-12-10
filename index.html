@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.82 -->
+<!-- v12.83 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.82';
+const APP_VERSION='v12.83';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 9:45 AM PT - Email send gives up after 90s and explains why';
+const BUILD_STAMP='2026-12-10 12:22 PM PT - New document gives up after 75s and explains why';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -21708,7 +21708,7 @@ async function createNewDoc(){
       res=await gasPost({action:'uploadInfoFile',base64,mimeType:file.type,filename:name+(name.toLowerCase().endsWith(ext.toLowerCase())?'':ext),isPublic:false,actor:SESSION?SESSION.email:''});
     }else{
       const tid=(document.getElementById('docNewTpl')||{}).value||'';
-      res=await gasPost({action:'createDocFromTemplate',kind:_newDocKind,name,templateId:tid||undefined,actor:SESSION?SESSION.email:''});
+      res=await Promise.race([gasPost({action:'createDocFromTemplate',kind:_newDocKind,name,templateId:tid||undefined,actor:SESSION?SESSION.email:''}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('__timeout__')),75000))]);
     }
     if(!res||!res.ok)throw new Error((res&&res.error)||'Could not create');
     _docPut(res.file,dyn?'dynamic':'static');
@@ -21717,7 +21717,13 @@ async function createNewDoc(){
     const url=res.file.templateUrl||res.file.url;
     if(dyn)_docOpenPrompt('Your dynamic document is ready','When it opens, choose <b>Ranger Rover</b> from the top menu (next to Help) for the mail-merge style <b>Tokens</b> panel. Click in the document where a value should go, then press Insert.',url);
     else _docOpenPrompt('Document created',upload?'Your file is in Static Documents.':'Your document is in Static Documents. Open it to paste or type your content.',url);
-  }catch(e){_hideLoadOv();st.style.color='var(--danger)';st.textContent=e.message;}
+  }catch(e){
+    _hideLoadOv();st.style.color='var(--danger)';
+    if(/failed to fetch|networkerror|load failed|__timeout__/i.test(String(e.message||''))){
+      st.textContent='Working out why...';
+      st.textContent=(await _whyNoAnswer(e))+' The document may still appear in the list after a refresh - check before trying again.';
+    }else st.textContent=e.message;
+  }
   btn.disabled=false;btn.style.opacity='1';
 }
 
