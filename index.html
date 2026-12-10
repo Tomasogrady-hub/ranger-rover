@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.79 -->
+<!-- v12.80 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.79';
+const APP_VERSION='v12.80';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 9:10 AM PT - School save closes after 4s and finishes in background';
+const BUILD_STAMP='2026-12-10 9:25 AM PT - Clean up email retries once and shows the reason';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -22354,10 +22354,10 @@ async function _reachCleanEmail(){
   if(!nodes.length){showToast('Nothing to clean up yet');return;}
   const before=ed.innerHTML,texts=nodes.map(n=>n.nodeValue);
   if(btn){btn.disabled=true;btn.textContent='✨ Cleaning…';}
-  let r=null;
-  try{r=await _qtCall('cleanEmailText',{segments:texts});}catch(e){r=null;}
+  let r=null,_ce='';
+  for(let t=0;t<2&&!(r&&r.ok);t++){try{r=await _qtCallT('cleanEmailText',{segments:texts},60000);}catch(e){r=null;_ce=String((e&&e.message)||e||'');}if(r&&r.ok)break;if(r&&r.error)break;}
   if(btn){btn.disabled=false;btn.textContent='✨ Clean up email';}
-  if(!r||!r.ok||!Array.isArray(r.segments)||r.segments.length!==nodes.length){showToast((r&&r.error)||'Could not clean up the email. Nothing was changed.');return;}
+  if(!r||!r.ok||!Array.isArray(r.segments)||r.segments.length!==nodes.length){showToast((r&&r.error)||('Could not clean up the email'+(_ce?' ('+_ce+')':'')+'. Nothing was changed.'));return;}
   if(ed.innerHTML!==before){showToast('You edited while it was cleaning - try again');return;}
   let changed=0;
   nodes.forEach((n,i)=>{
