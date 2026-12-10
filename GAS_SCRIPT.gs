@@ -918,6 +918,8 @@ function _doPostRoute(e) {
       case 'replaceInfoFile': return respond(handleReplaceInfoFile(p));
       case 'refreshDynamicDocs': return respond(handleRefreshDynamicDocs(p));
       case 'createDocFromTemplate': return respond(handleCreateDocFromTemplate(p));
+      case 'getMsgTemplates':  return respond(handleGetMsgTemplates(p));
+      case 'saveMsgTemplate':  return respond(handleSaveMsgTemplate(p));
       case 'getDocTemplates': return respond(handleGetDocTemplates());
       case 'duplicateInfoFile': return respond(handleDuplicateInfoFile(p));
       case 'deleteInfoFile': return respond(handleDeleteInfoFile(p));
@@ -11600,4 +11602,37 @@ function _igPollFb(token) {
   if (added) bumpLiveVersion(['Incoming']);
   _igStatus('connected via ' + how + (added ? ', ' + added + ' new message' + (added === 1 ? '' : 's') : ', nothing new'), true);
   return { ok: true, added: added };
+}
+
+
+// ── Saved message wording (v12.88; Levels 1-2) ───────────────────────────────
+// Lets staff keep an edited version of a standard email (for example the "Invite to training" message) for next time.
+// Stored as one JSON blob in Script Properties: { "<key>": { subject, body } }. The body may contain {{FirstName}} and {{FromName}}.
+function handleGetMsgTemplates(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty('msg_templates');
+    return { ok: true, templates: raw ? JSON.parse(raw) : {} };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleSaveMsgTemplate(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var key = String(p.key || '');
+    if (!/^[a-z0-9_]{1,30}$/.test(key)) return { ok: false, error: 'Bad template name.' };
+    var props = PropertiesService.getScriptProperties();
+    var lock = LockService.getScriptLock(); lock.waitLock(15000);
+    try {
+      var raw = props.getProperty('msg_templates'), all = raw ? JSON.parse(raw) : {};
+      if (p.reset) { delete all[key]; }
+      else {
+        var body = String(p.body || '').slice(0, 8000), subject = String(p.subject || '').slice(0, 300);
+        if (!body.trim()) return { ok: false, error: 'The message is empty.' };
+        all[key] = { subject: subject, body: body };
+      }
+      props.setProperty('msg_templates', JSON.stringify(all));
+    } finally { lock.releaseLock(); }
+    logActivity(p.actor || '', p.reset ? 'reset message wording' : 'saved message wording', key, 'template', '');
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e.message }; }
 }

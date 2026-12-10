@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.87 -->
+<!-- v12.88 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.87';
+const APP_VERSION='v12.88';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 12:52 PM PT - Speed log (tap this line) and longer data cache';
+const BUILD_STAMP='2026-12-10 1:23 PM PT - Edit an email and keep it just once or save it for next time';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4427,7 +4427,7 @@ function showApp(){
 
 /* ═══ API ═══ */
 // Background polls that should never pop the garden thread card
-const _BUSY_SILENT=new Set(['publicMediaStart','publicMediaChunk','uploadPublicMedia','getInterviews','logActivity','getActivity','getAppSettings','getThreads','instagramFeed','getAiSummaries','aiSummaryStatus','getMyLocation','acctGetData','acctGetQuote']);
+const _BUSY_SILENT=new Set(['getMsgTemplates','publicMediaStart','publicMediaChunk','uploadPublicMedia','getInterviews','logActivity','getActivity','getAppSettings','getThreads','instagramFeed','getAiSummaries','aiSummaryStatus','getMyLocation','acctGetData','acctGetQuote']);
 async function gasPost(payload){
   const quiet=_BUSY_SILENT.has(payload&&payload.action);
   if(!quiet)rrBusyStart();
@@ -12541,20 +12541,47 @@ function infoOpen(email,stage){
   const sms=String(sf(h,'SMS Consent','SMSConsent')||'').trim().toUpperCase()==='TRUE'&&!!(h.Mobile||h.mobile);
   Object.assign(_inf,{email,first,url,stage:tr?'training':'',fileName:f?f.name:(url?'Information file':'')});
   const meH=gh(SESSION.email),me=meH?fullName(meH):SESSION.email;
-  const body=tr?('Hi '+first+',\n\nThank you for meeting with us - it was a pleasure! We would love to have you begin Garden Ranger training with Enrich LA. '+(url?'I have attached some information about the training. Please have a read through, and let us know whether you would like to begin.':'Please let us know whether you would like to begin.')+'\n\nIf you have any questions, just reply to this message.\n\n'+me+'\nEnrich LA'):'Hi '+first+',\n\nThank you for applying to be a Garden Ranger with Enrich LA! '+(url?'I have attached some information about the position. Please have a read through, and if you are still interested, just reply to this email and let us know so we can set up an interview.':'Please reply to this email if you are still interested, so we can set up an interview.')+'\n\nIf you have any questions, just reply to this message.\n\n'+me+'\nEnrich LA';
+  let body=tr?('Hi '+first+',\n\nThank you for meeting with us - it was a pleasure! We would love to have you begin Garden Ranger training with Enrich LA. '+(url?'I have attached some information about the training. Please have a read through, and let us know whether you would like to begin.':'Please let us know whether you would like to begin.')+'\n\nIf you have any questions, just reply to this message.\n\n'+me+'\nEnrich LA'):'Hi '+first+',\n\nThank you for applying to be a Garden Ranger with Enrich LA! '+(url?'I have attached some information about the position. Please have a read through, and if you are still interested, just reply to this email and let us know so we can set up an interview.':'Please reply to this email if you are still interested, so we can set up an interview.')+'\n\nIf you have any questions, just reply to this message.\n\n'+me+'\nEnrich LA';
+  const _tk=tr?'training':'info',_sv=(_msgTpls()||{})[_tk];
+  let subjV=tr?'Next step: Garden Ranger training - Enrich LA':'Information about the Garden Ranger position - Enrich LA';
+  const _fill=t=>String(t||'').replace(/\{\{FirstName\}\}/g,first).replace(/\{\{FromName\}\}/g,me);
+  if(_sv&&_sv.body){body=_fill(_sv.body);if(_sv.subject)subjV=_fill(_sv.subject);}
+  _inf.me=me;_inf.hasSaved=!!(_sv&&_sv.body);
   const ov=document.createElement('div');ov.className='sub-ov';ov.id='infOverlay';
   ov.onclick=e=>{if(e.target===ov)ov.remove();};
   const lbl='display:flex;align-items:center;gap:10px;margin:10px 0 0;font-weight:400;font-size:15px;color:var(--ink);letter-spacing:0;text-transform:none';
   ov.innerHTML='<div class="sub-sheet"><h3>'+(tr?'Invite to training':'Send information')+'</h3><div class="sub-meta" style="margin:-6px 0 8px">To <b>'+escHtml(fullName(h)||email)+'</b> · '+escHtml(role)+'</div>'+
-    '<div class="sub-lbl">Subject</div><input class="sub-in" id="infSubj" value="'+(tr?'Next step: Garden Ranger training - Enrich LA':'Information about the Garden Ranger position - Enrich LA')+'">'+
+    '<div class="sub-lbl">Subject</div><input class="sub-in" id="infSubj" value="'+ea(subjV)+'">'+
     '<div class="sub-lbl">Message</div><textarea class="sub-in" id="infMsg" rows="9"></textarea>'+
+    '<div style="margin:8px 0 0;padding:8px 10px;background:var(--fog);border-radius:10px"><div style="font-size:13px;color:var(--stone);margin-bottom:2px">Changed the wording? Choose what happens to it:</div>'+
+    '<label style="'+lbl+';margin-top:4px"><input type="radio" name="infKeep" value="once" checked style="width:18px;height:18px"><span>Use it for <b>this email only</b></span></label>'+
+    '<label style="'+lbl+';margin-top:4px"><input type="radio" name="infKeep" value="save" style="width:18px;height:18px"><span><b>Save it</b> as the standard message from now on</span></label>'+
+    (_inf.hasSaved?'<a href="#" style="display:inline-block;margin-top:6px;font-size:13px" onclick="_infResetTpl();return false">Go back to the original wording</a>':'')+'</div>'+
     (url?'<label style="'+lbl+'"><input type="checkbox" id="infAtt" style="width:20px;height:20px" checked><span>📎 Attach <b id="infFile">'+escHtml(_inf.fileName)+'</b></span></label>'
         :'<div class="sub-meta" style="margin-top:10px;color:var(--danger)">No information file is saved for the role <b>'+escHtml(role||'(none)')+'</b> yet. Add one in Bulk Data > Roles > '+escHtml(role||'the role')+' > Edit > '+(tr?'Information File 2':'Information File 1')+'. You can still send this message without an attachment.</div>')+
     '<label style="'+lbl+'"><input type="checkbox" id="infSms" style="width:20px;height:20px"'+(sms?'':' disabled')+'><span>Also send a short text'+(sms?'':' <span style="color:var(--stone)">(no text consent on file - email only)</span>')+'</span></label>'+
     '<div class="sub-actions" style="justify-content:flex-end"><button class="sub-btn alt" onclick="document.getElementById(\'infOverlay\').remove()">Cancel</button><button class="sub-btn hot" id="infSend" onclick="_infSend()">Send</button></div></div>';
   document.body.appendChild(ov);
   document.getElementById('infMsg').value=body;
+  // pick up wording saved from another device (only if nothing has been typed yet)
+  gasPost({action:'getMsgTemplates',actor:SESSION.email}).then(r=>{
+    if(!r||!r.ok)return;try{localStorage.setItem('rr_msgtpls',JSON.stringify(r.templates||{}));}catch(e){}
+    const t=(r.templates||{})[_tk],ta=document.getElementById('infMsg'),sj=document.getElementById('infSubj');
+    if(t&&t.body&&ta&&ta.value===body&&!_inf.hasSaved){ta.value=_fill(t.body);if(sj&&t.subject)sj.value=_fill(t.subject);}
+  }).catch(()=>{});
   if(url&&!f)_loadInfoFiles().then(()=>{const ff=_infoFileByUrl(url),el=document.getElementById('infFile');if(ff){_inf.fileName=ff.name;if(el)el.textContent=ff.name;}});
+}
+function _msgTpls(){try{return JSON.parse(localStorage.getItem('rr_msgtpls')||'{}');}catch(e){return {};}}
+async function _msgTplSave(key,t){
+  const all=_msgTpls();all[key]=t;try{localStorage.setItem('rr_msgtpls',JSON.stringify(all));}catch(e){}
+  try{const r=await gasPost({action:'saveMsgTemplate',actor:SESSION.email,key,subject:t.subject,body:t.body});showToast(r&&r.ok?'✓ Saved as the standard message':'Saved on this device only ('+((r&&r.error)||'server did not accept it')+')');}
+  catch(e){showToast('Saved on this device only (no connection)');}
+}
+async function _infResetTpl(){
+  const k=_inf.stage==='training'?'training':'info',all=_msgTpls();delete all[k];try{localStorage.setItem('rr_msgtpls',JSON.stringify(all));}catch(e){}
+  try{await gasPost({action:'saveMsgTemplate',actor:SESSION.email,key:k,reset:true});}catch(e){}
+  const ov=document.getElementById('infOverlay');if(ov)ov.remove();
+  infoOpen(_inf.email,_inf.stage);showToast('Back to the original wording');
 }
 async function _infSend(){
   const msg=((document.getElementById('infMsg')||{}).value||'').trim();
@@ -12566,6 +12593,15 @@ async function _infSend(){
       attach:att?att.checked:false,sendText:!!(document.getElementById('infSms')||{}).checked});
     if(!r||!r.ok){alert((r&&r.error)||'Could not send - Apps Script may need a new deployment (v12.00).');if(btn){btn.disabled=false;btn.textContent='Send';}return;}
     const ov=document.getElementById('infOverlay');if(ov)ov.remove();
+    try{
+      const keep=(document.querySelector('input[name=infKeep]:checked')||{}).value;
+      if(keep==='save'){
+        const fr=String(_inf.first||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+        let tb=msg.replace(new RegExp('^Hi '+fr+','),'Hi {{FirstName}},');
+        if(_inf.me)tb=tb.split(_inf.me).join('{{FromName}}');
+        _msgTplSave(_inf.stage==='training'?'training':'info',{subject:((document.getElementById('infSubj')||{}).value||'').trim(),body:tb});
+      }
+    }catch(e){}
     showToast(r.hadFile&&!r.attached?'✉ Sent to '+_inf.first+' (file too large to attach - link included)':'✉ Information sent to '+_inf.first);
     _apTallyFill(_inf.email);_apProg.at=0;
   }catch(e){alert('Connection problem - please try again.');if(btn){btn.disabled=false;btn.textContent='Send';}}
