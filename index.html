@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.85 -->
+<!-- v12.86 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.85';
+const APP_VERSION='v12.86';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 12:41 PM PT - A stuck server call can no longer block the queue';
+const BUILD_STAMP='2026-12-10 12:42 PM PT - Returns to the exact Bulk Data / Reach page after an update';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -14574,7 +14574,11 @@ function _navRestore(){
     if(n.data&&typeof _dataCurrentPage!=='undefined')_dataCurrentPage=n.data;
     if(n.reach&&typeof _reachCurrentPage!=='undefined')_reachCurrentPage=n.reach;
     if(n.tab==='operations'&&n.ops&&n.ops!=='menu'){_opsCurrentPage=n.ops;switchTab('operations');setTimeout(()=>{try{showOperationsPage(n.ops);}catch(e){}},0);}
-    else switchTab(n.tab,n.tab==='map');
+    else{
+      switchTab(n.tab,n.tab==='map');
+      if(n.tab==='data'&&n.data&&n.data!=='menu')setTimeout(()=>{try{showDataPage(n.data);}catch(e){}},0);
+      if(n.tab==='reach'&&n.reach&&n.reach!=='home')setTimeout(()=>{try{showReachPage(n.reach);}catch(e){}},0);
+    }
   }catch(e){switchTab('home');}
 }
 function switchTab(tab,initMapFlag=false){
@@ -19357,7 +19361,7 @@ function renderReachSchools(){
 }
 
 function showReachPage(page, mode) {
-  _reachCurrentPage = page;
+  _reachCurrentPage = page;try{_navSave();}catch(e){}
   ['home','incoming','menu','people','enrichla','peopleall','schools','organizations','schoolask'].forEach(p => {
     const el = document.getElementById('reach-' + p);
     if (el) el.style.display = 'none';
@@ -20856,7 +20860,7 @@ const DATA_PEOPLE_ADJUST_FIELDS = {
 let _dataPeopleAdjustMode = 'access'; // 'access' | 'role' | 'roleAdditional'
 
 function showDataPage(page){
-  _dataCurrentPage = page;
+  _dataCurrentPage = page;try{_navSave();}catch(e){}
   ['menu','people','schools','prices','items','documents','roles','pubmedia','forms'].forEach(p=>{
     const el=document.getElementById('data-'+p);
     if(el)el.style.display='none';
