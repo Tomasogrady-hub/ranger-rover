@@ -1626,7 +1626,7 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
           <span class="page-title">Operations</span>
           <span class="page-count" id="opsCount"></span>
         </div>
-        <div class="ops-chips"><button class="ops-chip" onclick="showOperationsPage('tab2')">📝 Notes</button><button class="ops-chip" onclick="showOperationsPage('tab3')">📋 Forms</button><button class="ops-chip" onclick="showOperationsPage('tab4')">🗺 Smart Map</button></div>
+        <div class="ops-chips"><button class="ops-chip" data-opsgate="ops_notes" onclick="showOperationsPage('tab2')">📝 Notes</button><button class="ops-chip" data-opsgate="ops_forms" onclick="showOperationsPage('tab3')">📋 Forms</button><button class="ops-chip" data-opsgate="ops_smartmap" onclick="showOperationsPage('tab4')">🗺 Smart Map</button></div>
         <div style="padding:10px 16px 0;display:flex;gap:8px">
           <button class="settings-btn" style="flex:1" onclick="showAddNewSiteModal()">➕ Add New Site</button>
           <button class="settings-btn" style="flex:1;background:var(--danger)" onclick="showDeleteSiteModal()">🗑 Delete Site</button>
@@ -2788,10 +2788,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.115';
+const APP_VERSION='v12.116';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-11 11:30 AM PT - Email multiple quotes: saved messages, greeting like Dear Principal Last name, clean up message button, clearer created/sent line';
+const BUILD_STAMP='2026-12-11 12:00 PM PT - Settings > Nav visibility: every Operations section and page now has its own switch per level (Sites, HR, Accounting pages)';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -13697,11 +13697,25 @@ async function _hrSave(){
 }
 /* ═══ OPERATIONS SITE TREE (v12.36) ═══
    Operations > Sites | Human Resources (Job Listings, Applicants, Interviews) | Accounting (Quotes, Purchase Orders, Invoices) | Bulk Data */
+const _OPS_PAGE_KEY={tab2:'ops_notes',tab3:'ops_forms',tab4:'ops_smartmap',jobs:'hr_jobs',applicants:'hr_applicants',interviews:'hr_interviews',onb:'hr_onb',trn:'hr_trn',rgr:'hr_rgr',tpl:'acct_tpl',po:'acct_po',inv:'acct_inv'};
+function _opsOk(key){return _navTabAllowed(key,SESSION?Number(SESSION.accessLevel):3);}
+// Is this Operations page (or the Quotes page) switched on for the signed-in level? Level 1 always yes.
+function _opsPageAllowed(pg){
+  const l=SESSION?Number(SESSION.accessLevel):3;
+  if(pg==='menu')return true;
+  if(pg==='quotes')return _opsOk('quotes');
+  if(_OPS_HR_PAGES.includes(pg)){if(l>2||!_opsOk('ops_hr'))return false;}
+  else if(_OPS_ACCT_PAGES.includes(pg)){if(!_opsOk('quotes'))return false;}
+  else if(!_opsOk('ops_sites'))return false;
+  const k=_OPS_PAGE_KEY[pg];return !k||_opsOk(k);
+}
+function _opsGateChips(){document.querySelectorAll('[data-opsgate]').forEach(b=>{b.style.display=_opsOk(b.dataset.opsgate)?'':'none';});}
 function _opsTreeNodes(){
   const lvl=SESSION?Number(SESSION.accessLevel):3,staff=lvl<=2;
-  const n=[{k:'home',i:'🏫',l:'Sites'}];
-  if(staff)n.push({k:'hr',i:'👥',l:'Human Resources',kids:[{k:'jobs',i:'📢',l:'Job Listings'},{k:'applicants',i:'🧑‍🌾',l:'Applicants'},{k:'interviews',i:'📅',l:'Interviews'}]});
-  if(_navTabAllowed('quotes',lvl))n.push({k:'acct',i:'💰',l:'Accounting',kids:[{k:'quotes',i:'📄',l:'Quotes'},{k:'tpl',i:'📑',l:'Templates'},{k:'po',i:'🧾',l:'Purchase Orders'},{k:'inv',i:'💳',l:'Invoices'}]});
+  const n=[];
+  if(_opsOk('ops_sites'))n.push({k:'home',i:'🏫',l:'Sites'});
+  if(staff&&_opsOk('ops_hr'))n.push({k:'hr',i:'👥',l:'Human Resources',kids:[{k:'jobs',i:'📢',l:'Job Listings'},{k:'applicants',i:'🧑‍🌾',l:'Applicants'},{k:'interviews',i:'📅',l:'Interviews'}].filter(c=>_opsPageAllowed(c.k))});
+  if(_navTabAllowed('quotes',lvl))n.push({k:'acct',i:'💰',l:'Accounting',kids:[{k:'quotes',i:'📄',l:'Quotes'},{k:'tpl',i:'📑',l:'Templates'},{k:'po',i:'🧾',l:'Purchase Orders'},{k:'inv',i:'💳',l:'Invoices'}].filter(c=>_opsPageAllowed(c.k))});
   if(_navTabAllowed('data',lvl))n.push({k:'data',i:'🗂',l:'Bulk Data'});
   return n;
 }
@@ -13717,6 +13731,7 @@ function _opsTreeHtml(){
   if(['jobs','applicants','interviews','onb','trn','rgr'].includes(act)){head={k:'hr',l:'Human Resources'};kids=[['jobs','Job Listings'],['applicants','Applicants'],['interviews','Interviews'],['onb','Ranger Onboarding'],['trn','Ranger in Training'],['rgr','Ranger']];}
   else if(['quotes','tpl','po','inv'].includes(act)){head={k:'acct',l:'Accounting'};kids=[['quotes','Quotes'],['tpl','Templates'],['po','Purchase Orders'],['inv','Invoices']];}
   if(!kids)return '';
+  kids=kids.filter(c=>_opsPageAllowed(c[0]));
   return '<div class="ops-chips"><button class="ops-chip" onclick="_opsTreeGo(\''+head.k+'\')">‹ '+head.l+'</button>'+kids.map(c=>'<button class="ops-chip'+(c[0]===act?' on':'')+'" onclick="_opsTreeGo(\''+c[0]+'\')">'+c[1]+'</button>').join('')+'</div>';
 }
 function _opsTreePaint(){const hs=document.querySelectorAll('.ops-tree-host');if(!hs.length)return;const h=_opsTreeHtml();hs.forEach(el=>{el.innerHTML=h;});}
@@ -13742,8 +13757,9 @@ function _opsGroup(){
 }
 function _opsGroups(){
   const lvl=SESSION?Number(SESSION.accessLevel):3;
-  const g=[{k:'sites',i:'🏫',l:'Sites'}];
-  if(lvl<=2)g.push({k:'hr',i:'👥',l:'Human Resources'});
+  const g=[];
+  if(_opsOk('ops_sites'))g.push({k:'sites',i:'🏫',l:'Sites'});
+  if(lvl<=2&&_opsOk('ops_hr'))g.push({k:'hr',i:'👥',l:'Human Resources'});
   if(_navTabAllowed('quotes',lvl))g.push({k:'acct',i:'💰',l:'Accounting'});
   if(_navTabAllowed('data',lvl))g.push({k:'data',i:'🗂',l:'Bulk Data'});
   return g;
@@ -13781,10 +13797,11 @@ function _hrOverviewRender(){
   const act=_iv.loaded?_iv.list.filter(i=>!_ivClosed(i)):null;
   const need=act?act.filter(i=>i.status==='Applicant Suggested Other').length:0,conf=act?act.filter(i=>i.status==='Confirmed').length:0;
   const card=(go,ico,t,m)=>'<section class="sub-box hr-go" onclick="_opsTreeGo(\''+go+'\')"><div class="sub-h1">'+ico+' '+t+'</div><div class="sub-empty">'+m+'</div></section>';
-  box.innerHTML=card('jobs','📢','Job Listings',open===null?'Loading…':open+' open posting'+(open===1?'':'s'))+
-    card('applicants','🧑‍🌾','Applicants',apps.length?apps.length+' applicant'+(apps.length===1?'':'s'):'No applicants yet')+
-    card('interviews','📅','Interviews',act===null?(_iv.err||'Loading…'):[need?need+' need you':'',conf?conf+' confirmed':'',act.length-need-conf>0?(act.length-need-conf)+' waiting for the applicant':''].filter(Boolean).join(' · ')||'Nothing scheduled')+
-    card('onb','🌱','Ranger Onboarding','To be added')+card('trn','🪴','Ranger in Training','To be added')+card('rgr','🌳','Ranger','To be added')+
+  const cg=(go,html)=>_opsPageAllowed(go)?html:'';
+  box.innerHTML=cg('jobs',card('jobs','📢','Job Listings',open===null?'Loading…':open+' open posting'+(open===1?'':'s')))+
+    cg('applicants',card('applicants','🧑‍🌾','Applicants',apps.length?apps.length+' applicant'+(apps.length===1?'':'s'):'No applicants yet'))+
+    cg('interviews',card('interviews','📅','Interviews',act===null?(_iv.err||'Loading…'):[need?need+' need you':'',conf?conf+' confirmed':'',act.length-need-conf>0?(act.length-need-conf)+' waiting for the applicant':''].filter(Boolean).join(' · ')||'Nothing scheduled'))+
+    cg('onb',card('onb','🌱','Ranger Onboarding','To be added'))+cg('trn',card('trn','🪴','Ranger in Training','To be added'))+cg('rgr',card('rgr','🌳','Ranger','To be added'))+
     '<section class="sub-box"><div class="sub-h1">Files</div><div class="hr-btns" style="justify-content:center;margin:12px 0 4px"><a target="_blank" href="'+HR_SHEET_URL+'">Sheet ↗</a><a target="_blank" href="'+HR_RESUMES_URL+'">Resumes ↗</a></div></section>';
 }
 function _hrOverviewOpen(){
@@ -13796,7 +13813,7 @@ function _hrOverviewOpen(){
 function _acctOverviewRender(){
   const b=document.getElementById('acctOverview');if(!b)return;
   const card=(go,ico,t,m)=>'<div class="sub-card tap" style="margin:10px 0" onclick="_opsTreeGo(\''+go+'\')"><div class="sub-top"><div><div class="sub-school">'+ico+' '+t+'</div><div class="sub-meta">'+m+'</div></div><span style="font-size:24px;color:var(--silver)">›</span></div></div>';
-  b.innerHTML=card('quotes','📄','Quotes','Build, send and track quotes')+card('tpl','📑','Templates','Open and edit the quote templates')+card('po','🧾','Purchase Orders','POs and approvals')+card('inv','💳','Invoices','Invoices sent and paid');
+  b.innerHTML=[['quotes','📄','Quotes','Build, send and track quotes'],['tpl','📑','Templates','Open and edit the quote templates'],['po','🧾','Purchase Orders','POs and approvals'],['inv','💳','Invoices','Invoices sent and paid']].filter(c=>_opsPageAllowed(c[0])).map(c=>card(c[0],c[1],c[2],c[3])).join('');
 }
 
 /* ── Applicants page ── */
@@ -14179,9 +14196,7 @@ function _acctRecRender(kind){
   body.innerHTML=h;
 }
 function showOperationsPage(sub){
-  const _staff=!!(SESSION&&Number(SESSION.accessLevel)<=2);
-  if(_OPS_HR_PAGES.includes(sub)&&!_staff)sub='menu';
-  if(_OPS_ACCT_PAGES.includes(sub)&&!(SESSION&&_navTabAllowed('quotes',Number(SESSION.accessLevel))))sub='menu';
+  if(!(SESSION&&_opsPageAllowed(sub)))sub='menu';
   _opsCurrentPage=sub;_navSave();
   if(sub!=='tab4'){_exitSmartMapFullscreen();_smartMapClosePanel();if(_smartMapFocused)_smartMapExitRangerFocus();}
   ['menu','acct','home','hr','jobs','applicants','interviews','onb','trn','rgr','tpl','po','inv','tab2','tab3','tab4','tab5','tab6'].forEach(k=>{
@@ -14190,6 +14205,7 @@ function showOperationsPage(sub){
   });
   _opsNavSync();
   _opsTreePaint();
+  _opsGateChips();
   if(sub==='home'){renderOperationsHome();_ensureOpsResponseFilterOptions();}
   if(sub==='menu')_opsMenuRender();
   if(sub==='acct')_acctOverviewRender();
@@ -14763,6 +14779,7 @@ function _opsMoney(v){
   if(isNaN(n))return String(v);
   return '$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 }
+// v12.116: Nav visibility switches for Operations sections/pages (ops_sites, ops_notes/forms/smartmap, ops_hr, hr_*, acct_tpl/po/inv); migration ops_v1 keeps current access.
 // v12.115: Email multiple quotes: saved messages (acctMsgTemplates), greeting line with {principal}/{lastname}/{everyone}, clean-up button, 'Quote created ... Never sent' line.
 // v12.114: Email multiple quotes: per-school tick boxes for Principal, SAA, Main contact 1 and 2 (acctBatchRecipients detail), per-school message edit, Message section moved up. Status label Approved shown as PO/Approved.
 // v12.113: Email multiple quotes now has per-school address ticks, CC, custom subject/message with tokens, attached documents and a test send (GAS acctSendQuoteMulti extended).
@@ -17032,13 +17049,14 @@ function _sanitizeNavVisibility(){
   // Anyone whose per-level array already had 'control' explicitly toggled on/off
   // needs that carried over to 'data' once, so the rename doesn't silently hide
   // the new page for levels that had it customized.
-  const toBackfill=['site_ops_btn_v2','operations','data_v1','sub_v1','calendar_v1','ask_rover_v1','threads_v1','projects_v1'].filter(k=>!v.__migratedKeys.includes(k));
-  const _bfKeyMap={site_ops_btn_v2:'site_ops_btn',data_v1:'data',sub_v1:'sub',calendar_v1:'calendar',ask_rover_v1:'ask_rover',threads_v1:'threads',projects_v1:'projects'};
+  const toBackfill=['site_ops_btn_v2','operations','data_v1','sub_v1','calendar_v1','ask_rover_v1','threads_v1','projects_v1','ops_v1'].filter(k=>!v.__migratedKeys.includes(k));
+  // ops_v1: the Operations sections and their pages became individual switches; everyone who already had a customized list keeps seeing what they saw before
+  const _bfKeyMap={site_ops_btn_v2:'site_ops_btn',data_v1:'data',sub_v1:'sub',calendar_v1:'calendar',ask_rover_v1:'ask_rover',threads_v1:'threads',projects_v1:'projects',ops_v1:['ops_sites','ops_notes','ops_forms','ops_smartmap','ops_hr','hr_jobs','hr_applicants','hr_interviews','hr_onb','hr_trn','hr_rgr','acct_tpl','acct_po','acct_inv']};
   if(toBackfill.length){
     Object.keys(v).forEach(k=>{
       if(_metaKeys.includes(k))return;
       if(Array.isArray(v[k])&&v[k].length>0){
-        toBackfill.forEach(bk=>{ const realKey=_bfKeyMap[bk]||bk; if(!v[k].includes(realKey)) v[k].push(realKey); });
+        toBackfill.forEach(bk=>{ const rk=_bfKeyMap[bk]||bk; (Array.isArray(rk)?rk:[rk]).forEach(realKey=>{ if(!v[k].includes(realKey)) v[k].push(realKey); }); });
       }
     });
     v.__migratedKeys=v.__migratedKeys.concat(toBackfill);
@@ -21129,12 +21147,26 @@ const NAV_ALL_TABS = [
   {key:'plants',   label:'🪴 Plants'},
   {key:'threads',  label:'🧵 Threads'},
   {key:'projects', label:'📌 Projects (Levels 1-2 only)'},
-  {key:'quotes',   label:'💲 Quotes (Level 1 always; Level 2 only if on)'},
   {key:'action',   label:'⚡ Action'},
-  {key:'operations', label:'🧭 Operations'},
+  {key:'operations', label:'🧭 Operations (the whole Operations tab)'},
+  {key:'ops_sites', label:'🏫 Operations › Sites'},
+  {key:'ops_notes', label:'↳ Sites: Notes'},
+  {key:'ops_forms', label:'↳ Sites: Forms'},
+  {key:'ops_smartmap', label:'↳ Sites: Smart Map'},
+  {key:'ops_hr', label:'👥 Operations › Human Resources (Levels 1-2 only)'},
+  {key:'hr_jobs', label:'↳ HR: Job Listings'},
+  {key:'hr_applicants', label:'↳ HR: Applicants'},
+  {key:'hr_interviews', label:'↳ HR: Interviews'},
+  {key:'hr_onb', label:'↳ HR: Ranger Onboarding'},
+  {key:'hr_trn', label:'↳ HR: Ranger in Training'},
+  {key:'hr_rgr', label:'↳ HR: Ranger'},
+  {key:'quotes',   label:'💰 Operations › Accounting: Quotes (Level 1 always; Level 2 only if on)'},
+  {key:'acct_tpl', label:'↳ Accounting: Templates'},
+  {key:'acct_po',  label:'↳ Accounting: Purchase Orders'},
+  {key:'acct_inv', label:'↳ Accounting: Invoices'},
   {key:'reach',    label:'📡 Reach'},
   {key:'settings', label:'⚙️ Settings'},
-  {key:'data',     label:'🗂 Bulk Data'},
+  {key:'data',     label:'🗂 Operations › Bulk Data'},
   {key:'site_ops_btn', label:'📍 Site Card: OPERATIONS Button'},
   {key:'team_email_search_btn', label:'🔎 Contact Row: Team Email Search Button'},
   {key:'ask_rover', label:'🐞 Ask Ladybug chat (Levels 1-2 only)'},
