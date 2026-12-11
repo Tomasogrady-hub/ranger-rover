@@ -10777,6 +10777,14 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
       }
     }
   } catch (eDates) { _acctBuildNote += ' Dates not fully placed: ' + eDates.message + '.'; }
+  // The MOU page of the templates has a fixed sentence "Classes will begin <date> and end <date>." - make it use the same Program Start / Finish as page 1
+  try {
+    var clsRe = 'Classes will begin[^.]{1,60}? and end[^.]{1,60}\\.';
+    if (body.findText(clsRe)) {
+      var clsTxt = (startV && finV) ? 'Classes will begin ' + startV + ' and end ' + finV + '.' : startV ? 'Classes will begin ' + startV + '.' : finV ? 'Classes will end ' + finV + '.' : '';
+      body.replaceText(clsRe, clsTxt);
+    }
+  } catch (eCls) { _acctBuildNote += ' Class dates not placed: ' + eCls.message + '.'; }
   // Adjustment: the SUBTOTAL cell shows the price before it, with the adjustment under it; otherwise a note follows the total
   if (adjV) {
     try {
