@@ -2788,10 +2788,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.116';
+const APP_VERSION='v12.117';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-11 12:00 PM PT - Settings > Nav visibility: every Operations section and page now has its own switch per level (Sites, HR, Accounting pages)';
+const BUILD_STAMP='2026-12-11 1:15 PM PT - Update pop-up now appears for every new release, including script-only fixes';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -12279,12 +12279,17 @@ function _resumeChecks(){
   _checkNewAppVersion();
 }
 function _verNum(s){const m=/v?(\d+)[.\-](\d+)/.exec(String(s||''));return m?(+m[1])*10000+(+m[2]):0;}
+// v12.117: remember which app-shell cache this page was loaded from; any later change to the live
+// sw.js cache name (even a script-only release that keeps the same version number) shows the Update bar.
+let _bootCache=null;
+try{caches.keys().then(ks=>{const k=ks.filter(x=>x.indexOf('ranger-rover-v')===0).sort();_bootCache=k.length?k[k.length-1]:'';}).catch(()=>{});}catch(e){}
 async function _checkNewAppVersion(){
   try{
     const t=await (await fetch('./sw.js?t='+Date.now(),{cache:'no-store'})).text();
     const m=/ranger-rover-v(\d+)-(\d+)/.exec(t);if(!m)return;
     const live=(+m[1])*10000+(+m[2]);
-    if(live>_verNum(APP_VERSION))_showUpdateBar('v'+m[1]+'.'+m[2]);
+    const nm=/CACHE_NAME\s*=\s*'([^']+)'/.exec(t);
+    if(live>_verNum(APP_VERSION)||(nm&&_bootCache&&nm[1]!==_bootCache))_showUpdateBar('v'+m[1]+'.'+m[2]);
   }catch(e){}
 }
 function _showUpdateBar(ver){
