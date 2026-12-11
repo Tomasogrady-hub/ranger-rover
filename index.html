@@ -2788,10 +2788,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.112';
+const APP_VERSION='v12.113';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-11 9:30 AM PT - Multi-school quotes: own scope paragraph per school on step 4; button now Record Approval/Purchase Order';
+const BUILD_STAMP='2026-12-11 10:15 AM PT - Email multiple quotes: tick addresses per school, CC people, custom subject and message, attach documents, send a test first';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5251,10 +5251,12 @@ function _qtMultiRecentSet(){
 
 // ── Email multiple quotes ──
 const QT_EM_MODES=[['principal','Principal only'],['psaa','Principal + SAA'],['psaa1','Principal + SAA + Main contact 1'],['psaa12','Principal + SAA + Main contact 1 + Main contact 2']];
-let _qtEm={sel:new Set(),rec:{},busy:false};
+let _qtEm={sel:new Set(),rec:{},busy:false,off:new Set()};
+const QT_EM_DEF_SUBJ='Quote {quote} from Enrich LA - {school}';
+const QT_EM_DEF_MSG='Hello {principal},\n\nAttached is quote {quote} for {school}.\n\n{summary}\n\n{scope}\n\n{items}\n\n{documents}\n\nPlease reply to this email with your purchase order.\n\nThank you,\nEnrich LA';
 function qtEmailMulti(){
   if(!_qtCanUse())return;
-  _qtEm={sel:new Set(),rec:{},busy:false};
+  _qtEm={sel:new Set(),rec:{},busy:false,off:new Set()};
   let m=document.getElementById('qtEmBox');if(m)m.remove();
   m=document.createElement('div');m.id='qtEmBox';
   m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px';
@@ -5273,12 +5275,61 @@ function qtEmailMulti(){
     <div id="qtEmList" style="max-height:42vh;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px"></div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px"><div id="qtEmCount" class="sub-meta" style="margin:0;flex:1;min-width:120px">0 quotes chosen</div>
       <button type="button" class="settings-btn" style="${sm}" onclick="_qtEmAll(true)">Select shown</button><button type="button" class="settings-btn" style="${sm};background:var(--mist);color:var(--ink)" onclick="_qtEmAll(false)">Clear all</button></div>
+    <div class="sub-meta" style="margin:-2px 0 8px">Under each quote, untick any address you do not want that school's email to go to.</div>
+    <div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:12px 0 4px">Also copy (CC) on every email</div>
+    <div id="qtEmCcTeam"></div>
+    <input id="qtEmCcSearch" class="edit-input" type="search" autocomplete="off" placeholder="Search all contacts by name, role or email" oninput="_qtEmCcSearch()" style="width:100%;margin:6px 0 4px">
+    <div id="qtEmCcAdded"></div><div id="qtEmCcFound" style="max-height:160px;overflow:auto"></div>
+    <div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:12px 0 4px">Message</div>
+    <select id="qtEmMsgMode" ${sel} onchange="_qtEmMsgMode()"><option value="std">Standard message (quote summary, items and total)</option><option value="custom">Customize the subject and message</option></select>
+    <div id="qtEmMsgBox" style="display:none"><label ${lab}>Subject</label><input id="qtEmSubj" ${sel} maxlength="300" value="${ea(QT_EM_DEF_SUBJ)}">
+      <label ${lab}>Message</label><textarea id="qtEmMsg" ${sel} rows="11" maxlength="8000">${escHtml(QT_EM_DEF_MSG)}</textarea>
+      <div class="sub-meta" style="margin:-4px 0 6px;line-height:1.5">Each school gets its own copy with these filled in: <b>{principal}</b> (first name), <b>{school}</b>, <b>{quote}</b>, <b>{total}</b>, <b>{summary}</b>, <b>{scope}</b> (the scope paragraph), <b>{items}</b> (item list and total) and <b>{documents}</b> (a sentence naming any documents you attach). Anything blank is left out.</div>
+      <button type="button" class="settings-btn" style="margin:0 0 8px;padding:6px 12px;font-size:13px;width:auto;background:var(--mist);color:var(--ink)" onclick="_qtEmMsgReset()">Reset to standard text</button></div>
+    <div id="qtEmDocs"></div>
     <div id="qtEmNote" class="sub-meta" style="margin:0 0 8px;color:var(--danger)"></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtEmGo" onclick="_qtEmSend()">Email quotes</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="document.getElementById('qtEmBox').remove()">Cancel</button></div></div>`;
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtEmGo" onclick="_qtEmSend()">Email quotes</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtEmSend(true)">Send me a test first</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="document.getElementById('qtEmBox').remove()">Cancel</button></div></div>`;
   document.body.appendChild(m);
-  _qtEmRender();
+  _qtEmRender();_qtEmTeamPaint();
   if(!_qtQuotes.length)loadQuotes().then(()=>{if(document.getElementById('qtEmBox'))_qtEmRender();});
+  (async()=>{try{if(typeof _docsHydrate==='function')_docsHydrate();if(!(_infoFilesCache&&_infoFilesCache.length))await _loadInfoFiles();}catch(e){}_qtEmDocsPaint();})();
 }
+function _qtEmMsgMode(){const c=(document.getElementById('qtEmMsgMode')||{}).value==='custom',b=document.getElementById('qtEmMsgBox');if(b)b.style.display=c?'block':'none';}
+function _qtEmMsgReset(){const a=document.getElementById('qtEmSubj'),b=document.getElementById('qtEmMsg');if(a)a.value=QT_EM_DEF_SUBJ;if(b)b.value=QT_EM_DEF_MSG;}
+function _qtEmDocsPaint(){
+  const el=document.getElementById('qtEmDocs');if(!el)return;
+  const dl=(_infoFilesCache||[]).filter(f=>String(f.type2||'').trim().toLowerCase()==='quote item');
+  if(!dl.length){el.innerHTML='';return;}
+  const lbl='display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)';
+  el.innerHTML='<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:12px 0 4px">Also attach documents (to every email)</div>'+dl.map(f=>`<label style="${lbl}"><input type="checkbox" class="qtEmDoc" value="${ea(f.templateId)}" style="margin-top:3px"><span>${f.dynamic?'⚡':'📄'} ${escHtml(f.name)}<span class="sub-meta"> · ${f.dynamic?'dynamic (sent as a PDF)':'static'}</span></span></label>`).join('');
+}
+function _qtEmTeamPaint(){
+  const el=document.getElementById('qtEmCcTeam');if(!el)return;
+  const lbl='display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)';
+  const st=(DATA.humans||[]).filter(h=>{const l=parseFloat(h['Access Level']);return l===1||l===2;}).map(h=>({email:String(h.Email||h.email||'').trim(),label:fullName(h)||h.Email||''})).filter(h=>h.email).sort((a,b)=>a.label.localeCompare(b.label));
+  el.innerHTML=st.length?'<div class="sub-meta" style="margin:0 0 2px">Enrich LA team</div>'+st.map(c=>`<label style="${lbl}"><input type="checkbox" class="qtEmCc" value="${ea(c.email)}" style="margin-top:3px"><span style="min-width:0"><b>${escHtml(c.label)}</b><span style="display:block;font-size:12px;color:var(--stone);overflow-wrap:anywhere">${escHtml(c.email)}</span></span></label>`).join(''):'';
+}
+function _qtEmCcSearch(){
+  const inp=document.getElementById('qtEmCcSearch'),out=document.getElementById('qtEmCcFound');if(!inp||!out)return;
+  const q=inp.value.trim().toLowerCase();if(q.length<2){out.innerHTML='';return;}
+  const have=new Set([...document.querySelectorAll('.qtEmCc')].map(c=>c.value.toLowerCase()));
+  const one=h=>{const e=String(h.Email||h.email||'').match(/[^\s,;<>]+@[^\s,;<>]+/);return e?e[0]:'';};
+  const seen=new Set(),hits=[];
+  (DATA.humans||[]).forEach(h=>{const email=one(h),k=email.toLowerCase();if(!email||have.has(k)||seen.has(k))return;const name=fullName(h)||'',role=String(h.Role||h.role||'').trim();if((name+' '+email+' '+role).toLowerCase().indexOf(q)>-1){seen.add(k);hits.push({email:email,name:name,role:role});}});
+  hits.sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email));
+  const row=(e,l,top,sub)=>`<div data-e="${ea(e)}" data-l="${ea(l)}" onclick="_qtEmCcAdd(this)" style="padding:7px 0;border-bottom:1px solid var(--mist);cursor:pointer;font-size:14px;color:var(--ink)">${top}<span style="display:block;font-size:12px;color:var(--stone)">${sub}</span></div>`;
+  let html=hits.slice(0,15).map(h=>row(h.email,h.name||h.email,'<b>'+escHtml(h.name||h.email)+'</b>'+(h.role?' <span style="font-size:12px;color:var(--silver)">'+escHtml(h.role)+'</span>':''),escHtml(h.email))).join('');
+  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q)&&!have.has(q)&&!seen.has(q))html+=row(q,q,'Use <b>'+escHtml(q)+'</b>','Not in the app.');
+  out.innerHTML=html||'<div class="sub-meta" style="padding:6px 0">No one found. Type a full email address to use it.</div>';
+}
+function _qtEmCcAdd(el){
+  const e=el.dataset.e,l=el.dataset.l||e,box=document.getElementById('qtEmCcAdded');if(!box||!e)return;
+  const d=document.createElement('label');d.style.cssText='display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)';
+  d.innerHTML='<input type="checkbox" class="qtEmCc" value="'+ea(e)+'" checked style="margin-top:3px"><span style="min-width:0"><b>'+escHtml(l)+'</b>'+(l!==e?'<span style="display:block;font-size:12px;color:var(--stone)">'+escHtml(e)+'</span>':'')+'</span>';
+  box.appendChild(d);
+  const i=document.getElementById('qtEmCcSearch'),o=document.getElementById('qtEmCcFound');if(i){i.value='';i.focus();}if(o)o.innerHTML='';
+}
+function _qtEmAddr(c){const k=c.dataset.id+'|'+c.dataset.e;if(c.checked)_qtEm.off.delete(k);else _qtEm.off.add(k);}
 function _qtEmBasisChanged(){
   const b=(document.getElementById('qtEmBasis')||{}).value,p=document.getElementById('qtEmPeriod');
   if(p)p.style.display=(b==='created'||b==='sent')?'':'none';
@@ -5296,9 +5347,9 @@ function _qtEmRender(){
   const box=document.getElementById('qtEmList');if(!box)return;
   const rows=_qtEmRows();
   if(!rows.length){box.innerHTML='<div class="sub-meta" style="padding:10px 0;text-align:center">'+(_qtQuotes.length?'No quotes match these filters.':'Loading quotes…')+'</div>';_qtEmCount();return;}
-  box.innerHTML=rows.map(x=>`<label class="qt-em" data-id="${ea(x.id)}" style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><input type="checkbox" value="${ea(x.id)}"${_qtEm.sel.has(x.id)?' checked':''} onchange="_qtEmTick(this)" style="margin-top:3px"><span style="flex:1;min-width:0"><b>${escHtml(x.site)}</b> <span style="font-size:12px;color:var(--silver)">${escHtml(x.id)} · ${escHtml(x.category)} · ${_qtMoney(x.total)}</span>
-    <span style="display:block;font-size:12px;color:var(--stone)">${escHtml(x.status)}${x.status==='Sent'&&_qtMs(x,'sent')?', emailed '+_qtAgo(_qtMs(x,'sent')):''} · created ${_qtAgo(_qtMs(x,'created'))||escHtml(x.date||'')}</span>
-    <span class="qt-emr" style="display:block;font-size:12px;color:var(--stone)"></span></span></label>`).join('');
+  box.innerHTML=rows.map(x=>`<div class="qt-em" data-id="${ea(x.id)}" style="padding:7px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" value="${ea(x.id)}"${_qtEm.sel.has(x.id)?' checked':''} onchange="_qtEmTick(this)" style="margin-top:3px"><span style="flex:1;min-width:0"><b>${escHtml(x.site)}</b> <span style="font-size:12px;color:var(--silver)">${escHtml(x.id)} · ${escHtml(x.category)} · ${_qtMoney(x.total)}</span>
+    <span style="display:block;font-size:12px;color:var(--stone)">${escHtml(x.status)}${x.status==='Sent'&&_qtMs(x,'sent')?', emailed '+_qtAgo(_qtMs(x,'sent')):''} · created ${_qtAgo(_qtMs(x,'created'))||escHtml(x.date||'')}</span></span></label>
+    <div class="qt-emr" style="padding-left:26px;font-size:12px;color:var(--stone)"></div></div>`).join('');
   _qtEmCount();_qtEmRecipients();
 }
 function _qtEmTick(c){if(c.checked)_qtEm.sel.add(c.value);else _qtEm.sel.delete(c.value);_qtEmCount();}
@@ -5317,7 +5368,7 @@ async function _qtEmRecipients(){
   const note=document.getElementById('qtEmNote');
   const paint=()=>document.querySelectorAll('#qtEmList .qt-em').forEach(l=>{
     const e=l.querySelector('.qt-emr'),id=l.dataset.id,r=cache[id];if(!e)return;
-    e.innerHTML=r===undefined?'':(r.length?'→ '+r.map(escHtml).join(', '):'<span style="color:var(--danger)">→ no email address found</span>');
+    e.innerHTML=r===undefined?'':(r.length?r.map(a=>`<label style="display:flex;gap:6px;align-items:center;padding:2px 0;overflow-wrap:anywhere"><input type="checkbox" class="qt-emc" data-id="${ea(id)}" data-e="${ea(a)}"${_qtEm.off.has(id+'|'+a)?'':' checked'} onchange="_qtEmAddr(this)">${escHtml(a)}</label>`).join(''):'<span style="color:var(--danger)">→ no email address found</span>');
   });
   paint();
   const need=[...document.querySelectorAll('#qtEmList .qt-em')].map(l=>l.dataset.id).filter(id=>cache[id]===undefined);
@@ -5329,35 +5380,67 @@ async function _qtEmRecipients(){
   }catch(e){if(note)note.textContent='Could not look up recipients (connection).';}
   if(document.getElementById('qtEmList'))paint();
 }
-async function _qtEmSend(){
+async function _qtEmSend(isTest){
   const ids=[..._qtEm.sel].filter(id=>_qtQuotes.some(x=>x.id===id));
   if(!ids.length){showSaveToast('Choose at least one quote');return;}
-  const mode=(document.getElementById('qtEmMode')||{}).value||'principal',label=(QT_EM_MODES.find(x=>x[0]===mode)||[])[1]||'';
+  const g=id=>((document.getElementById(id)||{}).value||'');
+  const mode=g('qtEmMode')||'principal',label=(QT_EM_MODES.find(x=>x[0]===mode)||[])[1]||'';
+  // read every option now, because the window closes when sending starts
+  const cc=[...document.querySelectorAll('.qtEmCc:checked')].map(c=>c.value);
+  const docIds=[...document.querySelectorAll('.qtEmDoc:checked')].map(c=>c.value);
+  const custom=g('qtEmMsgMode')==='custom',subj=custom?g('qtEmSubj').trim():'',msg=custom?g('qtEmMsg').trim():'';
+  if(custom&&!msg){showSaveToast('The message is empty. Type one or choose Standard message.');return;}
+  const cache=_qtEm.rec[mode]||{},toFor={};
+  for(const id of ids){
+    const all=cache[id];if(all===undefined)continue;   // not looked up yet: the server picks by the Send to choice
+    const keep=all.filter(e=>!_qtEm.off.has(id+'|'+e));
+    if(!keep.length){const x=_qtQuotes.find(v=>v.id===id)||{};showSaveToast('No address is ticked for '+(x.site||id)+'. Tick one or untick the quote.');return;}
+    toFor[id]=keep;
+  }
   const again=ids.filter(id=>{const x=_qtQuotes.find(v=>v.id===id);return x&&x.status==='Sent';}).length;
-  if(!confirm('Email '+ids.length+' quote'+(ids.length===1?'':'s')+' now to: '+label+'?'+(again?'\n\n'+again+' of them were already emailed before and will be sent again.':'')+'\n\nEmails cannot be unsent.'))return;
+  const extras=[(cc.length?'CC to '+cc.length+' '+(cc.length===1?'person':'people')+' on every email':''),(docIds.length?docIds.length+' document'+(docIds.length===1?'':'s')+' attached':''),(custom?'your own subject and message':'')].filter(Boolean);
+  if(isTest){
+    if(!confirm('Send a TEST of the first chosen quote ('+((_qtQuotes.find(v=>v.id===ids[0])||{}).site||ids[0])+') to tomasogrady@enrichla.org only?\n\nNothing goes to any school and the quote is not marked Sent.'))return;
+  }else if(!confirm('Email '+ids.length+' quote'+(ids.length===1?'':'s')+' now to: '+label+(Object.keys(toFor).length?' (with your address ticks)':'')+'?'+(extras.length?'\n\nAlso: '+extras.join('; ')+'.':'')+(again?'\n\n'+again+' of them were already emailed before and will be sent again.':'')+'\n\nEmails cannot be unsent.'))return;
   if(_qtJobGuard())return;
   _qtJobBusy=true;
   const bx=document.getElementById('qtEmBox');if(bx)bx.remove();
-  showSaveToast('Emailing '+ids.length+' quote'+(ids.length===1?'':'s')+' - progress is in the corner. You can keep using the app.');
+  // Documents are prepared once (live ones are rebuilt first) and attached to every email
+  const attachFileIds=[],docFiles=[];
+  if(docIds.length){
+    _qtJobShow({state:'run',title:'Getting '+docIds.length+' document'+(docIds.length===1?'':'s')+' ready',sub:'Then the emails go out. You can keep using the app.',pct:-1});
+    for(const tid of docIds){
+      let f=_docByTid(tid);if(!f)continue;
+      try{if(_docStale(f))f=await _docRebuild(f,tid);}catch(e){}
+      attachFileIds.push(f.id);docFiles.push(f);
+    }
+  }
+  const docText=_docEmailSentence(docFiles);
+  const run=isTest?[ids[0]]:ids;
+  showSaveToast((isTest?'Sending a test':'Emailing '+run.length+' quote'+(run.length===1?'':'s'))+' - progress is in the corner. You can keep using the app.');
   const res=[];
-  for(let i=0;i<ids.length;i++){
-    const id=ids[i],x=_qtQuotes.find(v=>v.id===id)||{site:id};
-    _qtJobShow({state:'run',title:`Emailing ${i+1} of ${ids.length}`,sub:x.site+' · '+id,pct:i/ids.length*100});
+  for(let i=0;i<run.length;i++){
+    const id=run[i],x=_qtQuotes.find(v=>v.id===id)||{site:id};
+    _qtJobShow({state:'run',title:isTest?'Sending a test':`Emailing ${i+1} of ${run.length}`,sub:x.site+' · '+id,pct:i/run.length*100});
     const rec={id:id,site:x.site,ok:false,msg:''};
     try{
-      const r=await _qtCall('acctSendQuoteMulti',{id:id,mode:mode});
-      if(r&&r.ok){rec.ok=true;rec.msg=(r.sentTo||[]).join(', ');if(r.quote)_qtReplace(r.quote,true);}
+      const par={id:id,mode:mode};
+      if(toFor[id])par.to=toFor[id];if(cc.length)par.cc=cc;if(subj)par.subject=subj;if(msg)par.message=msg;
+      if(attachFileIds.length){par.attachFileIds=attachFileIds;par.docText=docText;}
+      if(isTest)par.test=true;
+      const r=await _qtCallT('acctSendQuoteMulti',par,120000);
+      if(r&&r.ok){rec.ok=true;rec.msg=(r.sentTo||[]).join(', ');if(r.quote&&!isTest)_qtReplace(r.quote,true);}
       else rec.msg=(r&&r.error)||'Could not send';
-    }catch(e){rec.msg='Connection error - check before resending';}
+    }catch(e){rec.msg=(e&&e.message==='timeout')?'No answer from the server - check before resending':'Connection error - check before resending';}
     res.push(rec);
   }
   _qtJobBusy=false;
   if(_activeTab==='quotes')renderQuotes();
   const ok=res.filter(r=>r.ok).length,bad=res.length-ok;
-  const html=`<div style="font-size:16px;font-weight:700;color:var(--ink)">${ok} emailed${bad?', '+bad+' not sent':''}</div>
-    <div style="margin:8px 0 10px">${res.map(r=>`<div style="padding:7px 0;border-bottom:1px solid var(--mist)"><div style="font-size:14px;font-weight:600;color:var(--ink)">${escHtml(r.site)} <span style="font-weight:400;color:var(--silver);font-size:12px">${escHtml(r.id)}</span></div><div style="font-size:12px;color:${r.ok?'#1e6b34':'var(--danger)'}">${r.ok?'✓ Emailed to ':'Not sent: '}${escHtml(r.msg)}</div></div>`).join('')}</div>
+  const html=`<div style="font-size:16px;font-weight:700;color:var(--ink)">${isTest?(ok?'Test sent to your Enrich LA email':'Test not sent'):ok+' emailed'+(bad?', '+bad+' not sent':'')}</div>
+    <div style="margin:8px 0 10px">${res.map(r=>`<div style="padding:7px 0;border-bottom:1px solid var(--mist)"><div style="font-size:14px;font-weight:600;color:var(--ink)">${escHtml(r.site)} <span style="font-weight:400;color:var(--silver);font-size:12px">${escHtml(r.id)}</span></div><div style="font-size:12px;color:${r.ok?'#1e6b34':'var(--danger)'}">${r.ok?(isTest?'✓ Test sent to ':'✓ Emailed to '):'Not sent: '}${escHtml(r.msg)}</div></div>`).join('')}</div>
     <button type="button" class="settings-btn" style="margin:0" onclick="_qtMultiClose()">Done</button>`;
-  _qtJobShow({state:bad?'err':'done',title:ok+' emailed'+(bad?', '+bad+' not sent':''),sub:'',actions:[{label:'View results',fn:()=>_qtMultiPaint(html)},{label:'Close',quiet:true,fn:_qtJobClose}]});
+  _qtJobShow({state:bad?'err':'done',title:isTest?(ok?'Test sent':'Test not sent'):ok+' emailed'+(bad?', '+bad+' not sent':''),sub:isTest&&ok?'Check your inbox. Nothing went to any school.':'',actions:[{label:'View results',fn:()=>_qtMultiPaint(html)},{label:'Close',quiet:true,fn:_qtJobClose}]});
 }
 
 // ── Templates page (Accounting > Templates) ──
@@ -14536,6 +14619,7 @@ function _opsMoney(v){
   if(isNaN(n))return String(v);
   return '$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 }
+// v12.113: Email multiple quotes now has per-school address ticks, CC, custom subject/message with tokens, attached documents and a test send (GAS acctSendQuoteMulti extended).
 // v12.112: Multi-school quotes - each school can have its own scope paragraph on step 4 (blank = common paragraph). Quote button is now Record Approval/Purchase Order.
 // v12.111: Sort and Detail dropdowns on the Operations school list. Simple shows name, program units and total cost only.
 let _opsSortMode='name',_opsDetailMode='simple';

@@ -11100,6 +11100,95 @@ function handleAcctBatchRecipients(p) {
     return { ok: true, recipients: out };
   } catch (e) { return { ok: false, error: e.message }; }
 }
+// Email multiple quotes: optional explicit recipient list (to), CC, custom subject/message with tokens, extra Drive documents, and a test mode.
+function _acctCleanEmails(a) {
+  var out = [], seen = {};
+  (Array.isArray(a) ? a : String(a || '').split(/[,;\s]+/)).forEach(function (x) {
+    var m = String(x || '').match(/[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
+    if (m) { var e = m[0].toLowerCase(); if (!seen[e]) { seen[e] = 1; out.push(e); } }
+  });
+  return out;
+}
+function _acctParas(s) {
+  s = String(s || '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  if (!s) return '';
+  return s.split(/\n\n/).map(function (b) { return '<p>' + _acctEsc(b.trim()).replace(/\n/g, '<br>') + '</p>'; }).join('');
+}
+// Tokens: {principal} {school} {quote} {total} {summary} {scope} {items} {documents}
+function _acctCustomMail(tplSubject, tplBody, m, docText) {
+  var o = m.o, q = String(o['Quote #'] || ''), site = String(o['Site'] || ''), lines = _acctLines(q);
+  var itemsFmt = String(o['Format'] || '') === 'Items', total = itemsFmt ? (Number(o['Total']) || 0) : _acctSum(lines);
+  var names = itemsFmt ? lines.map(_acctLineName) : [];
+  var first = String(o['Contact Name'] || '').trim().split(/\s+/)[0] || '';
+  var vals = { school: site, quote: q, total: _acctMoney(total), summary: String(o['Summary'] || '').trim(), scope: String(o['Scope'] || '').trim(), principal: first, documents: String(docText || '') };
+  function fill(t) {
+    t = String(t || '');
+    if (!first) t = t.replace(/[ \t]*\{principal\}/gi, '');
+    return t.replace(/\{(school|quote|total|summary|scope|principal|documents)\}/gi, function (_, k) { return vals[k.toLowerCase()]; });
+  }
+  var itemsHtml = (names.length ? '<p style="margin:12px 0 4px"><b>Included in this quote:</b></p><ul style="margin:0 0 12px 18px;padding:0">' + names.map(function (n) { return '<li>' + _acctEsc(n) + '</li>'; }).join('') + '</ul>' : '') +
+    '<p style="font-size:15px">Total: <b>' + _acctMoney(total) + '</b></p>';
+  var itemsText = (names.length ? 'Includes: ' + names.join('; ') + '\n' : '') + 'Total ' + _acctMoney(total) + '.';
+  var out = { subject: fill(tplSubject).replace(/\{items\}/gi, '').replace(/\s+/g, ' ').trim() };
+  if (tplBody) {
+    var body = String(tplBody), hasDocs = /\{documents\}/i.test(body);
+    var parts = body.split(/\{items\}/i);
+    out.html = parts.map(function (x) { return _acctParas(fill(x)); }).join(itemsHtml);
+    out.text = parts.map(function (x) { return fill(x).replace(/\n{3,}/g, '\n\n').trim(); }).join('\n' + itemsText + '\n');
+    if (docText && !hasDocs) { out.html += _acctParas(docText); out.text += '\n\n' + docText; }
+  }
+  return out;
+}
+function handleAcctSendQuoteMulti(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var q = String(p.id || ''), mode = String(p.mode || 'principal');
+    var m = _acctMailParts(q);
+    var list = _acctCleanEmails(p.to);
+    if (!list.length) list = _acctRecipients(m.o['Site'], mode, m.o['Contact Email'], _acctSiteRecipientMap());
+    if (!list.length) throw new Error('No email address found for ' + m.o['Site'] + '.');
+    var cc = _acctCleanEmails(p.cc).filter(function (e) { return list.indexOf(e) < 0; });
+    var docText = String(p.docText || '').trim().slice(0, 800);
+    var subject = m.subject, html = m.html, text = m.text;
+    var tplSubject = String(p.subject || '').trim().slice(0, 300), tplBody = String(p.message || '').trim().slice(0, 8000);
+    if (tplSubject || tplBody) {
+      var c = _acctCustomMail(tplSubject, tplBody, m, docText);
+      if (tplSubject && c.subject) subject = c.subject;
+      if (tplBody) { html = c.html; text = c.text; }
+    }
+    if (docText && !tplBody) {
+      html = html.replace('<p>Please reply', _acctParas(docText) + '<p>Please reply');
+      text = text.replace('\nPlease reply', '\n' + docText + '\nPlease reply');
+    }
+    var attachments = [m.file.getBlob()];
+    (Array.isArray(p.attachFileIds) ? p.attachFileIds : []).slice(0, 10).forEach(function (fid) {
+      var f = DriveApp.getFileById(String(fid)), mt = String(f.getMimeType() || '');
+      attachments.push(mt.indexOf('application/vnd.google-apps') === 0 ? f.getAs('application/pdf').setName(f.getName().replace(/\.pdf$/i, '') + '.pdf') : f.getBlob());
+    });
+    if (p.test) {
+      GmailApp.sendEmail(ACCT_ORG_EMAIL, '[TEST] ' + subject, 'TEST - would go to: ' + list.join(', ') + (cc.length ? ' | CC: ' + cc.join(', ') : '') + '\n\n' + text, { htmlBody: '<p style="background:#fff3cd;padding:8px"><b>TEST</b> - would go to: ' + _acctEsc(list.join(', ')) + (cc.length ? ' | CC: ' + _acctEsc(cc.join(', ')) : '') + '</p>' + html, attachments: attachments, name: ACCT_ORG_NAME });
+      return { ok: true, test: true, sentTo: [ACCT_ORG_EMAIL] };
+    }
+    var opts = { htmlBody: html, attachments: attachments, name: ACCT_ORG_NAME, replyTo: ACCT_ORG_EMAIL, bcc: ACCT_ORG_EMAIL };
+    if (cc.length) opts.cc = cc.join(',');
+    GmailApp.sendEmail(list.join(','), subject, text, opts);
+    return { ok: true, quote: _acctMarkSent(m), sentTo: list.concat(cc.map(function (e) { return e + ' (CC)'; })) };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleAcctBatchRecipients(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var ids = (p.ids || []).map(String).slice(0, 400), mode = String(p.mode || 'principal'), want = {};
+    ids.forEach(function (x) { want[x] = 1; });
+    var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), v = Q.getDataRange().getValues();
+    var ci = qm['Quote #'] - 1, si = qm['Site'] - 1, ei = qm['Contact Email'] - 1, map = _acctSiteRecipientMap(), out = {};
+    for (var r = 1; r < v.length; r++) {
+      var id = String(v[r][ci] || '');
+      if (want[id]) out[id] = _acctRecipients(v[r][si], mode, v[r][ei], map);
+    }
+    return { ok: true, recipients: out };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
 function handleAcctSendQuoteMulti(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   try {
