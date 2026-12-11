@@ -11086,6 +11086,16 @@ function _acctRecipients(site, mode, quoteEmail, map) {
   });
   return list;
 }
+// Every address a school could be emailed at, with its role, so the app can tick or untick each one (Principal, SAA, Main contact 1, Main contact 2)
+function _acctRecipientsDetail(site, quoteEmail, map) {
+  var rec = map[String(site || '').trim().toLowerCase()] || {}, seen = {}, out = [];
+  var own = String(quoteEmail || '').match(/[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+  ['principal', 'saa', 'mc1', 'mc2'].forEach(function (k) {
+    var arr = k === 'principal' ? (own.length ? own : (rec.principal || [])) : (rec[k] || []);
+    arr.forEach(function (e) { e = String(e || '').trim().toLowerCase(); if (e && !seen[e]) { seen[e] = 1; out.push({ e: e, r: k }); } });
+  });
+  return out;
+}
 function handleAcctBatchRecipients(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   try {
@@ -11095,7 +11105,7 @@ function handleAcctBatchRecipients(p) {
     var ci = qm['Quote #'] - 1, si = qm['Site'] - 1, ei = qm['Contact Email'] - 1, map = _acctSiteRecipientMap(), out = {};
     for (var r = 1; r < v.length; r++) {
       var id = String(v[r][ci] || '');
-      if (want[id]) out[id] = _acctRecipients(v[r][si], mode, v[r][ei], map);
+      if (want[id]) out[id] = p.detail ? _acctRecipientsDetail(v[r][si], v[r][ei], map) : _acctRecipients(v[r][si], mode, v[r][ei], map);
     }
     return { ok: true, recipients: out };
   } catch (e) { return { ok: false, error: e.message }; }
@@ -11173,30 +11183,6 @@ function handleAcctSendQuoteMulti(p) {
     if (cc.length) opts.cc = cc.join(',');
     GmailApp.sendEmail(list.join(','), subject, text, opts);
     return { ok: true, quote: _acctMarkSent(m), sentTo: list.concat(cc.map(function (e) { return e + ' (CC)'; })) };
-  } catch (e) { return { ok: false, error: e.message }; }
-}
-function handleAcctBatchRecipients(p) {
-  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
-  try {
-    var ids = (p.ids || []).map(String).slice(0, 400), mode = String(p.mode || 'principal'), want = {};
-    ids.forEach(function (x) { want[x] = 1; });
-    var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), v = Q.getDataRange().getValues();
-    var ci = qm['Quote #'] - 1, si = qm['Site'] - 1, ei = qm['Contact Email'] - 1, map = _acctSiteRecipientMap(), out = {};
-    for (var r = 1; r < v.length; r++) {
-      var id = String(v[r][ci] || '');
-      if (want[id]) out[id] = _acctRecipients(v[r][si], mode, v[r][ei], map);
-    }
-    return { ok: true, recipients: out };
-  } catch (e) { return { ok: false, error: e.message }; }
-}
-function handleAcctSendQuoteMulti(p) {
-  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
-  try {
-    var q = String(p.id || ''), mode = String(p.mode || 'principal');
-    var m = _acctMailParts(q), list = _acctRecipients(m.o['Site'], mode, m.o['Contact Email'], _acctSiteRecipientMap());
-    if (!list.length) throw new Error('No email address found for ' + m.o['Site'] + '.');
-    GmailApp.sendEmail(list.join(','), m.subject, m.text, { htmlBody: m.html, attachments: [m.file.getBlob()], name: ACCT_ORG_NAME, replyTo: ACCT_ORG_EMAIL, bcc: ACCT_ORG_EMAIL });
-    return { ok: true, quote: _acctMarkSent(m), sentTo: list };
   } catch (e) { return { ok: false, error: e.message }; }
 }
 
