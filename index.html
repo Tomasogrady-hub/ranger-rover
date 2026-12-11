@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.107';
+const APP_VERSION='v12.108';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 3:20 PM PT - Quote for several schools: step 3 no longer shows units, price or total fields';
+const BUILD_STAMP='2026-12-10 4:30 PM PT - App no longer reloads itself; update only on tap, and reopening returns to the same tab';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -12028,14 +12028,7 @@ function _showUpdateBar(ver){
   b.style='position:fixed;left:12px;right:12px;top:calc(var(--safe-top) + 8px);z-index:30000;background:var(--enrich-dark);color:#fff;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-family:var(--font-b);font-size:15px';
   b.innerHTML='<span style="flex:1">✨ New version '+escHtml(ver)+' is available</span><button style="background:#D1A054;color:#2F3B2C;border:none;border-radius:8px;padding:9px 14px;font-weight:800;font-size:14px;cursor:pointer" onclick="forceAppUpdate()">Update now</button>';
   document.body.appendChild(b);
-  // v12.105: applies on its own only when the person has been idle on the Latest screen for 10 minutes; anywhere else the bar waits for a tap, so work is never reset.
-  // (older note) apply on its own once the person is not mid-edit.
-  // Only auto-apply once per version per 15 min, so if the web host is still
-  // serving the old page for a few minutes we never loop reloading.
-  let last={};try{last=JSON.parse(localStorage.getItem('rr_upd_try')||'{}');}catch(e){}
-  if(last.v===ver&&Date.now()-(last.t||0)<15*60*1000)return;
-  try{localStorage.setItem('rr_upd_try',JSON.stringify({v:ver,t:Date.now()}));}catch(e){}
-  let tries=0;const iv=setInterval(()=>{tries++;if(_activeTab==='home'&&!_liveUserBusy()&&Date.now()-LIVE.lastInput>600000){clearInterval(iv);forceAppUpdate();}else if(tries>120)clearInterval(iv);},5000);
+  // v12.108: the app never reloads itself. The bar stays until the person taps Update now, so nobody is moved off the screen they are on.
 }
 function _liveSchedule(){
   clearTimeout(LIVE.timer);
@@ -14717,7 +14710,7 @@ function navTap(tab){
 function _navSave(){try{localStorage.setItem('rr_nav',JSON.stringify({tab:_activeTab,ops:_opsCurrentPage,data:(typeof _dataCurrentPage!=='undefined'?_dataCurrentPage:''),reach:(typeof _reachCurrentPage!=='undefined'?_reachCurrentPage:''),t:Date.now()}));}catch(e){}}
 function _navRestore(){
   let n=null;try{n=JSON.parse(localStorage.getItem('rr_nav')||'null');}catch(e){}
-  if(!n||!n.tab||n.tab==='home'||Date.now()-(n.t||0)>45*60*1000){switchTab('home');return;}
+  if(!n||!n.tab||n.tab==='home'||Date.now()-(n.t||0)>12*60*60*1000){switchTab('home');return;}
   try{
     if(n.data&&typeof _dataCurrentPage!=='undefined')_dataCurrentPage=n.data;
     if(n.reach&&typeof _reachCurrentPage!=='undefined')_reachCurrentPage=n.reach;
