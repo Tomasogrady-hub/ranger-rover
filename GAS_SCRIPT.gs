@@ -894,6 +894,7 @@ function _doPostRoute(e) {
       case 'acctQuoteContacts': return respond(handleAcctQuoteContacts(p));
       case 'acctBatchRecipients': return respond(handleAcctBatchRecipients(p));
       case 'acctSendQuoteMulti': return respond(handleAcctSendQuoteMulti(p));
+      case 'acctMsgTemplates': return respond(handleAcctMsgTemplates(p));
       case 'cleanEmailText':   return respond(handleCleanEmailText(p));
       case 'acctAddQuoteItem': return respond(handleAcctAddQuoteItem(p));
       case 'acctDeleteQuote':  return respond(handleAcctDeleteQuote(p));
@@ -11096,6 +11097,39 @@ function _acctRecipientsDetail(site, quoteEmail, map) {
   });
   return out;
 }
+// Saved quote-email messages (shared by everyone at Level 1-2, kept in Script Properties as qmsg_<id>)
+function handleAcctMsgTemplates(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    var props = PropertiesService.getScriptProperties(), op = String(p.op || 'list');
+    if (op === 'save') {
+      var name = String(p.name || '').trim().slice(0, 60), message = String(p.message || '').slice(0, 4000);
+      if (!name) return { ok: false, error: 'Give the saved message a name.' };
+      if (!message.trim()) return { ok: false, error: 'The message is empty.' };
+      var id = String(p.id || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 20);
+      var all = props.getProperties(), n = 0, dupe = '';
+      Object.keys(all).forEach(function (k) { if (k.indexOf('qmsg_') === 0) { n++; try { if (JSON.parse(all[k]).name.toLowerCase() === name.toLowerCase() && k !== 'qmsg_' + id) dupe = k; } catch (e) {} } });
+      if (dupe) return { ok: false, error: 'There is already a saved message called "' + name + '". Pick another name, or choose it and use Save changes.' };
+      if (!id) { if (n >= 12) return { ok: false, error: 'You already have 12 saved messages. Delete one first.' }; id = Utilities.getUuid().replace(/-/g, '').slice(0, 10); }
+      props.setProperty('qmsg_' + id, JSON.stringify({ name: name, subject: String(p.subject || '').slice(0, 300), greeting: String(p.greeting || '').slice(0, 300), message: message, at: Date.now() }));
+      lock.releaseLock(); lock = null;
+      var r1 = _acctMsgTemplateList(); r1.savedId = id; return r1;
+    }
+    if (op === 'delete') {
+      var did = String(p.id || '').replace(/[^A-Za-z0-9]/g, '');
+      if (did) props.deleteProperty('qmsg_' + did);
+    }
+    return _acctMsgTemplateList();
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { if (lock) { try { lock.releaseLock(); } catch (e2) {} } }
+}
+function _acctMsgTemplateList() {
+  var all = PropertiesService.getScriptProperties().getProperties(), out = [];
+  Object.keys(all).forEach(function (k) { if (k.indexOf('qmsg_') === 0) { try { var o = JSON.parse(all[k]); o.id = k.slice(5); out.push(o); } catch (e) {} } });
+  out.sort(function (a, b) { return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; });
+  return { ok: true, templates: out };
+}
 function handleAcctBatchRecipients(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   try {
@@ -11124,27 +11158,30 @@ function _acctParas(s) {
   if (!s) return '';
   return s.split(/\n\n/).map(function (b) { return '<p>' + _acctEsc(b.trim()).replace(/\n/g, '<br>') + '</p>'; }).join('');
 }
-// Tokens: {principal} {school} {quote} {total} {summary} {scope} {items} {documents}
-function _acctCustomMail(tplSubject, tplBody, m, docText) {
+// Tokens: {principal} (first name) {lastname} {everyone} (first names of everyone it is going to) {school} {quote} {total} {summary} {scope} {items} {documents}
+function _acctCustomMail(tplSubject, tplBody, m, docText, tplGreeting, everyone) {
   var o = m.o, q = String(o['Quote #'] || ''), site = String(o['Site'] || ''), lines = _acctLines(q);
   var itemsFmt = String(o['Format'] || '') === 'Items', total = itemsFmt ? (Number(o['Total']) || 0) : _acctSum(lines);
   var names = itemsFmt ? lines.map(_acctLineName) : [];
-  var first = String(o['Contact Name'] || '').trim().split(/\s+/)[0] || '';
-  var vals = { school: site, quote: q, total: _acctMoney(total), summary: String(o['Summary'] || '').trim(), scope: String(o['Scope'] || '').trim(), principal: first, documents: String(docText || '') };
-  function fill(t) {
-    t = String(t || '');
-    if (!first) t = t.replace(/[ \t]*\{principal\}/gi, '');
-    return t.replace(/\{(school|quote|total|summary|scope|principal|documents)\}/gi, function (_, k) { return vals[k.toLowerCase()]; });
+  var cn = String(o['Contact Name'] || '').trim().replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i, '').split(/\s+/).filter(String);
+  var first = cn[0] || '', last = cn.length > 1 ? cn[cn.length - 1] : '';
+  var vals = { school: site, quote: q, total: _acctMoney(total), summary: String(o['Summary'] || '').trim(), scope: String(o['Scope'] || '').trim(),
+               principal: first, lastname: last, everyone: String(everyone || '').trim() || first, documents: String(docText || '') };
+  function fill(t) {   // an empty value also removes the space before it, so "Dear {lastname}," never leaves "Dear ,"
+    return String(t || '').replace(/([ \t]*)\{(\w+)\}/g, function (all, ws, k) {
+      var v = vals[k.toLowerCase()]; if (v === undefined) return all; return v ? ws + v : '';
+    });
   }
   var itemsHtml = (names.length ? '<p style="margin:12px 0 4px"><b>Included in this quote:</b></p><ul style="margin:0 0 12px 18px;padding:0">' + names.map(function (n) { return '<li>' + _acctEsc(n) + '</li>'; }).join('') + '</ul>' : '') +
     '<p style="font-size:15px">Total: <b>' + _acctMoney(total) + '</b></p>';
   var itemsText = (names.length ? 'Includes: ' + names.join('; ') + '\n' : '') + 'Total ' + _acctMoney(total) + '.';
-  var out = { subject: fill(tplSubject).replace(/\{items\}/gi, '').replace(/\s+/g, ' ').trim() };
+  var greet = String(tplGreeting || '').trim() ? fill(tplGreeting).replace(/\s+,/g, ',').trim() : '';
+  var out = { subject: fill(tplSubject).replace(/\{items\}/gi, '').replace(/\s+/g, ' ').trim(), greetHtml: greet ? _acctParas(greet) : '', greetText: greet };
   if (tplBody) {
     var body = String(tplBody), hasDocs = /\{documents\}/i.test(body);
     var parts = body.split(/\{items\}/i);
-    out.html = parts.map(function (x) { return _acctParas(fill(x)); }).join(itemsHtml);
-    out.text = parts.map(function (x) { return fill(x).replace(/\n{3,}/g, '\n\n').trim(); }).join('\n' + itemsText + '\n');
+    out.html = out.greetHtml + parts.map(function (x) { return _acctParas(fill(x)); }).join(itemsHtml);
+    out.text = (greet ? greet + '\n\n' : '') + parts.map(function (x) { return fill(x).replace(/\n{3,}/g, '\n\n').trim(); }).join('\n' + itemsText + '\n');
     if (docText && !hasDocs) { out.html += _acctParas(docText); out.text += '\n\n' + docText; }
   }
   return out;
@@ -11161,10 +11198,12 @@ function handleAcctSendQuoteMulti(p) {
     var docText = String(p.docText || '').trim().slice(0, 800);
     var subject = m.subject, html = m.html, text = m.text;
     var tplSubject = String(p.subject || '').trim().slice(0, 300), tplBody = String(p.message || '').trim().slice(0, 8000);
-    if (tplSubject || tplBody) {
-      var c = _acctCustomMail(tplSubject, tplBody, m, docText);
+    var tplGreet = String(p.greeting || '').trim().slice(0, 300), everyone = String(p.everyone || '').trim().slice(0, 300);
+    if (tplSubject || tplBody || tplGreet) {
+      var c = _acctCustomMail(tplSubject, tplBody, m, docText, tplGreet, everyone);
       if (tplSubject && c.subject) subject = c.subject;
       if (tplBody) { html = c.html; text = c.text; }
+      else if (c.greetText) { html = html.replace('<p>Hello,</p>', c.greetHtml); text = c.greetText + '\n\n' + text; }
     }
     if (docText && !tplBody) {
       html = html.replace('<p>Please reply', _acctParas(docText) + '<p>Please reply');

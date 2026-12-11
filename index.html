@@ -2788,10 +2788,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.114';
+const APP_VERSION='v12.115';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-11 11:00 AM PT - Email multiple quotes: tick Principal, SAA, Main contact 1 and 2 per school, edit the message per school; Approved now shows PO/Approved';
+const BUILD_STAMP='2026-12-11 11:30 AM PT - Email multiple quotes: saved messages, greeting like Dear Principal Last name, clean up message button, clearer created/sent line';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5251,14 +5251,16 @@ function _qtMultiRecentSet(){
 
 // ── Email multiple quotes ──
 const QT_EM_MODES=[['principal','Principal only'],['psaa','Principal + SAA'],['psaa1','Principal + SAA + Main contact 1'],['psaa12','Principal + SAA + Main contact 1 + Main contact 2']];
-let _qtEm={sel:new Set(),all:{},pick:{},ov:{},busy:false};
+let _qtEm={sel:new Set(),all:{},pick:{},ov:{},busy:false,tpls:[],tplId:''};
 const QT_EM_ROLES={principal:'Principal',saa:'SAA',mc1:'Main contact 1',mc2:'Main contact 2'};
 const QT_EM_MODEROLES={principal:['principal'],psaa:['principal','saa'],psaa1:['principal','saa','mc1'],psaa12:['principal','saa','mc1','mc2']};
 const QT_EM_DEF_SUBJ='Quote {quote} from Enrich LA - {school}';
-const QT_EM_DEF_MSG='Hello {principal},\n\nAttached is quote {quote} for {school}.\n\n{summary}\n\n{scope}\n\n{items}\n\n{documents}\n\nPlease reply to this email with your purchase order.\n\nThank you,\nEnrich LA';
+const QT_EM_DEF_MSG='Attached is quote {quote} for {school}.\n\n{summary}\n\n{scope}\n\n{items}\n\n{documents}\n\nPlease reply to this email with your purchase order.\n\nThank you,\nEnrich LA';
+const QT_EM_DEF_GREET='Hello {principal},';
+const QT_EM_GREETS=['Hello {principal},','Dear {principal},','Dear Principal {lastname},','Dear {everyone},','Hello {everyone},','Good morning {principal},','Hello,'];
 function qtEmailMulti(){
   if(!_qtCanUse())return;
-  _qtEm={sel:new Set(),all:{},pick:{},ov:{},busy:false};
+  _qtEm={sel:new Set(),all:{},pick:{},ov:{},busy:false,tpls:[],tplId:''};
   let m=document.getElementById('qtEmBox');if(m)m.remove();
   m=document.createElement('div');m.id='qtEmBox';
   m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px';
@@ -5269,12 +5271,21 @@ function qtEmailMulti(){
     <label ${lab}>Send to</label>
     <select id="qtEmMode" ${sel} onchange="_qtEmModeChanged()">${QT_EM_MODES.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select>
     <div class="sub-meta" style="margin:-4px 0 8px">This sets which addresses are ticked to start with. Under every school below you can tick or untick its Principal, SAA, Main contact 1 and Main contact 2 yourself. Principal is the quote's contact (the principal unless you changed it); SAA and the main contacts come from the school's row in the Sites sheet.</div>
+    <div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:12px 0 4px">Greeting at the top</div>
+    <select id="qtEmGreetSel" ${sel} onchange="_qtEmGreetPick()">${QT_EM_GREETS.map(g=>`<option value="${ea(g)}">${escHtml(g)}</option>`).join('')}<option value="">Type my own…</option></select>
+    <input id="qtEmGreet" ${sel} maxlength="300" value="${ea(QT_EM_DEF_GREET)}" oninput="_qtEmGreetTyped()" style="margin-top:-2px">
+    <div class="sub-meta" style="margin:-4px 0 8px;line-height:1.5"><b>{principal}</b> is the quote contact's first name, <b>{lastname}</b> their last name, and <b>{everyone}</b> the first names of everyone ticked for that school (for example "Dear Bertha, Maria and John,"). Anything that is blank is left out.</div>
     <div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:12px 0 4px">Message (the same for every school unless you edit one below)</div>
     <select id="qtEmMsgMode" ${sel} onchange="_qtEmMsgMode()"><option value="std">Standard message (quote summary, items and total)</option><option value="custom">Customize the subject and message</option></select>
     <div id="qtEmMsgBox" style="display:none"><label ${lab}>Subject</label><input id="qtEmSubj" ${sel} maxlength="300" value="${ea(QT_EM_DEF_SUBJ)}">
-      <label ${lab}>Message</label><textarea id="qtEmMsg" ${sel} rows="11" maxlength="8000">${escHtml(QT_EM_DEF_MSG)}</textarea>
-      <div class="sub-meta" style="margin:-4px 0 6px;line-height:1.5">Each school gets its own copy with these filled in: <b>{principal}</b> (first name), <b>{school}</b>, <b>{quote}</b>, <b>{total}</b>, <b>{summary}</b>, <b>{scope}</b> (the scope paragraph), <b>{items}</b> (item list and total) and <b>{documents}</b> (a sentence naming any documents you attach). Anything blank is left out.</div>
-      <button type="button" class="settings-btn" style="margin:0 0 8px;padding:6px 12px;font-size:13px;width:auto;background:var(--mist);color:var(--ink)" onclick="_qtEmMsgReset()">Reset to standard text</button></div>
+      <label ${lab}>Message (the greeting above is added in front)</label><textarea id="qtEmMsg" ${sel} rows="11" maxlength="8000">${escHtml(QT_EM_DEF_MSG)}</textarea>
+      <div class="sub-meta" style="margin:-4px 0 6px;line-height:1.5">Each school gets its own copy with these filled in: <b>{school}</b>, <b>{quote}</b>, <b>{total}</b>, <b>{summary}</b>, <b>{scope}</b> (the scope paragraph), <b>{items}</b> (item list and total) and <b>{documents}</b> (a sentence naming any documents you attach), plus the greeting names above. Anything blank is left out.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px">
+        <button type="button" class="settings-btn" style="${sm};width:auto" onclick="_qtEmClean(this,document.getElementById('qtEmMsg'))">✨ Clean up message</button><button type="button" class="settings-btn" style="${sm};width:auto;background:var(--mist);color:var(--ink);display:none" onclick="_qtEmCleanUndo(this,document.getElementById('qtEmMsg'))">↩ Undo clean-up</button>
+        <button type="button" class="settings-btn" style="${sm};width:auto;background:var(--mist);color:var(--ink)" onclick="_qtEmMsgReset()">Reset to standard text</button></div>
+      <div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:4px 0 4px">Saved messages</div>
+      <div id="qtEmTplNote" class="sub-meta" style="margin:0 0 6px"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px"><button type="button" class="settings-btn" style="${sm};width:auto" onclick="_qtEmTplSave(true)">💾 Save as a new message…</button><button type="button" class="settings-btn" id="qtEmTplUpd" style="${sm};width:auto;display:none" onclick="_qtEmTplSave(false)">💾 Save changes</button><button type="button" class="settings-btn" id="qtEmTplDel" style="${sm};width:auto;background:var(--mist);color:var(--ink);display:none" onclick="_qtEmTplDelete()">🗑 Delete this saved message</button></div></div>
     <label ${lab}>Show quotes</label>
     <div style="display:flex;gap:8px"><select id="qtEmBasis" ${sel} style="flex:1;min-width:0" onchange="_qtEmBasisChanged()"><option value="">All quotes</option><option value="created">Created in the…</option><option value="sent">Emailed in the…</option><option value="unsent">Not emailed yet</option></select>
       <select id="qtEmPeriod" ${sel} style="flex:1;min-width:0;display:none" onchange="_qtEmRender()">${_qtPeriodOpts('1d')}</select></div>
@@ -5292,12 +5303,82 @@ function qtEmailMulti(){
     <div id="qtEmNote" class="sub-meta" style="margin:0 0 8px;color:var(--danger)"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="settings-btn" style="margin:0" id="qtEmGo" onclick="_qtEmSend()">Email quotes</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="_qtEmSend(true)">Send me a test first</button><button type="button" class="settings-btn" style="margin:0;background:var(--mist);color:var(--ink)" onclick="document.getElementById('qtEmBox').remove()">Cancel</button></div></div>`;
   document.body.appendChild(m);
-  _qtEmRender();_qtEmTeamPaint();
+  _qtEmRender();_qtEmTeamPaint();_qtEmTplLoad();
   if(!_qtQuotes.length)loadQuotes().then(()=>{if(document.getElementById('qtEmBox'))_qtEmRender();});
   (async()=>{try{if(typeof _docsHydrate==='function')_docsHydrate();if(!(_infoFilesCache&&_infoFilesCache.length))await _loadInfoFiles();}catch(e){}_qtEmDocsPaint();})();
 }
-function _qtEmMsgMode(){const c=(document.getElementById('qtEmMsgMode')||{}).value==='custom',b=document.getElementById('qtEmMsgBox');if(b)b.style.display=c?'block':'none';}
-function _qtEmMsgReset(){const a=document.getElementById('qtEmSubj'),b=document.getElementById('qtEmMsg');if(a)a.value=QT_EM_DEF_SUBJ;if(b)b.value=QT_EM_DEF_MSG;}
+function _qtEmGreetPick(){const v=(document.getElementById('qtEmGreetSel')||{}).value,i=document.getElementById('qtEmGreet');if(i&&v!=='')i.value=v;if(i&&v==='')i.focus();}
+function _qtEmGreetTyped(){const i=document.getElementById('qtEmGreet'),sl=document.getElementById('qtEmGreetSel');if(!i||!sl)return;sl.value=QT_EM_GREETS.indexOf(i.value)>-1?i.value:'';}
+function _qtEmGreetSet(v){const i=document.getElementById('qtEmGreet');if(i){i.value=v;_qtEmGreetTyped();}}
+// Message source: Standard / Customize / one of the saved messages
+function _qtEmMsgMode(){
+  const v=(document.getElementById('qtEmMsgMode')||{}).value||'std',b=document.getElementById('qtEmMsgBox');
+  _qtEm.tplId=v.indexOf('saved:')===0?v.slice(6):'';
+  if(v.indexOf('saved:')===0){const t=_qtEm.tpls.find(x=>x.id===_qtEm.tplId);if(t){const a=document.getElementById('qtEmSubj'),m=document.getElementById('qtEmMsg');if(a)a.value=t.subject||QT_EM_DEF_SUBJ;if(m)m.value=t.message||'';_qtEmGreetSet(t.greeting||QT_EM_DEF_GREET);}}
+  if(b)b.style.display=v==='std'?'none':'block';
+  _qtEmTplBtns();
+}
+function _qtEmMsgReset(){const a=document.getElementById('qtEmSubj'),b=document.getElementById('qtEmMsg');if(a)a.value=QT_EM_DEF_SUBJ;if(b)b.value=QT_EM_DEF_MSG;_qtEmGreetSet(QT_EM_DEF_GREET);}
+function _qtEmTplBtns(){
+  const u=document.getElementById('qtEmTplUpd'),d=document.getElementById('qtEmTplDel'),t=_qtEm.tpls.find(x=>x.id===_qtEm.tplId);
+  if(u){u.style.display=t?'':'none';u.textContent=t?'💾 Save changes to "'+t.name+'"':'';}
+  if(d)d.style.display=t?'':'none';
+}
+function _qtEmTplPaint(keep){
+  const sel=document.getElementById('qtEmMsgMode');if(!sel)return;
+  const cur=keep||sel.value;
+  sel.innerHTML='<option value="std">Standard message (quote summary, items and total)</option><option value="custom">Customize the subject and message</option>'+_qtEm.tpls.map(t=>`<option value="saved:${ea(t.id)}">Saved: ${escHtml(t.name)}</option>`).join('');
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:'custom';
+  const n=document.getElementById('qtEmTplNote');if(n)n.textContent=_qtEm.tpls.length?'Pick a saved message from the list above. Edit it here and tap Save changes to update it.':'None yet. Write a message, then save it here to use it again.';
+  _qtEm.tplId=sel.value.indexOf('saved:')===0?sel.value.slice(6):'';_qtEmTplBtns();
+}
+async function _qtEmTplLoad(){
+  try{const r=await _qtCall('acctMsgTemplates',{op:'list'});if(r&&r.ok){_qtEm.tpls=r.templates||[];_qtEmTplPaint();}}catch(e){}
+}
+async function _qtEmTplSave(asNew){
+  const cur=_qtEm.tpls.find(x=>x.id===_qtEm.tplId);
+  const msg=((document.getElementById('qtEmMsg')||{}).value||'').trim();
+  if(!msg){showSaveToast('The message is empty');return;}
+  let name=cur&&!asNew?cur.name:'';
+  if(asNew||!cur){name=prompt('Name for this saved message (for example: Holiday budget note):',asNew?'':(cur&&cur.name)||'');if(name===null)return;name=name.trim();if(!name){showSaveToast('Give it a name');return;}}
+  try{
+    const r=await _qtCall('acctMsgTemplates',{op:'save',id:asNew?'':(cur?cur.id:''),name:name,subject:(document.getElementById('qtEmSubj')||{}).value||'',greeting:(document.getElementById('qtEmGreet')||{}).value||'',message:msg});
+    if(r&&r.ok){_qtEm.tpls=r.templates||[];_qtEmTplPaint('saved:'+(r.savedId||''));showSaveToast('✓ Saved "'+name+'"');}
+    else showSaveToast((r&&r.error)||'Could not save. If this says unknown action, the Apps Script is still updating.');
+  }catch(e){showSaveToast('Connection error - not saved');}
+}
+async function _qtEmTplDelete(){
+  const cur=_qtEm.tpls.find(x=>x.id===_qtEm.tplId);if(!cur)return;
+  if(!confirm('Delete the saved message "'+cur.name+'"? This cannot be undone.'))return;
+  try{
+    const r=await _qtCall('acctMsgTemplates',{op:'delete',id:cur.id});
+    if(r&&r.ok){_qtEm.tpls=r.templates||[];_qtEmTplPaint('custom');showSaveToast('✓ Deleted');}else showSaveToast((r&&r.error)||'Could not delete');
+  }catch(e){showSaveToast('Connection error - not deleted');}
+}
+// ✨ Clean up: grammar and spelling fixed line by line (same cleaner as the Reach email). A line is kept as you wrote it if the cleaner touched any {token} in it.
+const _qtEmCleanBk=new WeakMap();
+async function _qtEmClean(btn,ta){
+  if(!ta||btn.disabled)return;
+  const before=ta.value,lines=before.split('\n'),idx=[],segs=[];
+  lines.forEach((l,i)=>{if(l.trim()&&!/^\s*\{\w+\}\s*$/.test(l)){idx.push(i);segs.push(l);}});
+  if(!segs.length){showSaveToast('Nothing to clean up yet');return;}
+  const label=btn.textContent;btn.disabled=true;btn.textContent='✨ Cleaning…';
+  let r=null,err='';
+  for(let t=0;t<2&&!(r&&r.ok);t++){try{r=await _qtCallT('cleanEmailText',{segments:segs},60000);}catch(e){r=null;err=String((e&&e.message)||e||'');}if(r&&r.ok)break;if(r&&r.error)break;}
+  btn.disabled=false;btn.textContent=label;
+  if(!r||!r.ok||!Array.isArray(r.segments)||r.segments.length!==segs.length){showSaveToast((r&&r.error)||('Could not clean up the message'+(err?' ('+err+')':'')+'. Nothing was changed.'));return;}
+  if(ta.value!==before){showSaveToast('You edited while it was cleaning - try again');return;}
+  const tk=x=>(String(x).match(/\{\w+\}/g)||[]).sort().join(','),out=lines.slice();let changed=0;
+  segs.forEach((o,j)=>{const n=r.segments[j];if(typeof n!=='string')return;const t=n.replace(/\s+$/,'');if(t&&t!==o&&tk(t)===tk(o)){out[idx[j]]=(o.match(/^\s*/)||[''])[0]+t.trim();changed++;}});
+  if(!changed){showSaveToast('Looks good already - no changes');return;}
+  _qtEmCleanBk.set(ta,before);ta.value=out.join('\n');ta.dispatchEvent(new Event('input',{bubbles:true}));
+  const u=btn.nextElementSibling;if(u&&/Undo/.test(u.textContent))u.style.display='';
+  showSaveToast('Cleaned up '+changed+(changed===1?' line':' lines')+' - read it over, or tap Undo');
+}
+function _qtEmCleanUndo(btn,ta){
+  if(!ta||!_qtEmCleanBk.has(ta))return;
+  ta.value=_qtEmCleanBk.get(ta);_qtEmCleanBk.delete(ta);ta.dispatchEvent(new Event('input',{bubbles:true}));btn.style.display='none';showSaveToast('Put back the way it was');
+}
 function _qtEmDocsPaint(){
   const el=document.getElementById('qtEmDocs');if(!el)return;
   const dl=(_infoFilesCache||[]).filter(f=>String(f.type2||'').trim().toLowerCase()==='quote item');
@@ -5337,6 +5418,16 @@ function _qtEmBasisChanged(){
   if(p)p.style.display=(b==='created'||b==='sent')?'':'none';
   _qtEmRender();
 }
+// "Quote created 39 min ago · Never sent"  or  "Quote created Dec 10, 2026 · Sent Dec 11, 2026"
+function _qtEmWhen(ms,fallback){
+  if(!ms)return fallback||'';
+  if(Date.now()-ms<864e5)return _qtAgo(ms);
+  return new Date(ms).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
+}
+function _qtEmWhenLine(x){
+  const c=_qtEmWhen(_qtMs(x,'created'),x.date?_qtDate(x.date):''),sent=x.status==='Sent';
+  return 'Quote created'+(c?' '+c:'')+' · '+(sent?'Sent'+((_qtEmWhen(_qtMs(x,'sent'),x.sentDate?_qtDate(x.sentDate):''))?' '+_qtEmWhen(_qtMs(x,'sent'),x.sentDate?_qtDate(x.sentDate):''):''):'Never sent');
+}
 function _qtEmRows(){
   const g=id=>((document.getElementById(id)||{}).value||'');
   const basis=g('qtEmBasis'),cut=_qtCutoff(g('qtEmPeriod')||'1d'),q=g('qtEmSearch').trim().toLowerCase(),ty=g('qtEmType');
@@ -5350,7 +5441,7 @@ function _qtEmRender(){
   const rows=_qtEmRows();
   if(!rows.length){box.innerHTML='<div class="sub-meta" style="padding:10px 0;text-align:center">'+(_qtQuotes.length?'No quotes match these filters.':'Loading quotes…')+'</div>';_qtEmCount();return;}
   box.innerHTML=rows.map(x=>`<div class="qt-em" data-id="${ea(x.id)}" style="padding:7px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" value="${ea(x.id)}"${_qtEm.sel.has(x.id)?' checked':''} onchange="_qtEmTick(this)" style="margin-top:3px"><span style="flex:1;min-width:0"><b>${escHtml(x.site)}</b> <span style="font-size:12px;color:var(--silver)">${escHtml(x.id)} · ${escHtml(x.category)} · ${_qtMoney(x.total)}</span>
-    <span style="display:block;font-size:12px;color:var(--stone)">${escHtml(x.status)}${x.status==='Sent'&&_qtMs(x,'sent')?', emailed '+_qtAgo(_qtMs(x,'sent')):''} · created ${_qtAgo(_qtMs(x,'created'))||escHtml(x.date||'')}</span></span></label>
+    <span style="display:block;font-size:12px;color:var(--stone)">${escHtml(_qtEmWhenLine(x))}</span></span></label>
     <div class="qt-emr" style="padding-left:26px;font-size:12px;color:var(--stone)"></div><div class="qt-emo" style="padding-left:26px;margin-top:4px">${_qtEmOvHtml(x.id)}</div></div>`).join('');
   _qtEmCount();_qtEmRecipients();
 }
@@ -5402,24 +5493,35 @@ async function _qtEmRecipients(){
 }
 // Per-school message: starts as a copy of the common message and then belongs to that school only
 function _qtEmCommon(){
-  const custom=((document.getElementById('qtEmMsgMode')||{}).value)==='custom';
-  return {subject:custom?((document.getElementById('qtEmSubj')||{}).value||QT_EM_DEF_SUBJ):QT_EM_DEF_SUBJ,message:custom?((document.getElementById('qtEmMsg')||{}).value||QT_EM_DEF_MSG):QT_EM_DEF_MSG};
+  const custom=((document.getElementById('qtEmMsgMode')||{}).value||'std')!=='std';
+  return {greeting:(document.getElementById('qtEmGreet')||{}).value||QT_EM_DEF_GREET,subject:custom?((document.getElementById('qtEmSubj')||{}).value||QT_EM_DEF_SUBJ):QT_EM_DEF_SUBJ,message:custom?((document.getElementById('qtEmMsg')||{}).value||QT_EM_DEF_MSG):QT_EM_DEF_MSG};
 }
 function _qtEmOvHtml(id){
   const o=_qtEm.ov[id],lab='style="font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);display:block;margin:6px 0 3px"';
   const btn='margin:0;padding:5px 10px;font-size:12px;width:auto;background:var(--mist);color:var(--ink)';
   if(!o)return `<button type="button" class="settings-btn" style="${btn}" onclick="_qtEmOvToggle('${ea(id)}')">✏️ Edit message for this school</button>`;
   return `<div style="border:1px solid var(--mist);border-radius:10px;padding:8px 10px;background:var(--paper,#fff)"><div style="font-size:12px;font-weight:700;color:var(--ink)">Message for this school only</div>
+    <label ${lab}>Greeting</label><input class="edit-input" data-id="${ea(id)}" data-f="greeting" maxlength="300" value="${ea(o.greeting)}" oninput="_qtEmOvIn(this)" style="width:100%;margin:0">
     <label ${lab}>Subject</label><input class="edit-input" data-id="${ea(id)}" data-f="subject" maxlength="300" value="${ea(o.subject)}" oninput="_qtEmOvIn(this)" style="width:100%;margin:0">
     <label ${lab}>Message</label><textarea class="edit-input" data-id="${ea(id)}" data-f="message" rows="9" maxlength="8000" oninput="_qtEmOvIn(this)" style="width:100%;margin:0">${escHtml(o.message)}</textarea>
-    <div class="sub-meta" style="margin:4px 0 6px">Tokens such as {principal}, {school}, {quote}, {items} and {documents} are filled in when it is sent.</div>
-    <button type="button" class="settings-btn" style="${btn}" onclick="_qtEmOvToggle('${ea(id)}')">✖ Use the common message instead</button></div>`;
+    <div class="sub-meta" style="margin:4px 0 6px">Tokens such as {principal}, {lastname}, {everyone}, {school}, {quote}, {items} and {documents} are filled in when it is sent.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="settings-btn" style="${btn}" onclick="_qtEmClean(this,this.closest('.qt-emo').querySelector('textarea'))">✨ Clean up message</button><button type="button" class="settings-btn" style="${btn};display:none" onclick="_qtEmCleanUndo(this,this.closest('.qt-emo').querySelector('textarea'))">↩ Undo clean-up</button><button type="button" class="settings-btn" style="${btn}" onclick="_qtEmOvToggle('${ea(id)}')">✖ Use the common message instead</button></div></div>`;
 }
 function _qtEmOvToggle(id){
   if(_qtEm.ov[id])delete _qtEm.ov[id];else _qtEm.ov[id]=_qtEmCommon();
   const l=[...document.querySelectorAll('#qtEmList .qt-em')].find(x=>x.dataset.id===id),h=l&&l.querySelector('.qt-emo');if(h)h.innerHTML=_qtEmOvHtml(id);
 }
 function _qtEmOvIn(el){const o=_qtEm.ov[el.dataset.id];if(o)o[el.dataset.f]=el.value;}
+// First names of everyone ticked for a school, for a greeting like "Dear Bertha, Maria and John,"
+function _qtEmEveryone(id){
+  const names=[],seen=new Set();
+  [...(_qtEm.pick[id]||[])].forEach(e=>{
+    let n='';try{n=(typeof hn==='function'?hn(e):'')||'';}catch(x){}
+    n=String(n).trim();if(!n||n.toLowerCase()===String(e).toLowerCase())return;
+    const f=n.replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i,'').split(/\s+/)[0];if(f&&!seen.has(f.toLowerCase())){seen.add(f.toLowerCase());names.push(f);}
+  });
+  return names.length<=1?(names[0]||''):names.slice(0,-1).join(', ')+' and '+names[names.length-1];
+}
 async function _qtEmSend(isTest){
   const ids=[..._qtEm.sel].filter(id=>_qtQuotes.some(x=>x.id===id));
   if(!ids.length){showSaveToast('Choose at least one quote');return;}
@@ -5428,7 +5530,7 @@ async function _qtEmSend(isTest){
   // read every option now, because the window closes when sending starts
   const cc=[...document.querySelectorAll('.qtEmCc:checked')].map(c=>c.value);
   const docIds=[...document.querySelectorAll('.qtEmDoc:checked')].map(c=>c.value);
-  const custom=g('qtEmMsgMode')==='custom',subj=custom?g('qtEmSubj').trim():'',msg=custom?g('qtEmMsg').trim():'';
+  const custom=(g('qtEmMsgMode')||'std')!=='std',subj=custom?g('qtEmSubj').trim():'',msg=custom?g('qtEmMsg').trim():'',greet=g('qtEmGreet').trim();
   if(custom&&!msg){showSaveToast('The message is empty. Type one or choose Standard message.');return;}
   const toFor={};
   for(const id of ids){
@@ -5466,7 +5568,8 @@ async function _qtEmSend(isTest){
     const rec={id:id,site:x.site,ok:false,msg:''};
     try{
       const par={id:id,mode:mode};
-      const ov=_qtEm.ov[id];if(toFor[id])par.to=toFor[id];if(cc.length)par.cc=cc;if(ov){par.subject=String(ov.subject||'').trim();par.message=String(ov.message||'').trim();}else{if(subj)par.subject=subj;if(msg)par.message=msg;}
+      const ov=_qtEm.ov[id];if(toFor[id])par.to=toFor[id];if(cc.length)par.cc=cc;if(ov){par.subject=String(ov.subject||'').trim();par.message=String(ov.message||'').trim();par.greeting=String(ov.greeting||'').trim();}else{if(subj)par.subject=subj;if(msg)par.message=msg;par.greeting=greet;}
+      const ev=_qtEmEveryone(id);if(ev)par.everyone=ev;
       if(attachFileIds.length){par.attachFileIds=attachFileIds;par.docText=docText;}
       if(isTest)par.test=true;
       const r=await _qtCallT('acctSendQuoteMulti',par,120000);
@@ -14660,6 +14763,7 @@ function _opsMoney(v){
   if(isNaN(n))return String(v);
   return '$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 }
+// v12.115: Email multiple quotes: saved messages (acctMsgTemplates), greeting line with {principal}/{lastname}/{everyone}, clean-up button, 'Quote created ... Never sent' line.
 // v12.114: Email multiple quotes: per-school tick boxes for Principal, SAA, Main contact 1 and 2 (acctBatchRecipients detail), per-school message edit, Message section moved up. Status label Approved shown as PO/Approved.
 // v12.113: Email multiple quotes now has per-school address ticks, CC, custom subject/message with tokens, attached documents and a test send (GAS acctSendQuoteMulti extended).
 // v12.112: Multi-school quotes - each school can have its own scope paragraph on step 4 (blank = common paragraph). Quote button is now Record Approval/Purchase Order.
