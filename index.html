@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.109';
+const APP_VERSION='v12.110';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 4:45 PM PT - Fixed: Operations, Accounting and Bulk Data no longer bounce you to Latest when settings reload';
+const BUILD_STAMP='2026-12-10 5:00 PM PT - Quote for several schools: step 4 shows each school final cost and the batch total, updating as units and adjustments change';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5467,7 +5467,7 @@ function _qtMultiFill(msg){
     return;
   }
   const po=_qtMultiProgOptHtml(),ci='margin:0;padding:6px 8px;font-size:13px';
-  box.innerHTML=rows.map(r=>`<div class="qt-ms" data-n="${ea(r.n.toLowerCase())}" data-t="${ea(r.t)}" style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><label style="flex:1 1 220px;min-width:0;display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" value="${ea(r.n)}" data-e="${ea(r.e)}"${keep.has(r.n)?' checked':''} onchange="_qtMultiTick(this)" style="margin-top:3px"><span style="flex:1;min-width:0">${escHtml(r.n)}${r.e?'':' <span style="font-size:11px;color:var(--danger)">no principal email</span>'}</span></label><span class="qt-msp" style="display:none;flex:2 1 330px;gap:6px;align-items:center"><span class="qt-ms-ry" data-u="${r.u||0}" title="Units from the most recent year (Schools sheet)" style="flex:0 0 auto;min-width:54px;font-size:12px;color:var(--stone);line-height:1.2">${r.u?'Last yr<br><b style="font-size:14px;color:var(--ink)">'+r.u+'</b>':'Last yr<br>none'}</span><select class="edit-input qt-ms-item" style="flex:2 1 140px;min-width:0;${ci}" disabled>${po}</select><input class="edit-input qt-ms-units" oninput="this.dataset.auto=''" type="number" inputmode="numeric" min="1" step="1" placeholder="Units" style="flex:0 0 70px;width:70px;${ci}" disabled><input class="edit-input qt-ms-adj" type="number" inputmode="decimal" step="any" placeholder="Adj $" style="flex:0 0 84px;width:84px;${ci}" disabled></span><span class="qt-msd" style="display:none;flex:1 1 100%;gap:6px;align-items:center;padding-left:26px;font-size:12px;color:var(--stone)">Start<input class="edit-input qt-ms-start" oninput="this.dataset.auto=\'\'" type="date" style="flex:0 0 138px;width:138px;${ci}" disabled>Finish<input class="edit-input qt-ms-fin" oninput="this.dataset.auto=\'\'" type="date" style="flex:0 0 138px;width:138px;${ci}" disabled></span></div>`).join('');
+  box.innerHTML=rows.map(r=>`<div class="qt-ms" data-n="${ea(r.n.toLowerCase())}" data-t="${ea(r.t)}" style="display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><label style="flex:1 1 220px;min-width:0;display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" value="${ea(r.n)}" data-e="${ea(r.e)}"${keep.has(r.n)?' checked':''} onchange="_qtMultiTick(this)" style="margin-top:3px"><span style="flex:1;min-width:0">${escHtml(r.n)}${r.e?'':' <span style="font-size:11px;color:var(--danger)">no principal email</span>'}</span></label><span class="qt-msp" style="display:none;flex:2 1 330px;gap:6px;align-items:center"><span class="qt-ms-ry" data-u="${r.u||0}" title="Units from the most recent year (Schools sheet)" style="flex:0 0 auto;min-width:54px;font-size:12px;color:var(--stone);line-height:1.2">${r.u?'Last yr<br><b style="font-size:14px;color:var(--ink)">'+r.u+'</b>':'Last yr<br>none'}</span><select class="edit-input qt-ms-item" onchange="_qtMultiCount()" style="flex:2 1 140px;min-width:0;${ci}" disabled>${po}</select><input class="edit-input qt-ms-units" oninput="this.dataset.auto='';_qtMultiCount()" type="number" inputmode="numeric" min="1" step="1" placeholder="Units" style="flex:0 0 70px;width:70px;${ci}" disabled><input class="edit-input qt-ms-adj" oninput="_qtMultiCount()" type="number" inputmode="decimal" step="any" placeholder="Adj $" style="flex:0 0 84px;width:84px;${ci}" disabled><span class="qt-ms-cost" style="flex:0 0 96px;text-align:right;font-weight:800;font-size:15px;color:var(--ink)"></span></span><span class="qt-msd" style="display:none;flex:1 1 100%;gap:6px;align-items:center;padding-left:26px;font-size:12px;color:var(--stone)">Start<input class="edit-input qt-ms-start" oninput="this.dataset.auto=\'\'" type="date" style="flex:0 0 138px;width:138px;${ci}" disabled>Finish<input class="edit-input qt-ms-fin" oninput="this.dataset.auto=\'\'" type="date" style="flex:0 0 138px;width:138px;${ci}" disabled></span></div>`).join('');
   const ts=document.getElementById('qtMType');
   if(ts){const cur=ts.value,types={};rows.forEach(r=>{if(r.t)types[r.t]=1;});ts.innerHTML='<option value="">All types</option>'+Object.keys(types).sort().map(t=>`<option value="${ea(t)}">${escHtml(t)}</option>`).join('');ts.value=cur;}
   _qtMultiSync();_qtMultiProgMode();_qtMultiUseRY();_qtMultiApplyDates();_qtMultiFilter();_qtMultiCount();
@@ -5649,7 +5649,24 @@ function _qtMultiAll(on){
 function _qtMultiCount(){
   const n=document.querySelectorAll('#qtMList input[type=checkbox]:checked').length,c=document.getElementById('qtMCount');
   if(c)c.textContent=n+' school'+(n===1?'':'s')+' chosen';
-  const d=document.getElementById('qtMDCount');if(d)d.textContent=n+' school'+(n===1?'':'s')+' - untick one to drop it from this batch.';
+  const d=document.getElementById('qtMDCount');
+  // v12.110: each school row shows its own final cost (item amount x adjuster x units + adjustment), same sums as Create quotes; the line above the list shows the batch total.
+  let grand=0,known=0;
+  if(((document.getElementById('qtNCat')||{}).value)==='Program'){
+    const topPid=((document.getElementById('qtNProgItem')||{}).value||'').trim(),topUnits=Math.round(Number((document.getElementById('qtNUnits')||{}).value)||0),topAdj=((document.getElementById('qtNAdj')||{}).value||'').trim();
+    document.querySelectorAll('#qtMList .qt-ms').forEach(r=>{
+      const out=r.querySelector('.qt-ms-cost');if(!out)return;
+      const c=r.querySelector('input[type=checkbox]');
+      if(!c||!c.checked){out.textContent='';return;}
+      const pid=r.querySelector('.qt-ms-item').value||topPid,it=_qtQItems.find(i=>i.id===pid);
+      const uv=r.querySelector('.qt-ms-units').value.trim(),av=r.querySelector('.qt-ms-adj').value.trim();
+      const units=uv!==''?Math.round(Number(uv)||0):(topUnits||1),adj=av!==''?(Number(av)||0):(Number(topAdj)||0);
+      if(!it||!(units>=1)){out.textContent='-';return;}
+      const t=Math.round((Number(it.amount)||0)*(Number(it.adjuster)||1)*units*100)/100+adj;
+      out.textContent=_qtMoney(t);grand+=t;known++;
+    });
+  }
+  if(d)d.textContent=n+' school'+(n===1?'':'s')+(known?' - total '+_qtMoney(grand):'')+' - untick one to drop it from this batch.';
 }
 // Small progress window in the corner for long jobs (building PDFs, emailing). The rest of the app stays usable while it runs.
 let _qtJobMin=false,_qtJobActs=[],_qtJobBusy=false,_qtJobAt=0;
