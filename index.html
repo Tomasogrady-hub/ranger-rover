@@ -2775,10 +2775,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.108';
+const APP_VERSION='v12.109';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-10 4:30 PM PT - App no longer reloads itself; update only on tap, and reopening returns to the same tab';
+const BUILD_STAMP='2026-12-10 4:45 PM PT - Fixed: Operations, Accounting and Bulk Data no longer bounce you to Latest when settings reload';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4295,6 +4295,12 @@ function setGreeting(){
 }
 // Cabin tab: Levels 1-2 only (assigning rangers to schools is a leadership job)
 function _cabinAllowed(lvl){return Number(lvl)<=2;}
+// v12.109: Operations, Accounting (quotes) and Bulk Data (data) have no bottom-menu button of their own (the menu is swapped for the Operations menu), so they must not count as "tab missing".
+function _navTabPresent(tab){
+  if(document.querySelector('.nav-btn[data-tab="'+tab+'"]'))return true;
+  if((tab==='operations'||tab==='quotes'||tab==='data')&&SESSION&&Number(SESSION.accessLevel)<=2)return true;
+  return false;
+}
 function _navBtn(tab,label,extraId=''){
   return `<button class="nav-btn" id="nav_${tab}" data-tab="${tab}" onclick="navTap('${tab}')">${label}</button>`;
 }
@@ -6401,7 +6407,7 @@ function _resyncOwnAccessLevel(){
   // the actual rendered nav (which buildNav just rebuilt above) rather than
   // re-deriving the rules here, since it already encodes both the hardcoded
   // per-level structure and the Nav Visibility toggles.
-  if(_activeTab!=='home'&&!document.querySelector('.nav-btn[data-tab="'+_activeTab+'"]')){
+  if(_activeTab!=='home'&&!_navTabPresent(_activeTab)){
     const fallback=document.querySelector('#navRow1 .nav-btn')||document.querySelector('.nav-btn');
     switchTab(fallback?fallback.dataset.tab:'notes');
   }
@@ -16808,7 +16814,7 @@ function _applyAppSettings(){
   // it but also no push away from it. This is the fix for a real privacy gap:
   // hiding a nav button alone does nothing for a session already mid-render
   // on that tab.
-  if(_activeTab&&_activeTab!=='home'&&!document.querySelector('.nav-btn[data-tab="'+_activeTab+'"]')){
+  if(_activeTab&&_activeTab!=='home'&&!_navTabPresent(_activeTab)){
     const fallback=document.querySelector('#navRow1 .nav-btn')||document.querySelector('.nav-btn');
     switchTab(fallback?fallback.dataset.tab:'notes');
   }else if(_activeTab){
