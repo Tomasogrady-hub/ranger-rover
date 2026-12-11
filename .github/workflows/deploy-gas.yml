@@ -1,4 +1,4 @@
-# Deploys GAS_SCRIPT.gs to the Apps Script project and creates a NEW deployment.
+# Deploys GAS_SCRIPT.gs to the Apps Script project, updating the app's existing deployment in place (same URL).
 # Runs when GAS_SCRIPT.gs changes on main, or by hand from the Actions tab.
 name: Deploy Apps Script
 
@@ -59,31 +59,33 @@ jobs:
           clasp push --force
           clasp status
 
-      - name: Make room - delete ONLY the oldest deployments (Google allows 20; keep newest 18)
-        run: |
-          cd gas_work
-          clasp deployments | tee dep.txt
-          grep -E 'AKfycb[A-Za-z0-9_-]+ +@[0-9]+' dep.txt \
-            | sed -E 's/^.*(AKfycb[A-Za-z0-9_-]+) +@([0-9]+).*$/\2 \1/' | sort -n > vers.txt || true
-          N=$(wc -l < vers.txt)
-          echo "Versioned deployments: $N"
-          if [ "$N" -ge 19 ]; then
-            DEL=$((N-18))
-            echo "Deleting the $DEL oldest:"
-            head -n "$DEL" vers.txt | while read -r v d; do echo "  version $v $d"; clasp undeploy "$d"; done
-          fi
-
-      - name: Create a new deployment
+      - name: Update the app's existing deployment in place (same URL, so the app never needs a new address)
         id: deploy
         run: |
           cd gas_work
+          CUR=$(grep -oE "GAS_DEFAULT_URL *= *'https://script\.google\.com/macros/s/AKfycb[A-Za-z0-9_-]+/exec" ../index.html | grep -oE 'AKfycb[A-Za-z0-9_-]+' | head -n1)
+          echo "Current deployment in the app: $CUR"
           DESC="Auto ${GITHUB_SHA::7} $(date -u +%Y-%m-%d_%H:%M)"
-          clasp deploy --description "$DESC" | tee deploy.log
-          ID=$(grep -oE 'AKfycb[A-Za-z0-9_-]+' deploy.log | head -n1)
-          test -n "$ID" || { echo "Could not read the new deployment id"; exit 1; }
+          ID=""
+          if [ -n "$CUR" ] && clasp deploy --deploymentId "$CUR" --description "$DESC" | tee deploy.log && grep -q "$CUR" deploy.log; then
+            ID="$CUR"
+            echo "Updated deployment $ID in place"
+          else
+            echo "In-place update failed; making room and creating a new deployment instead"
+            clasp deployments | tee dep.txt
+            grep -E 'AKfycb[A-Za-z0-9_-]+ +@[0-9]+' dep.txt \
+              | sed -E 's/^.*(AKfycb[A-Za-z0-9_-]+) +@([0-9]+).*$/\2 \1/' | sort -n > vers.txt || true
+            N=$(wc -l < vers.txt)
+            if [ "$N" -ge 19 ]; then
+              DEL=$((N-18))
+              head -n "$DEL" vers.txt | while read -r v d; do echo "  undeploy $v $d"; clasp undeploy "$d"; done
+            fi
+            clasp deploy --description "$DESC" | tee deploy.log
+            ID=$(grep -oE 'AKfycb[A-Za-z0-9_-]+' deploy.log | head -n1)
+          fi
+          test -n "$ID" || { echo "No deployment id"; exit 1; }
           echo "id=$ID" >> "$GITHUB_OUTPUT"
-          echo "New web app URL: https://script.google.com/macros/s/$ID/exec"
-          echo "## New deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Deployment" >> "$GITHUB_STEP_SUMMARY"
           echo "https://script.google.com/macros/s/$ID/exec" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Point the app and public pages at the new URL, then publish the site
