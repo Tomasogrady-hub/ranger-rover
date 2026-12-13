@@ -2789,10 +2789,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.120';
+const APP_VERSION='v12.121';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-12 6:25 PM PT - Purchase Orders: sender list now lives in a PO Senders tab in Rover Accounting';
+const BUILD_STAMP='2026-12-13 3:50 PM PT - Ranger and Garden Keeper school matching now ignores email capitalization';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -3119,6 +3119,7 @@ window._fsDistMap={};
 /* ═══ UTILS ═══ */
 async function sha256(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('');}
 function sf(o,...k){for(const key of k)if(o[key]!==undefined&&o[key]!==null&&o[key]!=='')return o[key];return '';}
+function _em(x){return String(x==null?'':x).trim().toLowerCase();}
 function buildFullAddress(street,city,state,zip,country){
   street=(street||'').trim();city=(city||'').trim();state=(state||'').trim();zip=(zip||'').trim();country=(country||'').trim();
   let tail=[city,state].filter(Boolean).join(', ');
@@ -8660,7 +8661,7 @@ function setRangerSort(v){crso=v;renderRangers();_initLazyImages();}
 function _rangerSchoolCount(h){
   const email=h.Email||h.email||'';
   if(!email)return 0;
-  return DATA.sites.filter(s=>sf(s,'Ranger 1','Ranger1')===email||sf(s,'Ranger 2','Ranger2')===email).length;
+  return DATA.sites.filter(s=>_em(sf(s,'Ranger 1','Ranger1'))===_em(email)||_em(sf(s,'Ranger 2','Ranger2'))===_em(email)).length;
 }
 // Classifies a ranger's TB Test / W9 / Ranger Contract / Ranger Live Scan
 // status into 'complete' (all three docs uploaded AND Live Scan Approved),
@@ -8859,8 +8860,8 @@ function _rangerCardHtml(h){
   const cats=humanRoleCats(h);
   const isGK=cats.includes('garden_keeper');
   const isPrimary=cats.some(c=>c==='ranger'||c==='master_ranger'||c==='ranger_applicant'||c==='ranger_past'||c==='ranger_applicant_did_not_work_out');
-  const rangerSites=DATA.sites.filter(s=>sf(s,'Ranger 1','Ranger1')===email||sf(s,'Ranger 2','Ranger2')===email);
-  const gkSites=DATA.sites.filter(s=>sf(s,'Garden Keeper','GardenKeeper')===email);
+  const rangerSites=DATA.sites.filter(s=>_em(sf(s,'Ranger 1','Ranger1'))===_em(email)||_em(sf(s,'Ranger 2','Ranger2'))===_em(email));
+  const gkSites=DATA.sites.filter(s=>_em(sf(s,'Garden Keeper','GardenKeeper'))===_em(email));
   const sLink=(s)=>{const n=sf(s,'Name','name');const k=sf(s,'Key','key');return `<button class="school-link-btn" onclick="showSchoolDetailByKey('${ea(k)}');event.stopPropagation()">${n}</button>`;};
   let roleBlock='';
   const gkFilterActive=(crf==='garden_keeper');
@@ -11096,8 +11097,8 @@ function renderPD(h,edit){
   };
   // Garden Ranger schools (Ranger 1 or Ranger 2) and Garden Keeper schools kept
   // as separate hotlinked lists rather than one merged "Assigned School(s)" line.
-  const rangerSchools=DATA.sites.filter(s=>sf(s,'Ranger 1','Ranger1')===email||sf(s,'Ranger 2','Ranger2')===email).map(_siteLink).join(', ');
-  const gkSchools=DATA.sites.filter(s=>sf(s,'Garden Keeper','GardenKeeper')===email).map(_siteLink).join(', ');
+  const rangerSchools=DATA.sites.filter(s=>_em(sf(s,'Ranger 1','Ranger1'))===_em(email)||_em(sf(s,'Ranger 2','Ranger2'))===_em(email)).map(_siteLink).join(', ');
+  const gkSchools=DATA.sites.filter(s=>_em(sf(s,'Garden Keeper','GardenKeeper'))===_em(email)).map(_siteLink).join(', ');
   const princAt=DATA.sites.filter(s=>sf(s,'Principal','principal')===email).map(_siteLink).join(', ');
   // Chores kept separate: what this person is assigned to do vs. what they asked for.
   const assignedChores=DATA.chores.filter(c=>(c['Assigned to']||c.AssignedTo||'').toLowerCase()===email.toLowerCase()&&(c.Status||c.status||'').toLowerCase()==='open');
@@ -20029,8 +20030,8 @@ function renderReachAll() {
     const email = h.Email || h.email || '';
     if (!email) return false;
     return (DATA.sites || []).some(s => _reachAllMode === 'keeper'
-      ? sf(s,'Garden Keeper','GardenKeeper') === email
-      : (sf(s,'Ranger 1','Ranger1') === email || sf(s,'Ranger 2','Ranger2') === email));
+      ? _em(sf(s,'Garden Keeper','GardenKeeper'))===_em(email)
+      : (_em(sf(s,'Ranger 1','Ranger1'))===_em(email) || _em(sf(s,'Ranger 2','Ranger2'))===_em(email)));
   });
   const countEl = document.getElementById('reachAllCount');
   if (countEl) countEl.textContent = people.length + ' people';
@@ -20128,7 +20129,7 @@ function _buildTarget() {
 function schoolNamesForEmail(email) {
   if (!email) return '';
   return (DATA.sites || [])
-    .filter(s => sf(s,'Ranger 1','Ranger1')===email || sf(s,'Ranger 2','Ranger2')===email || sf(s,'Garden Keeper','GardenKeeper')===email)
+    .filter(s => _em(sf(s,'Ranger 1','Ranger1'))===_em(email) || _em(sf(s,'Ranger 2','Ranger2'))===_em(email) || _em(sf(s,'Garden Keeper','GardenKeeper'))===_em(email))
     .map(s => sf(s,'Name','name'))
     .filter(Boolean)
     .join(', ');
@@ -20139,7 +20140,7 @@ function schoolNamesForEmail(email) {
 function schoolLinksForEmail(email) {
   if (!email) return [];
   return (DATA.sites || [])
-    .filter(s => sf(s,'Ranger 1','Ranger1')===email || sf(s,'Ranger 2','Ranger2')===email || sf(s,'Garden Keeper','GardenKeeper')===email)
+    .filter(s => _em(sf(s,'Ranger 1','Ranger1'))===_em(email) || _em(sf(s,'Ranger 2','Ranger2'))===_em(email) || _em(sf(s,'Garden Keeper','GardenKeeper'))===_em(email))
     .map(s => ({ name: sf(s,'Name','name'), key: sf(s,'Key','key') }))
     .filter(sl => sl.name);
 }
@@ -20148,7 +20149,7 @@ function schoolLinksForEmail(email) {
 function rangerSchoolLinksForEmail(email) {
   if (!email) return [];
   return (DATA.sites || [])
-    .filter(s => sf(s,'Ranger 1','Ranger1')===email || sf(s,'Ranger 2','Ranger2')===email)
+    .filter(s => _em(sf(s,'Ranger 1','Ranger1'))===_em(email) || _em(sf(s,'Ranger 2','Ranger2'))===_em(email))
     .map(s => ({ name: sf(s,'Name','name'), key: sf(s,'Key','key') }))
     .filter(sl => sl.name);
 }
@@ -20157,7 +20158,7 @@ function rangerSchoolLinksForEmail(email) {
 function gkSchoolLinksForEmail(email) {
   if (!email) return [];
   return (DATA.sites || [])
-    .filter(s => sf(s,'Garden Keeper','GardenKeeper')===email)
+    .filter(s => _em(sf(s,'Garden Keeper','GardenKeeper'))===_em(email))
     .map(s => ({ name: sf(s,'Name','name'), key: sf(s,'Key','key') }))
     .filter(sl => sl.name);
 }
