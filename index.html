@@ -2789,10 +2789,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.121';
+const APP_VERSION='v12.122';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-13 3:50 PM PT - Ranger and Garden Keeper school matching now ignores email capitalization';
+const BUILD_STAMP='2026-12-13 4:05 PM PT - Sub request: fixed false Dates must be today or later error (date now built from local year, month, day)';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -17571,7 +17571,8 @@ const SUB_NOT_ACTIVE_CATS=['ranger_applicant','ranger_past','ranger_applicant_di
 function _subIsActiveRanger(h){const c=humanRoleCats(h);return c.some(x=>SUB_ELIGIBLE_CATS.includes(x))&&!c.some(x=>SUB_NOT_ACTIVE_CATS.includes(x));}
 function _subMe(){return (SESSION&&SESSION.email||'').toLowerCase().trim();}
 function _subIsAdmin(){return !!(SESSION&&SESSION.accessLevel<=2);}
-function _subToday(){return new Date().toLocaleDateString('en-CA');}
+function _subYmd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function _subToday(){return _subYmd(new Date());}
 function _subCacheKey(){return 'rr_subs_cache_'+_subMe();}
 function _subSiteByKey(key){return _siteByKeyLoose(key);}
 function _subSiteName(key,fb){return siteNameFromKey(key,fb);}
@@ -18495,7 +18496,6 @@ function _subSiteDays(site){
   return out;
 }
 function _subDayNames(days){return days.map(d=>['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d]).join(', ');}
-function _subYmd(d){return d.toLocaleDateString('en-CA');}
 // Next scheduled ranger day strictly after `afterYmd` (or the first one from
 // today if afterYmd is empty: today counts only before 10am, so a Ranger who
 // wakes up sick can still flag today). Falls back to the next weekday.
