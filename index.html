@@ -1704,6 +1704,7 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
       <div id="ops-po" style="display:none">
         <div class="page-header"><span class="page-title">Purchase Orders</span><span class="page-count" id="poCount"></span></div>
         <div class="ops-tree-host"></div>
+        <div id="poInbox" style="padding:10px 16px 0"></div>
         <div id="poBody" style="padding:10px 16px 28px"></div>
       </div>
       <div id="ops-tpl" style="display:none">
@@ -2788,10 +2789,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.117';
+const APP_VERSION='v12.118';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-11 1:15 PM PT - Update pop-up now appears for every new release, including script-only fixes';
+const BUILD_STAMP='2026-12-12 5:35 PM PT - Purchase Orders: search email for POs, suggested quote matches, you confirm';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -14200,6 +14201,98 @@ function _acctRecRender(kind){
   });
   body.innerHTML=h;
 }
+/* ── Purchase Order Inbox (v12.118): POs found in enrichla.org email, waiting for a person to match them to a quote ── */
+const _poIn={data:null,loading:false,scanning:false,msg:''};
+function _poInWhen(iso){if(!iso)return 'never';const d=new Date(iso);return isNaN(d)?'never':d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}
+async function _poInOpen(force){
+  const box=document.getElementById('poInbox');if(!box)return;
+  if(_poIn.data&&!force){_poInRender();return;}
+  if(_poIn.loading)return;
+  _poIn.loading=true;if(!_poIn.data)box.innerHTML='<div class="settings-note" style="padding:6px 0">Loading purchase orders from email…</div>';
+  try{
+    const r=await gasPost({action:'acctPoList',actor:SESSION.email});
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not load');
+    _poIn.data=r;
+  }catch(e){box.innerHTML='<div class="settings-note" style="color:var(--danger);padding:6px 0">'+escHtml(e.message)+'</div>';_poIn.loading=false;return;}
+  _poIn.loading=false;_poInRender();
+}
+function _poInRender(){
+  const box=document.getElementById('poInbox'),d=_poIn.data;if(!box||!d)return;
+  const rows=d.rows||[],quotes=d.quotes||[];
+  const opts=sel=>'<option value="">Choose a quote…</option>'+quotes.map(q=>'<option value="'+ea(q.id)+'"'+(q.id===sel?' selected':'')+'>'+escHtml(q.id+' · '+q.site+' · '+(_acctMoney(q.total)||'$0'))+'</option>').join('');
+  let h='<div class="hr-card" style="background:var(--fog)"><div class="hr-t" style="font-size:16px">📬 Purchase orders from email'+(rows.length?' <span class="hr-st pause">'+rows.length+' to reconcile</span>':'')+'</div>'+
+    '<div class="hr-m">Searches the last '+(d.days||60)+' days of enrichla.org email for PDF purchase orders and suggests the quote each one belongs to. Nothing is recorded until you press Confirm.</div>'+
+    '<div class="hr-btns"><button id="poScanBtn" onclick="_poInScan()"'+(_poIn.scanning?' disabled':'')+'>'+(_poIn.scanning?'Searching…':'🔎 Search email for purchase orders')+'</button>'+
+    '<button onclick="_poInDaily('+(d.dailyOn?'false':'true')+')">Daily search: '+(d.dailyOn?'On (6 AM) · turn off':'Off · turn on')+'</button>'+
+    (d.url?'<a target="_blank" href="'+ea(d.url)+'">PO Inbox sheet ↗</a>':'')+'</div>'+
+    '<div class="hr-m" style="margin-top:8px">Last searched: '+escHtml(_poInWhen(d.lastScan))+(_poIn.msg?' · <b>'+escHtml(_poIn.msg)+'</b>':'')+'</div></div>';
+  if(!rows.length)h+='<div class="settings-note" style="padding:10px 0">No unreconciled purchase orders. Press Search to look for new ones.</div>';
+  rows.forEach(o=>{
+    const id=o['Inbox ID'],sug=o['Suggested Quote #'],conf=o['Confidence'],st=conf==='High'?'':' pause';
+    const sq=quotes.find(q=>q.id===sug),amt=Number(o['PO Amount'])||0;
+    const link=o['Thread ID']?'https://mail.google.com/mail/u/0/#all/'+o['Thread ID']:'';
+    const alts=(o['Alternatives']||[]).filter(a=>a.q!==sug).slice(0,3).map(a=>a.q+' ('+(_acctMoney(a.total)||'$0')+')').join(', ');
+    h+='<div class="hr-card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><div class="hr-t">PO '+escHtml(o['PO #']||'(number not found)')+(o['PO School']?' · '+escHtml(o['PO School']):'')+'</div>'+
+      '<div class="hr-m">'+escHtml([_poInWhen(Number(o['Received'])),String(o['From']||'').replace(/<.*>/,'').trim()].filter(Boolean).join(' · '))+'</div>'+
+      '<div class="hr-m">'+escHtml(o['Subject']||'')+'</div></div>'+
+      '<div style="text-align:right"><div style="font-weight:700;font-size:16px">'+escHtml(amt?_acctMoney(amt):'No amount')+'</div>'+(sug?'<span class="hr-st'+st+'">'+escHtml(conf)+' match</span>':'<span class="hr-st pause">No match found</span>')+'</div></div>'+
+      (sug?'<div class="hr-m" style="margin-top:8px"><b>Suggested:</b> '+escHtml(sug+(sq?' · '+sq.site+' · '+(_acctMoney(sq.total)||'$0'):''))+'<br>'+escHtml(o['Match Reason']||'')+'</div>':'<div class="hr-m" style="margin-top:8px">No quote matched by number, amount or school. Pick one below, or dismiss if this is not a purchase order.</div>')+
+      (alts?'<div class="hr-m">Other possibilities: '+escHtml(alts)+'</div>':'')+
+      (o['Read Note']?'<div class="hr-m" style="color:#9a6a12">'+escHtml(o['Read Note'])+'</div>':'')+
+      '<select id="poSel_'+ea(id)+'" style="margin-top:10px;width:100%;padding:9px;border:1px solid var(--mist);border-radius:8px;font-family:var(--font-b);font-size:14px">'+opts(sug)+'</select>'+
+      '<div class="hr-btns"><button onclick="_poInConfirm(\''+ea(id)+'\')">✅ Confirm match</button><button onclick="_poInDismiss(\''+ea(id)+'\')">Not a PO · dismiss</button>'+(link?'<a target="_blank" href="'+ea(link)+'">Open email ↗</a>':'')+'</div></div>';
+  });
+  const rec=d.recent||[];
+  if(rec.length)h+='<details style="margin:8px 0"><summary class="hr-m" style="cursor:pointer">Recently reconciled ('+rec.length+')</summary>'+rec.map(o=>'<div class="hr-m" style="padding:4px 0">PO '+escHtml(o['PO #']||'-')+' → '+escHtml(o['Confirmed Quote #']||'')+' · '+escHtml(o['PO School']||o['Subject']||'')+'</div>').join('')+'</details>';
+  h+='<div class="page-header" style="margin-top:14px"><span class="page-title" style="font-size:16px">Approved purchase orders</span></div>';
+  box.innerHTML=h;
+}
+async function _poInScan(){
+  if(_poIn.scanning)return;
+  _poIn.scanning=true;_poIn.msg='';_poInRender();
+  let added=0,unread=0,pending=1,tries=0;
+  try{
+    while(pending>0&&tries<8){
+      tries++;const b=document.getElementById('poScanBtn');if(b)b.textContent=tries>1?'Searching… ('+pending+' more emails)':'Searching…';
+      const r=await gasPost({action:'acctPoScan',actor:SESSION.email});
+      if(!r||!r.ok)throw new Error((r&&r.error)||'Search failed');
+      added+=r.added||0;unread+=r.unreadable||0;pending=r.pending||0;
+    }
+    _poIn.msg=(added?added+' new purchase order'+(added>1?'s':'')+' found':'No new purchase orders')+(unread?' · '+unread+' could not be read':'')+(pending>0?' · more remain, search again':'');
+  }catch(e){_poIn.msg='Search problem: '+e.message;}
+  _poIn.scanning=false;
+  await _poInOpen(true);
+}
+async function _poInConfirm(id){
+  const sel=document.getElementById('poSel_'+id),q=sel&&sel.value;
+  if(!q){showSaveToast('Choose a quote first');return;}
+  const o=(_poIn.data.rows||[]).find(x=>x['Inbox ID']===id),sq=(_poIn.data.quotes||[]).find(x=>x.id===q);
+  const amt=o?Number(o['PO Amount'])||0:0,tot=sq?Number(sq.total)||0:0;
+  let ask='Record PO '+(o&&o['PO #']||'')+' as the approval for '+q+(sq?' ('+sq.site+')':'')+'?\nThis marks the quote Approved and adds it to Approved purchase orders.';
+  if(amt&&tot&&Math.abs(amt-tot)>0.005)ask='The PO amount ('+_acctMoney(amt)+') is different from the quote ('+_acctMoney(tot)+').\n\n'+ask;
+  if(!confirm(ask))return;
+  try{
+    const r=await gasPost({action:'acctPoConfirm',actor:SESSION.email,id,quote:q});
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not confirm');
+    showSaveToast('✓ '+q+' approved from PO email');
+    _acctRec.po=null;_poIn.data=null;_poInOpen(true);_acctRecOpen('po',true);
+  }catch(e){alert(e.message);}
+}
+async function _poInDismiss(id){
+  if(!confirm('Dismiss this email? It will not come back in later searches.'))return;
+  try{
+    const r=await gasPost({action:'acctPoDismiss',actor:SESSION.email,id});
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not dismiss');
+    _poIn.data.rows=(_poIn.data.rows||[]).filter(x=>x['Inbox ID']!==id);_poInRender();
+  }catch(e){alert(e.message);}
+}
+async function _poInDaily(on){
+  try{
+    const r=await gasPost({action:'acctPoDaily',actor:SESSION.email,enabled:on});
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not change');
+    _poIn.data.dailyOn=!!r.dailyOn;_poInRender();showSaveToast(r.dailyOn?'Daily search on (about 6 AM)':'Daily search off');
+  }catch(e){alert(e.message);}
+}
 function showOperationsPage(sub){
   if(!(SESSION&&_opsPageAllowed(sub)))sub='menu';
   _opsCurrentPage=sub;_navSave();
@@ -14219,7 +14312,7 @@ function showOperationsPage(sub){
   if(sub==='applicants')_apPageOpen();
   if(sub==='interviews')_ivPageOpen();
   if(sub==='tpl')_qtTplOpen();
-  if(sub==='po')_acctRecOpen('po');
+  if(sub==='po'){_poInOpen();_acctRecOpen('po');}
   if(sub==='inv')_acctRecOpen('inv');
   if(sub==='tab2'){
     const ta=document.getElementById('opsSharedNotes');

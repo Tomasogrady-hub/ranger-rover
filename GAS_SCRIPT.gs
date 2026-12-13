@@ -982,6 +982,11 @@ function _doPostRoute(e) {
       case 'saveAvailability':          return respond(handleSaveAvailability(p));
       case 'deleteAvailability':        return respond(handleDeleteAvailability(p));
       case 'acctListRecords':           return respond(handleAcctListRecords(p));
+      case 'acctPoList':                return respond(handleAcctPoList(p));
+      case 'acctPoScan':                return respond(handleAcctPoScan(p));
+      case 'acctPoConfirm':             return respond(handleAcctPoConfirm(p));
+      case 'acctPoDismiss':             return respond(handleAcctPoDismiss(p));
+      case 'acctPoDaily':               return respond(handleAcctPoDaily(p));
       case 'createInterview':           return respond(handleCreateInterview(p));
       case 'cancelInterview':           return respond(handleCancelInterview(p));
       case 'completeInterview':         return respond(handleCompleteInterview(p));
@@ -11812,4 +11817,282 @@ function _grantAppAccess(email, actorEmail, name) {
     return { changed: true, level: 3 };
   }
   return { changed: false, error: 'Person not found in Humans.' };
+}
+
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// PURCHASE ORDER INBOX (v12.118)
+// Operations > Accounting > Purchase Orders. A Level 1-2 user presses "Search email for purchase orders" (or the daily
+// trigger runs). The script searches the last 60 days of the script owner's Gmail for emails with a PDF that look like
+// purchase orders, reads each PDF with Claude (PO number, total, school, quote numbers), and suggests which Quote it
+// belongs to. Everything lands in the "PO Inbox" tab of Rover Accounting as status New (unreconciled). Nothing touches
+// Quotes or "Purchase Orders and Approvals" until a person presses Confirm in the app. Each email is recorded by its
+// Gmail message id, so a later search never brings the same email in twice.
+// Optional Script Property po_scan_query replaces the Gmail search words (the 60 day limit is always added).
+// ═══════════════════════════════════════════════════════════════════════════════
+var PO_TAB = 'PO Inbox';
+var PO_HEADERS = ['Inbox ID', 'Message ID', 'Thread ID', 'Received', 'From', 'Subject', 'PO #', 'PO Amount', 'PO School', 'Quote Refs', 'PDF Names',
+  'Suggested Quote #', 'Confidence', 'Match Reason', 'Alternatives', 'Status', 'Confirmed Quote #', 'Confirmed By', 'Confirmed At', 'Scanned At', 'Read Note'];
+var PO_DAYS = 60;
+var PO_DEFAULT_QUERY = 'has:attachment filename:pdf -in:chats (subject:"purchase order" OR "purchase order" OR subject:PO OR "P.O.")';
+
+function _poSheet() {
+  var ss = SpreadsheetApp.openById(ACCT_ID), sh = ss.getSheetByName(PO_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(PO_TAB);
+    sh.getRange(1, 1, 1, PO_HEADERS.length).setValues([PO_HEADERS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  } else {
+    var have = _acctHdr(sh), add = PO_HEADERS.filter(function (h) { return !have[h]; });
+    if (add.length) sh.getRange(1, Math.max(1, sh.getLastColumn()) + 1, 1, add.length).setValues([add]).setFontWeight('bold');
+  }
+  return { sh: sh, m: _acctHdr(sh) };
+}
+function _poNorm(s) { return String(s == null ? '' : s).toUpperCase().replace(new RegExp('[^A-Z0-9]', 'g'), ''); }
+function _poRefs(text) {
+  var out = {}, t = String(text || ''), re1 = new RegExp('Q-?\\d{4}-?\\d{3,5}', 'gi'), re2 = new RegExp('\\d{4}\\s?(?:Prog|Make|Misc)\\s?\\d{4}', 'gi'), mt;
+  while ((mt = re1.exec(t))) out[_poNorm(mt[0])] = mt[0];
+  while ((mt = re2.exec(t))) out[_poNorm(mt[0])] = mt[0];
+  return Object.keys(out);
+}
+function _poTokens(s) {
+  var stop = { elementary: 1, school: 1, schools: 1, el: 1, elem: 1, es: 1, the: 1, of: 1, and: 1, at: 1, for: 1, lausd: 1, la: 1, unified: 1, district: 1 };
+  var map = { ave: 'avenue', av: 'avenue', st: 'street', blvd: 'boulevard', dr: 'drive', rd: 'road', mid: 'middle', ctr: 'center' };
+  return String(s || '').toLowerCase().replace(new RegExp('[^a-z0-9 ]', 'g'), ' ').split(new RegExp('\\s+')).filter(function (w) { return w && !stop[w]; })
+    .map(function (w) { return map[w] || w; });
+}
+function _poSchoolScore(a, b) {
+  var ta = _poTokens(a), tb = _poTokens(b);
+  if (!ta.length || !tb.length) return 0;
+  if (ta.join(' ') === tb.join(' ')) return 1;
+  var n = 0; ta.forEach(function (w) { if (tb.indexOf(w) > -1) n++; });
+  var ratio = n / Math.min(ta.length, tb.length);
+  return ratio >= 0.99 ? 0.9 : (ratio >= 0.6 ? ratio * 0.7 : 0);
+}
+// Quotes that a PO could belong to (everything except nothing - approved ones are kept but scored lower).
+function _poQuotes() {
+  var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), v = Q.getDataRange().getValues(), out = [], needLines = false;
+  for (var r = 1; r < v.length; r++) {
+    var id = String(v[r][qm['Quote #'] - 1] || '').trim();
+    if (!id) continue;
+    var tot = Number(v[r][qm['Total'] - 1]) || 0;
+    if (!tot) needLines = true;
+    out.push({ id: id, site: String(v[r][qm['Site'] - 1] || ''), total: tot, status: String(v[r][qm['Status'] - 1] || ''),
+      date: _acctIso(v[r][qm['Date'] - 1]), category: qm['Category'] ? String(v[r][qm['Category'] - 1] || '') : '', po: qm['PO #'] ? String(v[r][qm['PO #'] - 1] || '').trim() : '' });
+  }
+  if (needLines) {
+    var sums = {}, L = _acctSheet('Quote Lines'), lm = _acctHdr(L), lv = L.getDataRange().getValues();
+    for (var i = 1; i < lv.length; i++) {
+      var k = String(lv[i][lm['Quote #'] - 1] || ''); if (!k) continue;
+      sums[k] = (sums[k] || 0) + (Number(lv[i][lm['Qty'] - 1]) || 0) * (Number(lv[i][lm['Unit Price'] - 1]) || 0);
+    }
+    out.forEach(function (x) { if (!x.total && sums[x.id]) x.total = Math.round(sums[x.id] * 100) / 100; });
+  }
+  return out;
+}
+// rec: { refs:[normalized], amount:number|'', school:string, po:string }
+function _poMatch(rec, quotes) {
+  var refSet = {}; (rec.refs || []).forEach(function (x) { refSet[_poNorm(x)] = 1; });
+  var amt = Number(rec.amount) || 0, scored = [];
+  quotes.forEach(function (q) {
+    var s = 0, why = [];
+    if (refSet[_poNorm(q.id)]) { s += 100; why.push('quote number ' + q.id + ' appears in the email/PDF'); }
+    if (amt && q.total && Math.abs(amt - q.total) < 0.005) { s += 45; why.push('amount ' + _acctMoney(amt) + ' equals the quote total'); }
+    var ss = rec.school ? _poSchoolScore(rec.school, q.site) : 0;
+    if (ss >= 0.9) { s += 35; why.push('school name matches'); } else if (ss > 0) { s += Math.round(ss * 35); why.push('school name partly matches'); }
+    if (s && (q.status === 'Approved')) { s -= 40; why.push('already approved'); }
+    if (s > 0) scored.push({ q: q.id, site: q.site, total: q.total, status: q.status, score: s, why: why.join('; ') });
+  });
+  scored.sort(function (a, b) { return b.score - a.score; });
+  var top = scored[0], conf = 'None';
+  if (top) conf = top.score >= 100 ? 'High' : (top.score >= 80 ? 'Medium' : (top.score >= 35 ? 'Low' : 'None'));
+  return { quote: top && conf !== 'None' ? top.q : '', confidence: conf, reason: top && conf !== 'None' ? top.why : '',
+    alts: scored.slice(0, 4).map(function (x) { return { q: x.q, site: x.site, total: x.total, status: x.status, score: x.score }; }) };
+}
+// Reads one PDF with Claude. Returns { isPO, po, amount, school, refs, note }.
+function _poReadPdf(blob) {
+  var key = _aiApiKey();
+  if (!key) return { note: 'No Anthropic API key in Script Properties - matched from the email text only.' };
+  var system = 'You read documents that arrive by email at Enrich LA, a school-garden nonprofit that sends quotes to schools and school districts and receives purchase orders back. ' +
+    'Return ONLY one JSON object, no commentary and no code fences, with these keys: ' +
+    'isPurchaseOrder (true if the PDF is a customer purchase order or written approval to buy; false if it is a copy of Enrich LA\'s own quote or anything else), ' +
+    'poNumber (the purchase order number as printed, or ""), ' +
+    'totalAmount (the grand total of the order in dollars as a plain number, or null), ' +
+    'school (the school or site the goods or services are for - the ship-to or delivery location, not the district office - or ""), ' +
+    'quoteNumbers (array of every Enrich LA quote number mentioned anywhere, e.g. "Q-2026-0012" or "5101Prog2027"; empty array if none), ' +
+    'note (at most 12 words about anything unusual).';
+  try {
+    var resp = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      payload: JSON.stringify({ model: AI_MODEL, max_tokens: 600, system: system, messages: [{ role: 'user', content: [
+        { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: Utilities.base64Encode(blob.getBytes()) } },
+        { type: 'text', text: 'Extract the fields as JSON.' }] }] })
+    });
+    if (resp.getResponseCode() >= 300) return { note: 'Could not read the PDF (Claude API HTTP ' + resp.getResponseCode() + ').' };
+    var body = JSON.parse(resp.getContentText()), txt = '';
+    (body.content || []).forEach(function (b) { if (b.type === 'text') txt += b.text; });
+    var a = txt.indexOf('{'), z = txt.lastIndexOf('}');
+    if (a < 0 || z < a) return { note: 'The PDF could not be read.' };
+    var o = JSON.parse(txt.substring(a, z + 1));
+    var amt = o.totalAmount === null || o.totalAmount === undefined ? '' : Number(String(o.totalAmount).replace(new RegExp('[^0-9.\\-]', 'g'), ''));
+    return { isPO: o.isPurchaseOrder === true, po: String(o.poNumber || '').trim(), amount: (amt === '' || isNaN(amt)) ? '' : amt,
+      school: String(o.school || '').trim(), refs: Array.isArray(o.quoteNumbers) ? o.quoteNumbers.map(String) : [], note: String(o.note || '').substring(0, 120) };
+  } catch (e) { return { note: 'Could not read the PDF: ' + String(e.message).substring(0, 100) }; }
+}
+
+function _poScan(budgetMs) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return { ok: false, error: 'A search is already running. Try again in a minute.' };
+  try {
+    var t0 = Date.now(), S = _poSheet(), sh = S.sh, m = S.m, me = '';
+    try { me = String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e0) {}
+    var lastRow = _acctNextRow(sh) - 1, data = lastRow >= 2 ? sh.getRange(1, 1, lastRow, Math.max(1, sh.getLastColumn())).getValues() : [[]];
+    var seen = {};
+    for (var r = 1; r < data.length; r++) { var mid = String(data[r][m['Message ID'] - 1] || ''); if (mid) seen[mid] = 1; }
+    var quotes = _poQuotes(), cutoff = new Date(Date.now() - PO_DAYS * 86400000);
+    var props = PropertiesService.getScriptProperties();
+    var query = (props.getProperty('po_scan_query') || PO_DEFAULT_QUERY) + ' newer_than:' + PO_DAYS + 'd';
+    var threads = GmailApp.search(query, 0, 100), rows = [], pending = 0, unread = 0, tz = Session.getScriptTimeZone();
+    var approvedPos = {}; quotes.forEach(function (q) { if (q.po) approvedPos[_poNorm(q.po)] = q.id; });
+    var nextId = 0;
+    for (var rr = 1; rr < data.length; rr++) { var mt0 = /^POI-(\d+)$/.exec(String(data[rr][m['Inbox ID'] - 1] || '')); if (mt0 && Number(mt0[1]) > nextId) nextId = Number(mt0[1]); }
+    for (var ti = 0; ti < threads.length; ti++) {
+      var msgs = threads[ti].getMessages();
+      for (var mi = 0; mi < msgs.length; mi++) {
+        var msg = msgs[mi], id = msg.getId();
+        if (seen[id] || msg.getDate() < cutoff) continue;
+        var from = String(msg.getFrom() || '');
+        if (me && from.toLowerCase().indexOf(me) > -1) continue;
+        var pdfs = msg.getAttachments({ includeInlineImages: false }).filter(function (a) { return /pdf/i.test(a.getContentType()) || /\.pdf$/i.test(a.getName()); });
+        if (!pdfs.length) continue;
+        if (Date.now() - t0 > budgetMs) { pending++; continue; }
+        var subject = String(msg.getSubject() || ''), names = pdfs.map(function (a) { return a.getName(); }), refSet = {}, notes = [];
+        _poRefs(subject + ' ' + names.join(' ') + ' ' + String(msg.getPlainBody() || '').substring(0, 6000)).forEach(function (x) { refSet[_poNorm(x)] = x; });
+        var po = '', amount = '', school = '', gotPO = false, first = null;
+        for (var pi = 0; pi < pdfs.length && pi < 3; pi++) {
+          if (pdfs[pi].getSize() > 9 * 1024 * 1024) { notes.push(pdfs[pi].getName() + ' is too large to read'); continue; }
+          var x = _poReadPdf(pdfs[pi].copyBlob());
+          if (x.note) notes.push(x.note);
+          (x.refs || []).forEach(function (q) { _poRefs(q).forEach(function (n) { refSet[_poNorm(n)] = n; }); });
+          if (x.isPO && !gotPO) { gotPO = true; po = x.po; amount = x.amount; school = x.school; }
+          else if (!first && !x.isPO && (x.po || x.amount !== undefined)) first = x;
+        }
+        if (!gotPO && first) { po = first.po || ''; amount = first.amount === undefined ? '' : first.amount; school = first.school || ''; }
+        if (!po) { var pm = new RegExp('purchase\\s+order\\s*(?:#|no\\.?|number)?\\s*:?\\s*([A-Z0-9\\-]{5,20})', 'i').exec(subject); if (pm) po = pm[1]; }
+        if (po === '' && amount === '' && school === '') unread++;
+        var refs = Object.keys(refSet).map(function (k) { return refSet[k]; });
+        var mm = _poMatch({ refs: refs, amount: amount, school: school }, quotes);
+        var recorded = po && approvedPos[_poNorm(po)];
+        nextId++;
+        rows.push({ 'Inbox ID': 'POI-' + ('0000' + nextId).slice(-4), 'Message ID': id, 'Thread ID': threads[ti].getId(), 'Received': msg.getDate(), 'From': from.substring(0, 160),
+          'Subject': subject.substring(0, 200), 'PO #': po, 'PO Amount': amount, 'PO School': school, 'Quote Refs': refs.join(', '), 'PDF Names': names.join(', ').substring(0, 300),
+          'Suggested Quote #': mm.quote, 'Confidence': mm.confidence, 'Match Reason': mm.reason, 'Alternatives': JSON.stringify(mm.alts),
+          'Status': recorded ? 'Recorded' : 'New', 'Confirmed Quote #': recorded ? String(approvedPos[_poNorm(po)]) : '', 'Confirmed By': recorded ? 'Already on quote' : '',
+          'Confirmed At': '', 'Scanned At': new Date(), 'Read Note': notes.join(' | ').substring(0, 300) });
+      }
+    }
+    if (rows.length) {
+      var w = Math.max(1, sh.getLastColumn()), start = _acctNextRow(sh), arr = rows.map(function (o) {
+        var line = []; for (var c = 0; c < w; c++) line.push('');
+        for (var k in o) if (m[k]) line[m[k] - 1] = o[k];
+        return line;
+      });
+      if (start + arr.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), start + arr.length - sh.getMaxRows() + 20);
+      sh.getRange(start, 1, arr.length, w).setValues(arr);
+    }
+    // Re-suggest for emails still waiting (quotes may have been added or changed since the last search); never touches confirmed rows.
+    var rematched = 0;
+    for (var q2 = 1; q2 < data.length; q2++) {
+      if (String(data[q2][m['Status'] - 1]) !== 'New') continue;
+      var rec = { refs: String(data[q2][m['Quote Refs'] - 1] || '').split(',').map(function (s) { return s.trim(); }).filter(String),
+        amount: data[q2][m['PO Amount'] - 1], school: String(data[q2][m['PO School'] - 1] || '') };
+      var mx = _poMatch(rec, quotes);
+      if (mx.quote !== String(data[q2][m['Suggested Quote #'] - 1] || '') || mx.confidence !== String(data[q2][m['Confidence'] - 1] || '')) {
+        _acctSet(sh, q2 + 1, m, { 'Suggested Quote #': mx.quote, 'Confidence': mx.confidence, 'Match Reason': mx.reason, 'Alternatives': JSON.stringify(mx.alts) });
+        rematched++;
+      }
+    }
+    SpreadsheetApp.flush();
+    props.setProperty('po_last_scan', new Date().toISOString());
+    return { ok: true, added: rows.length, pending: pending, unreadable: unread, rematched: rematched };
+  } finally { lock.releaseLock(); }
+}
+function poDailyScan() { try { _poScan(270000); } catch (e) { Logger.log('poDailyScan failed: ' + e.message); } }
+function _poDailyOn() {
+  return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'poDailyScan'; });
+}
+
+function handleAcctPoList(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var S = _poSheet(), sh = S.sh, m = S.m, last = _acctNextRow(sh) - 1, rows = [], recent = [];
+    if (last >= 2) {
+      var v = sh.getRange(1, 1, last, Math.max(1, sh.getLastColumn())).getValues();
+      for (var r = v.length - 1; r >= 1; r--) {
+        var o = {};
+        for (var k in m) { var x = v[r][m[k] - 1]; o[k] = x instanceof Date ? x.getTime() : (x === null || x === undefined ? '' : x); }
+        if (!o['Inbox ID']) continue;
+        try { o['Alternatives'] = o['Alternatives'] ? JSON.parse(o['Alternatives']) : []; } catch (e1) { o['Alternatives'] = []; }
+        if (o['Status'] === 'New') rows.push(o); else if ((o['Status'] === 'Matched' || o['Status'] === 'Recorded') && recent.length < 15) recent.push(o);
+      }
+    }
+    rows.sort(function (a, b) { return Number(b['Received']) - Number(a['Received']); });
+    var quotes = _poQuotes().filter(function (q) { return q.status !== 'Approved' && q.status !== 'Declined' && q.status !== 'Expired'; })
+      .sort(function (a, b) { return a.site < b.site ? -1 : 1; });
+    return { ok: true, rows: rows, recent: recent, quotes: quotes, lastScan: PropertiesService.getScriptProperties().getProperty('po_last_scan') || '',
+      dailyOn: _poDailyOn(), days: PO_DAYS, url: SpreadsheetApp.openById(ACCT_ID).getUrl() + '#gid=' + sh.getSheetId() };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleAcctPoScan(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try { return _poScan(150000); } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleAcctPoConfirm(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var S = _poSheet(), sh = S.sh, m = S.m, row = _acctFind(sh, m, 'Inbox ID', String(p.id || ''));
+    if (!row) return { ok: false, error: 'That purchase order was not found.' };
+    var o = _acctRowObj(sh, row, m);
+    if (o['Status'] === 'Matched') return { ok: false, error: 'Already confirmed.' };
+    var q = String(p.quote || '').trim();
+    if (!q) return { ok: false, error: 'Choose the quote this purchase order belongs to.' };
+    var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), qr = _acctFind(Q, qm, 'Quote #', q);
+    if (!qr) return { ok: false, error: 'Quote not found: ' + q };
+    var qo = _acctRowObj(Q, qr, qm), po = String(o['PO #'] || '').trim(), by = String(p.actor || '').trim();
+    var link = o['Thread ID'] ? 'https://mail.google.com/mail/u/0/#all/' + o['Thread ID'] : '';
+    var note = '';
+    if (o['PO Amount'] !== '' && Number(o['PO Amount']) && Math.abs(Number(o['PO Amount']) - (Number(qo['Total']) || 0)) > 0.005) note = 'PO email amount ' + _acctMoney(o['PO Amount']) + ' differs from the quote total.';
+    if (String(qo['Status']) !== 'Approved') {
+      _acctApprove(q, { po: po, by: 'PO email - confirmed by ' + by, method: 'PO email' });
+    }
+    var P = _acctSheet('Purchase Orders and Approvals'), pm = _acctHdr(P), pr = _acctFind(P, pm, 'Quote #', q);
+    if (pr) {
+      var upd = {}, pv = _acctRowObj(P, pr, pm);
+      if (link && !pv['Document Link']) upd['Document Link'] = link;
+      if (po && !pv['PO #']) upd['PO #'] = po;
+      if (note) upd['Notes'] = (pv['Notes'] ? pv['Notes'] + ' ' : '') + note;
+      if (Object.keys(upd).length) _acctSet(P, pr, pm, upd);
+    }
+    _acctSet(sh, row, m, { 'Status': 'Matched', 'Confirmed Quote #': q, 'Confirmed By': by, 'Confirmed At': new Date() });
+    SpreadsheetApp.flush();
+    return { ok: true, id: o['Inbox ID'], quote: q, warning: note };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleAcctPoDismiss(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var S = _poSheet(), row = _acctFind(S.sh, S.m, 'Inbox ID', String(p.id || ''));
+    if (!row) return { ok: false, error: 'That purchase order was not found.' };
+    _acctSet(S.sh, row, S.m, { 'Status': 'Dismissed', 'Confirmed By': String(p.actor || ''), 'Confirmed At': new Date() });
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleAcctPoDaily(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'poDailyScan') ScriptApp.deleteTrigger(t); });
+    if (p.enabled === true || p.enabled === 'true') ScriptApp.newTrigger('poDailyScan').timeBased().everyDays(1).atHour(6).inTimezone('America/Los_Angeles').create();
+    return { ok: true, dailyOn: _poDailyOn() };
+  } catch (e) { return { ok: false, error: e.message }; }
 }
