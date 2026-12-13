@@ -12021,21 +12021,41 @@ function _poScan(budgetMs) {
     return { ok: true, added: rows.length, pending: pending, unreadable: unread, rematched: rematched };
   } finally { lock.releaseLock(); }
 }
-// Only emails from these senders (full addresses, or @domain.com) are searched. Kept in Script Property po_senders (JSON list).
+// Only emails from these senders (full addresses, or @domain.com) are searched. They live in the "PO Senders" tab of Rover Accounting
+// (column A "Sender"; B and C record who added it and when), so they can also be edited by hand in the sheet.
+function _poSendersSheet() {
+  var ss = SpreadsheetApp.openById(ACCT_ID), sh = ss.getSheetByName('PO Senders');
+  if (!sh) {
+    sh = ss.insertSheet('PO Senders');
+    sh.getRange(1, 1, 1, 3).setValues([['Sender', 'Added By', 'Added At']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    try { var old = JSON.parse(PropertiesService.getScriptProperties().getProperty('po_senders') || '[]'); if (old.length) sh.getRange(2, 1, old.length, 1).setValues(old.map(function (x) { return [x]; })); } catch (e) {}
+  }
+  return sh;
+}
 function _poSenders() {
-  try { var a = JSON.parse(PropertiesService.getScriptProperties().getProperty('po_senders') || '[]'); return Array.isArray(a) ? a.filter(String) : []; } catch (e) { return []; }
+  var sh = _poSendersSheet(), n = sh.getLastRow();
+  if (n < 2) return [];
+  var out = [];
+  sh.getRange(2, 1, n - 1, 1).getValues().forEach(function (r) { var x = String(r[0] || '').trim().toLowerCase(); if (x && out.indexOf(x) < 0) out.push(x); });
+  return out;
 }
 function handleAcctPoSenders(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   try {
-    var list = _poSenders(), add = String(p.add || '').trim().toLowerCase(), rem = String(p.remove || '').trim().toLowerCase();
+    var sh = _poSendersSheet(), list = _poSenders(), add = String(p.add || '').trim().toLowerCase(), rem = String(p.remove || '').trim().toLowerCase();
     if (add) {
       if (!new RegExp('^@?[a-z0-9._%+\\-]*@?[a-z0-9.\\-]+\\.[a-z]{2,}$').test(add) || add.length > 120) return { ok: false, error: 'Enter an email address like name@company.com, or @company.com for everyone at a company.' };
-      if (list.indexOf(add) < 0) { if (list.length >= 30) return { ok: false, error: 'That is the limit of 30 addresses.' }; list.push(add); }
+      if (list.indexOf(add) < 0) {
+        if (list.length >= 30) return { ok: false, error: 'That is the limit of 30 addresses.' };
+        sh.appendRow([add, String(p.actor || ''), new Date()]);
+      }
     }
-    if (rem) list = list.filter(function (x) { return x !== rem; });
-    PropertiesService.getScriptProperties().setProperty('po_senders', JSON.stringify(list));
-    return { ok: true, senders: list };
+    if (rem) {
+      var v = sh.getDataRange().getValues();
+      for (var r = v.length - 1; r >= 1; r--) if (String(v[r][0]).trim().toLowerCase() === rem) sh.deleteRow(r + 1);
+    }
+    return { ok: true, senders: _poSenders() };
   } catch (e) { return { ok: false, error: e.message }; }
 }
 function poDailyScan() { try { _poScan(270000); } catch (e) { Logger.log('poDailyScan failed: ' + e.message); } }
