@@ -2789,10 +2789,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.118';
+const APP_VERSION='v12.119';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-12 5:35 PM PT - Purchase Orders: search email for POs, suggested quote matches, you confirm';
+const BUILD_STAMP='2026-12-12 6:10 PM PT - Purchase Orders: search only the sender addresses you add (such as the LAUSD Ariba sender)';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -14221,10 +14221,14 @@ function _poInRender(){
   const rows=d.rows||[],quotes=d.quotes||[];
   const opts=sel=>'<option value="">Choose a quote…</option>'+quotes.map(q=>'<option value="'+ea(q.id)+'"'+(q.id===sel?' selected':'')+'>'+escHtml(q.id+' · '+q.site+' · '+(_acctMoney(q.total)||'$0'))+'</option>').join('');
   let h='<div class="hr-card" style="background:var(--fog)"><div class="hr-t" style="font-size:16px">📬 Purchase orders from email'+(rows.length?' <span class="hr-st pause">'+rows.length+' to reconcile</span>':'')+'</div>'+
-    '<div class="hr-m">Searches the last '+(d.days||60)+' days of enrichla.org email for PDF purchase orders and suggests the quote each one belongs to. Nothing is recorded until you press Confirm.</div>'+
+    '<div class="hr-m">Searches the last '+(d.days||60)+' days of email from the senders you list below for PDF purchase orders and suggests the quote each one belongs to. Nothing is recorded until you press Confirm.</div>'+
     '<div class="hr-btns"><button id="poScanBtn" onclick="_poInScan()"'+(_poIn.scanning?' disabled':'')+'>'+(_poIn.scanning?'Searching…':'🔎 Search email for purchase orders')+'</button>'+
     '<button onclick="_poInDaily('+(d.dailyOn?'false':'true')+')">Daily search: '+(d.dailyOn?'On (6 AM) · turn off':'Off · turn on')+'</button>'+
     (d.url?'<a target="_blank" href="'+ea(d.url)+'">PO Inbox sheet ↗</a>':'')+'</div>'+
+    '<details style="margin-top:10px"'+(!(d.senders||[]).length?' open':'')+'><summary class="hr-m" style="cursor:pointer;font-weight:700">Senders to search ('+(d.senders||[]).length+')</summary>'+
+      '<div class="hr-m" style="margin:6px 0">Only email from these addresses is searched. Use a full address, or @company.com for everyone at a company.</div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:6px">'+(d.senders||[]).map(x=>'<span class="hr-st" style="display:inline-flex;gap:6px;align-items:center">'+escHtml(x)+' <a href="#" style="text-decoration:none;color:var(--danger)" onclick="_poInSender(\''+ea(x)+'\',true);return false">✕</a></span>').join('')+'</div>'+
+      '<div style="display:flex;gap:6px;margin-top:8px"><input id="poSenderIn" type="email" placeholder="ordersender-prod@ansmtp.ariba.com" style="flex:1;padding:8px;border:1px solid var(--mist);border-radius:8px;font-family:var(--font-b);font-size:14px" onkeydown="if(event.key===\'Enter\')_poInSender()"><button onclick="_poInSender()" style="padding:8px 12px;border:1px solid var(--mist);border-radius:8px;background:var(--fog);font-weight:600;cursor:pointer">Add</button></div></details>'+
     '<div class="hr-m" style="margin-top:8px">Last searched: '+escHtml(_poInWhen(d.lastScan))+(_poIn.msg?' · <b>'+escHtml(_poIn.msg)+'</b>':'')+'</div></div>';
   if(!rows.length)h+='<div class="settings-note" style="padding:10px 0">No unreconciled purchase orders. Press Search to look for new ones.</div>';
   rows.forEach(o=>{
@@ -14246,6 +14250,16 @@ function _poInRender(){
   if(rec.length)h+='<details style="margin:8px 0"><summary class="hr-m" style="cursor:pointer">Recently reconciled ('+rec.length+')</summary>'+rec.map(o=>'<div class="hr-m" style="padding:4px 0">PO '+escHtml(o['PO #']||'-')+' → '+escHtml(o['Confirmed Quote #']||'')+' · '+escHtml(o['PO School']||o['Subject']||'')+'</div>').join('')+'</details>';
   h+='<div class="page-header" style="margin-top:14px"><span class="page-title" style="font-size:16px">Approved purchase orders</span></div>';
   box.innerHTML=h;
+}
+async function _poInSender(email,remove){
+  const inp=document.getElementById('poSenderIn'),v=remove?email:(inp?inp.value.trim():'');
+  if(!v)return;
+  try{
+    const r=await gasPost(Object.assign({action:'acctPoSenders',actor:SESSION.email},remove?{remove:v}:{add:v}));
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not save');
+    _poIn.data.senders=r.senders;_poInRender();
+    const d=document.querySelector('#poInbox details');if(d)d.open=true;
+  }catch(e){alert(e.message);}
 }
 async function _poInScan(){
   if(_poIn.scanning)return;

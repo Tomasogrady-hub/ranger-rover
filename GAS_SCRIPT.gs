@@ -987,6 +987,7 @@ function _doPostRoute(e) {
       case 'acctPoConfirm':             return respond(handleAcctPoConfirm(p));
       case 'acctPoDismiss':             return respond(handleAcctPoDismiss(p));
       case 'acctPoDaily':               return respond(handleAcctPoDaily(p));
+      case 'acctPoSenders':             return respond(handleAcctPoSenders(p));
       case 'createInterview':           return respond(handleCreateInterview(p));
       case 'cancelInterview':           return respond(handleCancelInterview(p));
       case 'completeInterview':         return respond(handleCompleteInterview(p));
@@ -11952,7 +11953,9 @@ function _poScan(budgetMs) {
     for (var r = 1; r < data.length; r++) { var mid = String(data[r][m['Message ID'] - 1] || ''); if (mid) seen[mid] = 1; }
     var quotes = _poQuotes(), cutoff = new Date(Date.now() - PO_DAYS * 86400000);
     var props = PropertiesService.getScriptProperties();
-    var query = (props.getProperty('po_scan_query') || PO_DEFAULT_QUERY) + ' newer_than:' + PO_DAYS + 'd';
+    var senders = _poSenders();
+    if (!senders.length) return { ok: false, error: 'Add at least one sender address first (Senders to search).' };
+    var query = 'from:(' + senders.join(' OR ') + ') has:attachment filename:pdf newer_than:' + PO_DAYS + 'd';
     var threads = GmailApp.search(query, 0, 100), rows = [], pending = 0, unread = 0, tz = Session.getScriptTimeZone();
     var approvedPos = {}; quotes.forEach(function (q) { if (q.po) approvedPos[_poNorm(q.po)] = q.id; });
     var nextId = 0;
@@ -12018,6 +12021,23 @@ function _poScan(budgetMs) {
     return { ok: true, added: rows.length, pending: pending, unreadable: unread, rematched: rematched };
   } finally { lock.releaseLock(); }
 }
+// Only emails from these senders (full addresses, or @domain.com) are searched. Kept in Script Property po_senders (JSON list).
+function _poSenders() {
+  try { var a = JSON.parse(PropertiesService.getScriptProperties().getProperty('po_senders') || '[]'); return Array.isArray(a) ? a.filter(String) : []; } catch (e) { return []; }
+}
+function handleAcctPoSenders(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var list = _poSenders(), add = String(p.add || '').trim().toLowerCase(), rem = String(p.remove || '').trim().toLowerCase();
+    if (add) {
+      if (!new RegExp('^@?[a-z0-9._%+\\-]*@?[a-z0-9.\\-]+\\.[a-z]{2,}$').test(add) || add.length > 120) return { ok: false, error: 'Enter an email address like name@company.com, or @company.com for everyone at a company.' };
+      if (list.indexOf(add) < 0) { if (list.length >= 30) return { ok: false, error: 'That is the limit of 30 addresses.' }; list.push(add); }
+    }
+    if (rem) list = list.filter(function (x) { return x !== rem; });
+    PropertiesService.getScriptProperties().setProperty('po_senders', JSON.stringify(list));
+    return { ok: true, senders: list };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
 function poDailyScan() { try { _poScan(270000); } catch (e) { Logger.log('poDailyScan failed: ' + e.message); } }
 function _poDailyOn() {
   return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'poDailyScan'; });
@@ -12040,7 +12060,7 @@ function handleAcctPoList(p) {
     rows.sort(function (a, b) { return Number(b['Received']) - Number(a['Received']); });
     var quotes = _poQuotes().filter(function (q) { return q.status !== 'Approved' && q.status !== 'Declined' && q.status !== 'Expired'; })
       .sort(function (a, b) { return a.site < b.site ? -1 : 1; });
-    return { ok: true, rows: rows, recent: recent, quotes: quotes, lastScan: PropertiesService.getScriptProperties().getProperty('po_last_scan') || '',
+    return { ok: true, rows: rows, recent: recent, quotes: quotes, senders: _poSenders(), lastScan: PropertiesService.getScriptProperties().getProperty('po_last_scan') || '',
       dailyOn: _poDailyOn(), days: PO_DAYS, url: SpreadsheetApp.openById(ACCT_ID).getUrl() + '#gid=' + sh.getSheetId() };
   } catch (e) { return { ok: false, error: e.message }; }
 }
