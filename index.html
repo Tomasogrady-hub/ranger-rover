@@ -2789,10 +2789,10 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.122';
+const APP_VERSION='v12.123';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-13 4:05 PM PT - Sub request: fixed false Dates must be today or later error (date now built from local year, month, day)';
+const BUILD_STAMP='2026-12-13 4:25 PM PT - Sub and reschedule date rows: read inputs by type, fixes false Dates must be today or later error';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -17573,6 +17573,8 @@ function _subMe(){return (SESSION&&SESSION.email||'').toLowerCase().trim();}
 function _subIsAdmin(){return !!(SESSION&&SESSION.accessLevel<=2);}
 function _subYmd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function _subToday(){return _subYmd(new Date());}
+// Read a date/start/end row by input TYPE, never by position: the global date enhancer puts an extra text box in front of the real date input
+function _subRowVals(r){const d=r.querySelector('input[type=date]'),tm=r.querySelectorAll('input[type=time]');return {date:d?d.value:'',start:tm[0]?tm[0].value:'',end:tm[1]?tm[1].value:''};}
 function _subCacheKey(){return 'rr_subs_cache_'+_subMe();}
 function _subSiteByKey(key){return _siteByKeyLoose(key);}
 function _subSiteName(key,fb){return siteNameFromKey(key,fb);}
@@ -18065,7 +18067,7 @@ function subShiftResched(id){
 function _srAddAlt(){
   const box=document.getElementById('srAlts');if(!box)return;
   const rows=box.querySelectorAll('.sub-shift'),last=rows[rows.length-1];
-  const base=last?last.querySelector('input').value:_sr.s.Date;
+  const base=last?last.querySelector('input[type=date]').value:_sr.s.Date;
   const x=new Date((base||_subToday())+'T12:00:00');
   do{x.setDate(x.getDate()+1);}while(x.getDay()===0||x.getDay()===6||_subYmd(x)===_sr.s.Date);
   box.insertAdjacentHTML('beforeend',_subShiftRow(_subYmd(x),_sr.s.Start||'',_sr.s.End||''));
@@ -18083,7 +18085,7 @@ async function _srSend(){
   const from=(document.getElementById('srFrom')||{}).value;
   const cc=[...document.querySelectorAll('#srOverlay .srCc:checked')].map(i=>i.value).filter(e=>e.toLowerCase()!==String(from).toLowerCase());
   if(!to.length){alert('Tick at least one school contact.');return;}
-  const alts=[...document.querySelectorAll('#srAlts .sub-shift')].map(r=>{const i=r.querySelectorAll('input');return {date:i[0].value,start:i[1].value,end:i[2].value};}).filter(x=>x.date);
+  const alts=[...document.querySelectorAll('#srAlts .sub-shift')].map(r=>{return _subRowVals(r);}).filter(x=>x.date);
   if(!alts.length&&!confirm('No alternative dates suggested. Send and just ask the school for a new day?'))return;
   if(!confirm('Cancel the sub call and email '+to.length+' school contact'+(to.length===1?'':'s')+' now?'))return;
   const btn=document.getElementById('srSend');if(btn){btn.disabled=true;btn.textContent='Sending…';}
@@ -18524,8 +18526,8 @@ function subAddShiftRow(boxId){
   const box=document.getElementById(boxId||'subShifts');if(!box)return;
   const rows=box.querySelectorAll('.sub-shift'),last=rows[rows.length-1];
   let d='',st='',en='';
-  if(last){const i=last.querySelectorAll('input');st=i[1].value;en=i[2].value;}
-  const lastDate=last?last.querySelector('input').value:'';
+  if(last){const v=_subRowVals(last);st=v.start;en=v.end;}
+  const lastDate=last?last.querySelector('input[type=date]').value:'';
   if(boxId==='subAltDates'){
     // suggestions: the next weekday after the last suggestion (or after the missed day)
     const missed=[...document.querySelectorAll('#subShifts .sub-shift input[type=date]')].map(i=>i.value);
@@ -18536,7 +18538,7 @@ function subAddShiftRow(boxId){
   }else d=_subNextScheduled(_subFormSite(),lastDate);
   box.insertAdjacentHTML('beforeend',_subShiftRow(d,st,en));
 }
-function _subFirstMissed(){const i=document.querySelector('#subShifts .sub-shift input');return i?i.value:'';}
+function _subFirstMissed(){const i=document.querySelector('#subShifts .sub-shift input[type=date]');return i?i.value:'';}
 function _subFillSchoolSelect(){
   const sel=document.getElementById('subSite');if(!sel)return;
   const admin=_subIsAdmin(),forEl=document.getElementById('subFor');
@@ -18571,7 +18573,7 @@ function _subResetAlts(){
   let last={};try{last=JSON.parse(localStorage.getItem('rr_sub_last_times')||'{}');}catch(e){}
   alt.innerHTML='';
   for(let i=0;i<3;i++)subAddShiftRow('subAltDates');
-  alt.querySelectorAll('.sub-shift').forEach(r=>{const i=r.querySelectorAll('input');if(!i[1].value)i[1].value=last.start||'';if(!i[2].value)i[2].value=last.end||'';});
+  alt.querySelectorAll('.sub-shift').forEach(r=>{const i=r.querySelectorAll('input[type=time]');if(i[0]&&!i[0].value)i[0].value=last.start||'';if(i[1]&&!i[1].value)i[1].value=last.end||'';});
 }
 let _subMode='sub';
 function subSetMode(m){
@@ -18622,7 +18624,7 @@ function showSubRequestForm(pre){
     const sel=document.getElementById('subSite');
     if(sel&&[...sel.options].some(o=>o.value===pre.site)){sel.value=pre.site;_subSchoolChanged();}
     const r=document.querySelector('#subShifts .sub-shift');
-    if(r&&pre.date){const ins=r.querySelectorAll('input');ins[0].value=pre.date;if(pre.start)ins[1].value=pre.start;if(pre.end)ins[2].value=pre.end;}
+    if(r&&pre.date){const di=r.querySelector('input[type=date]'),ts=r.querySelectorAll('input[type=time]');di.value=pre.date;if(pre.start&&ts[0])ts[0].value=pre.start;if(pre.end&&ts[1])ts[1].value=pre.end;}
   }
 }
 // ── Reschedule → hand off to Reach with the school's people + a draft ───────
@@ -18652,7 +18654,7 @@ function _subSchoolContactEmails(site){
 }
 async function subStartReschedule(){
   const site=_subFormSite();if(!site){alert('Pick a school.');return;}
-  const rd=boxId=>[...document.querySelectorAll('#'+boxId+' .sub-shift')].map(r=>{const i=r.querySelectorAll('input');return {date:i[0].value,start:i[1].value,end:i[2].value};}).filter(x=>x.date);
+  const rd=boxId=>[...document.querySelectorAll('#'+boxId+' .sub-shift')].map(r=>{return _subRowVals(r);}).filter(x=>x.date);
   const missed=rd('subShifts'),alts=rd('subAltDates');
   if(!missed.length){alert('Add the day you can’t make it.');return;}
   if(!alts.length&&!confirm('No alternative dates suggested. Continue and just ask the school for a new day?'))return;
@@ -18712,7 +18714,7 @@ async function submitSubRequest(){
   }
   const forEl=document.getElementById('subFor');
   const notes=(document.getElementById('subNotes')||{}).value||'';
-  const shifts=[...document.querySelectorAll('#subShifts .sub-shift')].map(r=>{const i=r.querySelectorAll('input');return {date:i[0].value,start:i[1].value,end:i[2].value};}).filter(x=>x.date);
+  const shifts=[...document.querySelectorAll('#subShifts .sub-shift')].map(r=>{return _subRowVals(r);}).filter(x=>x.date);
   if(!siteKey){alert('Pick a school.');return;}
   if(!shifts.length){alert('Add at least one date.');return;}
   const today=_subToday();
