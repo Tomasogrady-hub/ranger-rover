@@ -988,6 +988,9 @@ function _doPostRoute(e) {
       case 'acctPoDismiss':             return respond(handleAcctPoDismiss(p));
       case 'acctPoDaily':               return respond(handleAcctPoDaily(p));
       case 'acctPoSenders':             return respond(handleAcctPoSenders(p));
+      case 'acctPoDelete':              return respond(handleAcctPoDelete(p));
+      case 'acctPoRestore':             return respond(handleAcctPoRestore(p));
+      case 'acctPoInvoice':             return respond(handleAcctPoInvoice(p));
       case 'createInterview':           return respond(handleCreateInterview(p));
       case 'cancelInterview':           return respond(handleCancelInterview(p));
       case 'completeInterview':         return respond(handleCompleteInterview(p));
@@ -11462,6 +11465,13 @@ function handleAcctListRecords(p) {
       rows.push(o);
     }
     rows.reverse();
+    if (String(p.kind) !== 'invoices') {
+      try {
+        var IV = _acctSheet('Invoices'), iv = IV.getDataRange().getValues(), ih = iv[0].map(function (x) { return String(x).trim(); }), ci = ih.indexOf('Invoice #'), cl = ih.indexOf('PDF Link'), links = {};
+        for (var ir = 1; ir < iv.length; ir++) { if (ci > -1 && iv[ir][ci]) links[String(iv[ir][ci])] = cl > -1 ? String(iv[ir][cl] || '') : ''; }
+        rows.forEach(function (o) { if (o['Invoice #']) o['Invoice Link'] = links[String(o['Invoice #'])] || ''; });
+      } catch (eIv) {}
+    }
     return { ok: true, headers: h.filter(String), rows: rows.slice(0, 400), url: SpreadsheetApp.openById(ACCT_ID).getUrl() + '#gid=' + sh.getSheetId() };
   } catch (e) { return { ok: false, error: e.message }; }
 }
@@ -12066,7 +12076,7 @@ function _poDailyOn() {
 function handleAcctPoList(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   try {
-    var S = _poSheet(), sh = S.sh, m = S.m, last = _acctNextRow(sh) - 1, rows = [], recent = [];
+    var S = _poSheet(), sh = S.sh, m = S.m, last = _acctNextRow(sh) - 1, rows = [], recent = [], dismissed = [];
     if (last >= 2) {
       var v = sh.getRange(1, 1, last, Math.max(1, sh.getLastColumn())).getValues();
       for (var r = v.length - 1; r >= 1; r--) {
@@ -12075,12 +12085,13 @@ function handleAcctPoList(p) {
         if (!o['Inbox ID']) continue;
         try { o['Alternatives'] = o['Alternatives'] ? JSON.parse(o['Alternatives']) : []; } catch (e1) { o['Alternatives'] = []; }
         if (o['Status'] === 'New') rows.push(o); else if ((o['Status'] === 'Matched' || o['Status'] === 'Recorded') && recent.length < 15) recent.push(o);
+        else if (o['Status'] === 'Dismissed' && dismissed.length < 400) dismissed.push(o);
       }
     }
     rows.sort(function (a, b) { return Number(b['Received']) - Number(a['Received']); });
     var quotes = _poQuotes().filter(function (q) { return q.status !== 'Approved' && q.status !== 'Declined' && q.status !== 'Expired'; })
       .sort(function (a, b) { return a.site < b.site ? -1 : 1; });
-    return { ok: true, rows: rows, recent: recent, quotes: quotes, senders: _poSenders(), lastScan: PropertiesService.getScriptProperties().getProperty('po_last_scan') || '',
+    return { ok: true, rows: rows, recent: recent, dismissed: dismissed, quotes: quotes, senders: _poSenders(), lastScan: PropertiesService.getScriptProperties().getProperty('po_last_scan') || '',
       dailyOn: _poDailyOn(), days: PO_DAYS, url: SpreadsheetApp.openById(ACCT_ID).getUrl() + '#gid=' + sh.getSheetId() };
   } catch (e) { return { ok: false, error: e.message }; }
 }
@@ -12135,4 +12146,158 @@ function handleAcctPoDaily(p) {
     if (p.enabled === true || p.enabled === 'true') ScriptApp.newTrigger('poDailyScan').timeBased().everyDays(1).atHour(6).inTimezone('America/Los_Angeles').create();
     return { ok: true, dailyOn: _poDailyOn() };
   } catch (e) { return { ok: false, error: e.message }; }
+}
+
+// ── v12.124: delete a purchase order, restore a dismissed email, create an invoice from a purchase order ──
+// Delete: removes the PO row only. The quote stays, but loses its PO # and approval, so it shows as waiting again.
+// An email PO that was matched to this quote goes back to the unreconciled list so it is not lost.
+function handleAcctPoDelete(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var rid = String(p.id || '').trim();
+    if (!rid) return { ok: false, error: 'No purchase order given.' };
+    var P = _acctSheet('Purchase Orders and Approvals'), pm = _acctHdr(P), pr = _acctFind(P, pm, 'Record ID', rid);
+    if (!pr) return { ok: false, error: 'That purchase order was not found (it may already be deleted).' };
+    var po = _acctRowObj(P, pr, pm), q = String(po['Quote #'] || '').trim(), inv = String(po['Invoice #'] || '').trim();
+    if (inv) return { ok: false, error: 'This purchase order already has invoice ' + inv + '. Remove that invoice row in the Invoices tab first, then delete the purchase order.' };
+    var others = 0;
+    if (q) { var qcol = P.getRange(1, pm['Quote #'], P.getMaxRows(), 1).getValues(); for (var i = 1; i < qcol.length; i++) if (String(qcol[i][0]).trim() === q && (i + 1) !== pr) others++; }
+    var quote = null;
+    if (q && !others) {
+      var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), qr = _acctFind(Q, qm, 'Quote #', q);
+      if (qr) {
+        var qo = _acctRowObj(Q, qr, qm), upd = {};
+        if (qm['PO #']) upd['PO #'] = '';
+        if (String(qo['Status']) === 'Approved') {
+          upd['Status'] = qo['Sent Date'] ? 'Sent' : 'Draft';
+          if (qm['Approved Date']) upd['Approved Date'] = '';
+        }
+        _acctSet(Q, qr, qm, upd);
+        quote = _acctQuoteShape(_acctRowObj(Q, qr, qm));
+      }
+    }
+    var back = 0;
+    if (q) {
+      var S = _poSheet(), sh = S.sh, m = S.m, last = _acctNextRow(sh) - 1;
+      if (last >= 2) {
+        var v = sh.getRange(1, 1, last, Math.max(1, sh.getLastColumn())).getValues();
+        for (var r = 1; r < v.length; r++) {
+          if (String(v[r][m['Status'] - 1]) === 'Matched' && String(v[r][m['Confirmed Quote #'] - 1]).trim() === q) {
+            _acctSet(sh, r + 1, m, { 'Status': 'New', 'Confirmed Quote #': '', 'Confirmed By': '', 'Confirmed At': '' });
+            back++;
+          }
+        }
+      }
+    }
+    P.deleteRow(pr);
+    SpreadsheetApp.flush();
+    return { ok: true, quote: quote, quoteId: q, returnedToInbox: back };
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { lock.releaseLock(); }
+}
+function handleAcctPoRestore(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var S = _poSheet(), row = _acctFind(S.sh, S.m, 'Inbox ID', String(p.id || ''));
+    if (!row) return { ok: false, error: 'That email was not found.' };
+    var o = _acctRowObj(S.sh, row, S.m);
+    if (o['Status'] !== 'Dismissed') return { ok: false, error: 'That email is not in the dismissed list.' };
+    _acctSet(S.sh, row, S.m, { 'Status': 'New', 'Confirmed By': '', 'Confirmed At': '' });
+    SpreadsheetApp.flush();
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+// Invoices live in Accounting > Invoices (Program Invoices / Maker Invoices; anything else goes in Invoices itself).
+var ACCT_INV_FOLDER = '12INbIK8ZtnD2HiExHrrBmOpqw4eGyQpL';
+var ACCT_INV_SUB = { Program: '1ULfh-Q5GQWV3rzGLPXcQ3HzdF6enQFlw', Maker: '1tmhpRqjgs6HuVnmteyUs57fn5L_oEKch' };
+// The invoice template is a Google Doc in the Invoices folder (or its Program / Maker subfolders) whose name contains "template" or "form".
+// Script Property inv_template_id overrides the search. With no template found, a plain invoice document is built instead.
+function _acctInvTemplateId_() {
+  var pid = PropertiesService.getScriptProperties().getProperty('inv_template_id');
+  if (pid) return pid;
+  var ids = [ACCT_INV_FOLDER, ACCT_INV_SUB.Program, ACCT_INV_SUB.Maker], re = new RegExp('template|form', 'i');
+  for (var i = 0; i < ids.length; i++) {
+    try {
+      var it = DriveApp.getFolderById(ids[i]).getFilesByType(MimeType.GOOGLE_DOCS);
+      while (it.hasNext()) { var f = it.next(); if (re.test(f.getName())) return f.getId(); }
+    } catch (e) {}
+  }
+  return '';
+}
+function _acctInvFill_(scope, key, val) {
+  var pat = '(?i)\\{\\{\\s*' + key.split(' ').join('[ _]*') + '\\s*\\}\\}';
+  scope.replaceText(pat, String(val == null ? '' : val).replace(new RegExp('\\\\', 'g'), '\\\\').replace(new RegExp('\\$', 'g'), '\\$'));
+}
+function _acctInvDescription_(qo, q) {
+  var out = [];
+  try { _acctLines(q).forEach(function (l) { if (l.desc) out.push(String(l.desc).split(new RegExp('\\r?\\n'))[0]); }); } catch (e) {}
+  if (!out.length) {
+    var s = String(qo['Summary'] || qo['Scope'] || '').trim();
+    if (s) out.push(s.substring(0, 600));
+  }
+  return out.join('\n');
+}
+function handleAcctPoInvoice(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var rid = String(p.id || '').trim();
+    var P = _acctSheet('Purchase Orders and Approvals'), pm = _acctHdr(P), pr = rid ? _acctFind(P, pm, 'Record ID', rid) : 0;
+    if (!pr) return { ok: false, error: 'That purchase order was not found.' };
+    var po = _acctRowObj(P, pr, pm);
+    if (String(po['Invoice #'] || '').trim()) return { ok: false, error: 'Invoice ' + po['Invoice #'] + ' was already created for this purchase order.' };
+    var q = String(po['Quote #'] || '').trim(), site = String(po['Site'] || ''), cat = String(po['Category'] || '');
+    var amount = Number(String(p.amount != null && p.amount !== '' ? p.amount : po['Amount']).replace(new RegExp('[^0-9.\\-]', 'g'), ''));
+    if (!isFinite(amount) || amount <= 0) return { ok: false, error: 'Enter an invoice amount above zero.' };
+    var qo = {}, Q = _acctSheet('Quotes'), qm = _acctHdr(Q), qr = q ? _acctFind(Q, qm, 'Quote #', q) : 0;
+    if (qr) qo = _acctRowObj(Q, qr, qm);
+    var tz = Session.getScriptTimeZone(), d0 = new Date(), md = new RegExp('^(\\d{4})-(\\d{2})-(\\d{2})$').exec(String(p.invoiceDate || ''));
+    var invDate = md ? new Date(Number(md[1]), Number(md[2]) - 1, Number(md[3])) : new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
+    var terms = String(p.terms || 'Net 30').substring(0, 40), tm = new RegExp('(\\d+)').exec(terms), days = tm ? Math.min(Number(tm[1]), 365) : 30;
+    var due = new Date(invDate.getTime()); due.setDate(due.getDate() + days);
+    var I = _acctSheet('Invoices'), im = _acctHdr(I);
+    var num = String(p.number || '').trim() || _acctNext('INV', I, im, 'Invoice #');
+    if (_acctFind(I, im, 'Invoice #', num)) return { ok: false, error: 'Invoice number ' + num + ' is already used.' };
+    var folderId = ACCT_INV_SUB[cat] || ACCT_INV_FOLDER, folder = DriveApp.getFolderById(folderId);
+    var billTo = site, billEmail = String(qo['Contact Email'] || ''), desc = _acctInvDescription_(qo, q);
+    var fmt = function (d) { return Utilities.formatDate(d, tz, 'MMM d, yyyy'); };
+    var name = num + ' - ' + site, tplId = _acctInvTemplateId_(), usedTpl = false, docFile, doc;
+    if (tplId) {
+      try { docFile = DriveApp.getFileById(tplId).makeCopy(name + ' (invoice doc)', folder); doc = DocumentApp.openById(docFile.getId()); usedTpl = true; } catch (eT) { docFile = null; }
+    }
+    if (!usedTpl) {
+      doc = DocumentApp.create(name + ' (invoice doc)');
+      docFile = DriveApp.getFileById(doc.getId()); docFile.moveTo(folder);
+      var b = doc.getBody();
+      b.appendParagraph(ACCT_ORG_NAME).setHeading(DocumentApp.ParagraphHeading.HEADING2);
+      b.appendParagraph('INVOICE {{INVOICE #}}').setHeading(DocumentApp.ParagraphHeading.TITLE);
+      b.appendTable([['Invoice date', '{{INVOICE DATE}}'], ['Due date', '{{DUE DATE}}'], ['Terms', '{{TERMS}}'], ['Bill to', '{{BILL TO}}'], ['Quote #', '{{QUOTE #}}'], ['PO #', '{{PO #}}']]);
+      b.appendParagraph('');
+      b.appendParagraph('{{DESCRIPTION}}');
+      b.appendParagraph('');
+      b.appendParagraph('Amount due: {{AMOUNT}}').setBold(true);
+      b.appendParagraph('Please remit payment by the due date and include the invoice number. Questions: ' + ACCT_ORG_EMAIL).setItalic(true);
+    }
+    var body = doc.getBody(), scopes = [body];
+    try { if (doc.getHeader()) scopes.push(doc.getHeader()); } catch (eH) {}
+    try { if (doc.getFooter()) scopes.push(doc.getFooter()); } catch (eF) {}
+    var vals = { 'INVOICE #': num, 'INVOICE NUMBER': num, 'INVOICE DATE': fmt(invDate), 'DATE': fmt(invDate), 'DUE DATE': fmt(due), 'TERMS': terms,
+      'BILL TO EMAIL': billEmail, 'BILL TO': billTo, 'SITE': site, 'SCHOOL': site, 'QUOTE #': q, 'PO #': String(po['PO #'] || ''), 'AMOUNT': _acctMoney(amount),
+      'TOTAL': _acctMoney(amount), 'DESCRIPTION': desc, 'CATEGORY': cat, 'ORG': ACCT_ORG_NAME, 'NOTES': String(p.notes || '') };
+    scopes.forEach(function (sc) { Object.keys(vals).forEach(function (k) { _acctInvFill_(sc, k, vals[k]); }); });
+    doc.saveAndClose();
+    var pdfBlob = DriveApp.getFileById(docFile.getId()).getAs('application/pdf').setName(name + '.pdf');
+    var pdfFile = folder.createFile(pdfBlob);
+    _acctPut(I, _acctNextRow(I), im, {
+      'Invoice #': num, 'Invoice Date': invDate, 'Due Date': due, 'Quote #': q, 'PO #': String(po['PO #'] || ''), 'Site': site, 'Category': cat,
+      'Bill To': billTo, 'Bill To Email': billEmail, 'Amount': amount, 'Amount Paid': 0, 'Balance': amount, 'Status': 'Open', 'Terms': terms,
+      'PDF Link': pdfFile.getUrl(), 'Notes': 'Doc: ' + docFile.getUrl() + (p.notes ? ' | ' + String(p.notes) : '')
+    });
+    _acctSet(P, pr, pm, { 'Invoice #': num, 'Status': 'Invoiced' });
+    SpreadsheetApp.flush();
+    return { ok: true, invoice: num, pdf: pdfFile.getUrl(), doc: docFile.getUrl(), usedTemplate: usedTpl, folder: folder.getUrl() };
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { lock.releaseLock(); }
 }
