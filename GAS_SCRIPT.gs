@@ -12290,12 +12290,14 @@ function handleAcctPoInvoice(p) {
     doc.saveAndClose();
     var pdfBlob = DriveApp.getFileById(docFile.getId()).getAs('application/pdf').setName(name + '.pdf');
     var pdfFile = folder.createFile(pdfBlob);
+    try {
     _acctPut(I, _acctNextRow(I), im, {
       'Invoice #': num, 'Invoice Date': invDate, 'Due Date': due, 'Quote #': q, 'PO #': String(po['PO #'] || ''), 'Site': site, 'Category': cat,
-      'Bill To': billTo, 'Bill To Email': billEmail, 'Amount': amount, 'Amount Paid': 0, 'Balance': amount, 'Status': 'Open', 'Terms': terms,
+      'Bill To': billTo, 'Bill To Email': billEmail, 'Amount': amount, 'Amount Paid': 0, 'Balance': amount, 'Status': 'Sent', 'Terms': terms,
       'PDF Link': pdfFile.getUrl(), 'Notes': 'Doc: ' + docFile.getUrl() + (p.notes ? ' | ' + String(p.notes) : '')
     });
     _acctSet(P, pr, pm, { 'Invoice #': num, 'Status': 'Invoiced' });
+    } catch (eW) { try { pdfFile.setTrashed(true); docFile.setTrashed(true); } catch (eX) {} throw eW; }
     SpreadsheetApp.flush();
     return { ok: true, invoice: num, pdf: pdfFile.getUrl(), doc: docFile.getUrl(), usedTemplate: usedTpl, folder: folder.getUrl() };
   } catch (e) { return { ok: false, error: e.message }; }
