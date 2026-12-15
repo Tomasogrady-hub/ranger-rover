@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.126 -->
+<!-- v12.127 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1495,6 +1495,8 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
       <span class="page-count" id="quotesCount"></span>
     </div>
     <div class="ops-tree-host"></div>
+    <div id="qtActaRow" style="padding:6px 16px 8px"><button type="button" id="qtActa" class="settings-btn" style="margin:0;width:auto;padding:8px 18px;letter-spacing:.14em" onclick="qtActaToggle()">ACTA ▾</button></div>
+    <div id="qtActaBox" style="display:none">
     <div id="qtTopRow" style="padding:0 16px 8px;display:flex;gap:8px;align-items:center">
       <input id="qtSearch" type="search" placeholder="Search quotes…" autocomplete="off" oninput="renderQuotes()"
         style="flex:1;min-width:0;padding:12px 14px;background:var(--fog);border:1px solid transparent;border-radius:var(--r-sm);font-family:var(--font-b);font-size:17px;color:var(--ink);outline:none">
@@ -1523,6 +1525,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
       </div>
     </div>
     <div id="qtFilterNote" class="sub-meta" style="padding:0 16px 10px"></div>
+    </div>
     <div id="qtAddBox" style="display:none;padding:0 16px 12px"></div>
     <div id="qtList" style="padding:0 16px 28px"><div class="spinner"></div></div>
   </div>
@@ -2799,10 +2802,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.126';
+const APP_VERSION='v12.127';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-14 8:40 PM PT - Create invoice fix: invoice status Sent to match the sheet list';
+const BUILD_STAMP='2026-12-14 8:50 PM PT - Quotes: search, filters, detail and buttons tucked under ACTA';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4595,8 +4598,18 @@ function initQuotes(){
   if(!_qtCanUse()){const el=document.getElementById('qtList');if(el)el.innerHTML='<div class="sub-meta" style="padding:14px 0;text-align:center">Quotes are for access levels 1-2.</div>';return;}
   renderQuotes();loadQuotes();
 }
+let _qtActaOpen=false;
+function qtActaToggle(){_qtActaOpen=!_qtActaOpen;_qtActaSync();}
+function _qtActaSync(){
+  const b=document.getElementById('qtActa'),box=document.getElementById('qtActaBox');if(!b||!box)return;
+  const g=id=>((document.getElementById(id)||{}).value||'');
+  const on=!!(g('qtSearch').trim()||g('qtStatusF')||g('qtTypeF')||(g('qtSort')&&g('qtSort')!=='new'));
+  box.style.display=_qtActaOpen?'block':'none';
+  b.innerHTML='ACTA '+(_qtActaOpen?'▴':'▾')+(on?' <span style="color:#f0b84a">●</span>':'');
+}
 function renderQuotes(){
   const el=document.getElementById('qtList');if(!el||!_qtCanUse())return;
+  _qtActaSync();
   const g=id=>((document.getElementById(id)||{}).value||'');
   const q=g('qtSearch').trim().toLowerCase(),sort=g('qtSort')||'new',sFil=g('qtStatusF'),tFil=g('qtTypeF');
   let rows=_qtQuotes.filter(x=>(!sFil||(sFil==='__open__'?(x.status==='Draft'||x.status==='Sent'):x.status===sFil))&&(!tFil||x.category===tFil)&&(!q||(x.id+' '+x.site+' '+x.contactName+' '+x.contactEmail+' '+x.scope+' '+x.po).toLowerCase().indexOf(q)>-1));
@@ -4615,6 +4628,7 @@ function renderQuotes(){
   if(!rows.length){el.innerHTML='<div class="sub-meta" style="padding:14px 0;text-align:center">Nothing matches.</div>';return;}
   _qtViewSync();
   el.innerHTML=rows.map(_qtCardHtml).join('');
+  _qtActaSync();
 }
 function _qtCardHtml(x){
   if(_qtView==='simple'&&!_qtOpen[x.id]){
@@ -5198,7 +5212,7 @@ function qtNewToggle(show,edit){
   }
   b.style.display=open?'block':'none';
   [document.querySelector('#tab-quotes .page-header'),document.querySelector('#tab-quotes .ops-tree-host')].forEach(el=>{if(el)el.style.display=open?'none':'';});
-  ['qtTopRow','qtActRow','qtFilterRow','qtDD','qtFilterNote','qtList'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=open?'none':(id==='qtTopRow'||id==='qtActRow'||id==='qtFilterRow'?'flex':'');});
+  ['qtActaRow','qtTopRow','qtActRow','qtFilterRow','qtDD','qtFilterNote','qtList'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=open?'none':(id==='qtTopRow'||id==='qtActRow'||id==='qtFilterRow'?'flex':'');});
   if(open)window.scrollTo&&(()=>{try{b.scrollIntoView({block:'start'});}catch(e){}})();
   if(open&&!_qtQItems.length)loadQuotes();
   if(open&&!isEdit&&!_qtMulti)setTimeout(()=>{const n=document.getElementById('qtNSite');if(n)n.focus();},50);
