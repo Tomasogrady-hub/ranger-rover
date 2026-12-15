@@ -12084,7 +12084,7 @@ function handleAcctPoList(p) {
         for (var k in m) { var x = v[r][m[k] - 1]; o[k] = x instanceof Date ? x.getTime() : (x === null || x === undefined ? '' : x); }
         if (!o['Inbox ID']) continue;
         try { o['Alternatives'] = o['Alternatives'] ? JSON.parse(o['Alternatives']) : []; } catch (e1) { o['Alternatives'] = []; }
-        if (o['Status'] === 'New') rows.push(o); else if ((o['Status'] === 'Matched' || o['Status'] === 'Recorded') && recent.length < 15) recent.push(o);
+        if (o['Status'] === 'New') rows.push(o); else if ((o['Status'] === 'Matched' || o['Status'] === 'Recorded') && recent.length < 60) recent.push(o);
         else if (o['Status'] === 'Dismissed' && dismissed.length < 400) dismissed.push(o);
       }
     }
