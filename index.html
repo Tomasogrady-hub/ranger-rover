@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.129 -->
+<!-- v12.130 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2802,10 +2802,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.129';
+const APP_VERSION='v12.130';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-15 9:55 AM PT - Maker quote: Total price / Item pricing toggle, PDF shows item prices; forms button for Levels 1-2';
+const BUILD_STAMP='2026-12-15 10:40 AM PT - Chores: Ranger option, Reach about this chore, one email to all; Quotes, Purchase Orders and Invoices share ACTA, filters and Simple default';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4071,6 +4071,7 @@ function _choreMenuOpen(id,btn){
   m.innerHTML=`<button type="button" class="chm-i" onclick="document.getElementById('chmImp').classList.toggle('open')">Importance <span class="chm-cur">${imp||'–'}</span> ▸</button>
     <div class="chm-imp" id="chmImp">${impBtns}</div>
     <button type="button" class="chm-i" onclick="_choreMenuClose();closeChore('${ea(id)}','${ea(desc.replace(/'/g,"\\'"))}')">✓ Mark as complete</button>
+    <button type="button" class="chm-i" onclick="_choreMenuClose();choreReach('${ea(id)}')">📡 Reach about this chore</button>
     <button type="button" class="chm-i" onclick="_choreMenuClose();showReassignChore('${ea(id)}','${ea(site.replace(/'/g,"\\'"))}')">↩ Reassign</button>
     <button type="button" class="chm-i chm-del" onclick="_choreMenuClose();deleteChoreFromDetail('${ea(id)}','${ea(desc.replace(/'/g,"\\'"))}')">🗑 Delete</button>`;
   document.body.appendChild(m);
@@ -4562,12 +4563,12 @@ function _opsResponseDropdown(id,current){
 const QT_CK='rr_quotes_v1';
 let _qtItems=[],_qtQuotes=[];try{const _c=JSON.parse(localStorage.getItem(QT_CK)||'{}');_qtItems=_c.items||[];_qtQuotes=_c.quotes||[];}catch(e){_qtItems=[];_qtQuotes=[];}
 let _qtLoading=null,_qtOpen={},_qtLines={};
-let _qtView='summary';try{const _v=localStorage.getItem('rr_qt_view');if(_v==='simple'||_v==='detailed')_qtView=_v;}catch(e){}
+let _qtView='simple';try{const _v=localStorage.getItem('rr_qt_view');if(_v==='simple'||_v==='summary'||_v==='detailed')_qtView=_v;}catch(e){}
 function _qtViewSync(){
   const l={simple:'Simple',summary:'Summary',detailed:'Detailed'}[_qtView];
   const v=document.getElementById('qtDDdetailV');if(v)v.textContent=l;
   document.querySelectorAll('#qtDD .dd-opt').forEach(b=>b.classList.toggle('active',b.dataset.v===_qtView));
-  const b=document.querySelector('#qtDD .dd-btn');if(b)b.classList.toggle('on',_qtView!=='summary');
+  const b=document.querySelector('#qtDD .dd-btn');if(b)b.classList.toggle('on',_qtView!=='simple');
 }
 function setQtView(m){_qtView=m;try{localStorage.setItem('rr_qt_view',m);}catch(e){}closeDD('qtDD');_qtViewSync();renderQuotes();}
 function _qtCanUse(){return !!(SESSION&&Number(SESSION.accessLevel)<=2&&!SESSION.l25);}
@@ -6949,6 +6950,7 @@ function renderChoreDetail(c,editMode){
       </div>
       <div class="detail-ctas">
         ${SESSION&&id?`<button class="dcta filled" onclick="renderChoreDetail(window._currentChore,true)">✏ Edit</button>`:''}
+        ${SESSION&&id&&isOpen&&Number(SESSION.accessLevel)<=2?`<button class="dcta" onclick="choreReach('${ea(id)}')">📡 Reach about this chore</button>`:''}
         ${SESSION&&id&&isOpen?`<button class="dcta" onclick="closeChoreFromDetail('${ea(id)}','${ea(task)}')" style="border-color:var(--sage);color:var(--sage)">✓ Mark as Closed</button>`:''}
         ${SESSION&&id?`<button class="dcta" onclick="deleteChoreFromDetail('${ea(id)}','${ea(task)}')" style="border-color:var(--danger);color:var(--danger)">🗑 Delete</button>`:''}
         ${canEdit()&&id?`<button class="dcta" onclick="showReassignChore('${ea(id)}','${ea(site)}');closeDetail()">↩ Reassign</button>`:''}
@@ -7355,34 +7357,50 @@ async function saveChoreEdit(choreId){
 
 
 /* v12.101: closing a chore offers a quick "this chore has been closed" email, sent through the Reach mail system */
-function _choreCloseWho(c){
-  const me=String(SESSION&&SESSION.email||'').toLowerCase(),seen={},out=[];
-  [['Asked by',c['Asked by']||c.AskedBy],['Assigned to',c['Assigned to']||c.AssignedTo]].forEach(x=>{
-    const e=String(x[1]||'').trim().toLowerCase();
-    if(!e||e===me||seen[e]||!/^[^@\s]+@[^@\s]+$/.test(e))return;
-    seen[e]=1;const h=gh(e);out.push({email:e,name:h?fullName(h):e,role:x[0]});
-  });
+function _choreSite(c){
+  const sk=String(c&&(c.Site||c.site)||'').trim();if(!sk)return null;
+  return (DATA.sites||[]).find(x=>String(x.Key||x.key||'')===sk||String(sf(x,'Name','name')).trim().toLowerCase()===sk.toLowerCase())||null;
+}
+function _choreResolve(raw){
+  raw=String(raw||'').trim();if(!raw)return null;
+  let e='',h=null;
+  if(raw.indexOf('@')>-1){e=raw.toLowerCase();h=gh(e);}
+  else{h=(DATA.humans||[]).find(p=>(fullName(p)||'').toLowerCase()===raw.toLowerCase());e=h?String(h.Email||h.email||'').trim().toLowerCase():'';}
+  if(!e||!/^[^@\s]+@[^@\s]+$/.test(e))return null;
+  return {email:e,name:h?fullName(h):e};
+}
+function _choreSiteFolk(c,fields){
+  const site=_choreSite(c),out=[];if(!site)return out;
+  fields.forEach(f=>String(site[f[0]]||'').split(new RegExp('[,\\n]+')).forEach(raw=>{const q=_choreResolve(raw);if(q)out.push({email:q.email,name:q.name,role:f[1]});}));
   return out;
 }
-function _choreSchoolPeople(c){
-  // Everyone named on the school's contact columns (rangers, principal, SAA, main contacts, plant manager, teachers, ...), minus the people already offered
-  const out=[];if(!c)return out;
-  const sk=String(c.Site||c.site||'').trim();if(!sk)return out;
-  const site=(DATA.sites||[]).find(s=>String(s.Key||s.key||'')===sk||String(sf(s,'Name','name')).trim().toLowerCase()===sk.toLowerCase());
-  if(!site)return out;
-  const me=String(SESSION&&SESSION.email||'').toLowerCase(),seen={};
-  _choreCloseWho(c).forEach(w=>{seen[w.email]=1;});seen[me]=1;
-  SCHOOL_REACH_FIELDS.forEach(f=>{
-    String(site[f[0]]||'').split(new RegExp('[,\\n]+')).forEach(raw=>{
-      raw=raw.trim();if(!raw)return;
-      let e='',h=null;
-      if(raw.indexOf('@')>-1){e=raw.toLowerCase();h=gh(e);}
-      else{h=(DATA.humans||[]).find(p=>(fullName(p)||'').toLowerCase()===raw.toLowerCase());e=h?String(h.Email||h.email||'').trim().toLowerCase():'';}
-      if(!e||seen[e]||!/^[^@\s]+@[^@\s]+$/.test(e))return;
-      seen[e]=1;out.push({email:e,name:h?fullName(h):e,role:f[1]});
-    });
+// People offered for a chore: who asked, who it is assigned to, and (Levels 1-2) the school's Rangers. Everyone except the person using the app.
+function _choreCloseWho(c){
+  const me=String(SESSION&&SESSION.email||'').toLowerCase(),seen={},out=[];
+  const add=(e,name,role)=>{e=String(e||'').trim().toLowerCase();if(!e||e===me||seen[e])return;seen[e]=1;out.push({email:e,name:name||e,role:role});};
+  [['Asked by',c['Asked by']||c.AskedBy],['Assigned to',c['Assigned to']||c.AssignedTo]].forEach(x=>{
+    const q=_choreResolve(x[1]);if(q)add(q.email,(gh(q.email)?fullName(gh(q.email)):q.email),x[0]);
   });
+  if(SESSION&&Number(SESSION.accessLevel)<=2)_choreSiteFolk(c,[['Ranger 1','Ranger'],['Ranger 2','Ranger'],['Garden Keeper','Garden Keeper']]).forEach(x=>add(x.email,x.name,x.role));
   return out;
+}
+// Everyone else named on the school's contact columns (Levels 1-2 only)
+function _choreSchoolPeople(c){
+  const out=[];if(!c||!SESSION||Number(SESSION.accessLevel)>2)return out;
+  const me=String(SESSION.email||'').toLowerCase(),seen={};seen[me]=1;
+  _choreCloseWho(c).forEach(w=>{seen[w.email]=1;});
+  _choreSiteFolk(c,SCHOOL_REACH_FIELDS).forEach(x=>{if(seen[x.email])return;seen[x.email]=1;out.push(x);});
+  return out;
+}
+function _choreGreet(list){
+  const f=x=>String(x.name||x.email).split(' ')[0];
+  return list.length===1?'Hi '+f(list[0])+',':list.length===2?'Hi '+f(list[0])+' and '+f(list[1])+',':'Hi all,';
+}
+// One email addressed to everyone chosen (not one email each)
+async function _choreSendOne(list,subj,body,category){
+  const r=await gasPost({action:'sendMailMerge',messages:[{to:list.map(x=>x.email).join(', '),subject:subj,body:body}],cc:'',bcc:'',fromEmail:SESSION.email,category:category||'',mode:'email_together',templateSubject:subj,templateMessage:body});
+  if(r&&r.ok===false)throw new Error(r.error||'Send failed');
+  if(r&&!r.sent&&r.errors&&r.errors.length)throw new Error(String(r.errors[0]));
 }
 function _choreClosePick(c,description){
   return new Promise(res=>{
@@ -7391,7 +7409,7 @@ function _choreClosePick(c,description){
     const row=(w,cls)=>'<label style="display:flex;gap:8px;align-items:center;font-size:14px;padding:3px 0"><input type="checkbox" class="'+cls+'" data-e="'+ea(w.email)+'" data-n="'+ea(w.name)+'"> <span>'+escHtml(w.name)+' <span style="color:var(--stone);font-size:12px">('+escHtml(w.role)+')</span></span></label>';
     const d=document.createElement('div');d.id='rrChClose';d.className='rr-notice-ov';
     d.innerHTML='<div class="rr-notice" style="max-height:88vh;overflow:auto"><div class="rr-notice-t">Mark as closed?</div><div class="rr-notice-m">'+escHtml(String(description||'').slice(0,80))+'</div>'+
-      '<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--fog,#f3f1ea)"><div style="font-size:13px;font-weight:600;margin-bottom:4px">✉ Also email that it has been closed</div>'+
+      '<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--fog,#f3f1ea)"><div style="font-size:13px;font-weight:600;margin-bottom:4px">✉ Also email that it has been closed (one email to everyone you tick)</div>'+
         (who.length?who.map(w=>row(w,'rcc-em')).join(''):'<div class="sub-meta" style="margin:0 0 4px">No one else is on this chore.</div>')+
         (more.length?'<details style="margin-top:6px"><summary style="font-size:13px;font-weight:600;cursor:pointer;padding:4px 0">➕ Others at this school ('+more.length+')</summary><div style="max-height:170px;overflow:auto;margin-top:4px">'+more.map(w=>row(w,'rcc-em')).join('')+'</div></details>':'')+
         '<label style="display:block;font-size:12px;font-weight:600;margin:8px 0 3px;color:var(--stone)">Add a sentence to the email (optional)</label>'+
@@ -7411,13 +7429,43 @@ async function _choreCloseMail(c,description,emails,note){
     const me=gh(SESSION.email),meName=me?fullName(me):SESSION.email,site=c?(c.Site||c.site||''):'',task=String(description||(c&&(c.Task||c.task))||'').trim();
     const siteNm=site?(siteNameFromKey(site)||site):'';
     const subj='Chore closed'+(siteNm?' - '+siteNm:'');
-    const extra=note?'\n\n'+note:'';
-    const messages=emails.map(x=>({to:x.email,subject:subj,body:'Hi '+String(x.name||'').split(' ')[0]+',\n\nThis chore has been closed:\n\n'+task+(siteNm?'\n('+siteNm+')':'')+extra+'\n\nThank you,\n'+meName+'\nEnrich LA'}));
-    const r=await gasPost({action:'sendMailMerge',messages:messages,cc:'',bcc:'',fromEmail:SESSION.email,category:'',mode:'email_individual',templateSubject:subj,templateMessage:messages[0].body});
-    if(r&&r.ok===false)throw new Error(r.error||'Send failed');
-    if(r&&!r.sent&&r.errors&&r.errors.length)throw new Error(String(r.errors[0]));
+    const body=_choreGreet(emails)+'\n\nThis chore has been closed:\n\n'+task+(siteNm?'\n('+siteNm+')':'')+(note?'\n\n'+note:'')+'\n\nThank you,\n'+meName+'\nEnrich LA';
+    await _choreSendOne(emails,subj,body,'');
     showToast('✉ Closed-chore email sent to '+emails.map(x=>String(x.name||x.email).split(' ')[0]).join(', '));
   }catch(e){showSaveToast('⚠ Chore closed, but the email was not sent: '+e.message);}
+}
+// "Reach about this chore": ask or tell people about a chore in ONE email to everyone ticked
+function choreReach(id){
+  const c=(DATA.chores||[]).find(x=>String(x.ID||x.id)===String(id));if(!c)return;
+  if(!SESSION||Number(SESSION.accessLevel)>2){showToast('Not available at your access level');return;}
+  const old=document.getElementById('rrChReach');if(old)old.remove();
+  const task=String(c.Task||c.task||'').trim(),site=siteNameFromKey(c.Site||c.site||'')||'';
+  const who=_choreCloseWho(c),more=_choreSchoolPeople(c);
+  const row=(w,on)=>'<label style="display:flex;gap:8px;align-items:center;font-size:14px;padding:3px 0"><input type="checkbox" class="rcr-em" data-e="'+ea(w.email)+'" data-n="'+ea(w.name)+'"'+(on?' checked':'')+'> <span>'+escHtml(w.name)+' <span style="color:var(--stone);font-size:12px">('+escHtml(w.role)+')</span></span></label>';
+  const d=document.createElement('div');d.id='rrChReach';d.className='rr-notice-ov';
+  d.innerHTML='<div class="rr-notice" style="max-height:88vh;overflow:auto"><div class="rr-notice-t">📡 Reach about this chore</div><div class="rr-notice-m">'+escHtml((task+(site?' ('+site+')':'')).slice(0,120))+'</div>'+
+    '<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--fog,#f3f1ea)"><div style="font-size:13px;font-weight:600;margin-bottom:4px">To (one email to everyone you tick)</div>'+
+    (who.length?who.map(w=>row(w,w.role==='Asked by'||w.role==='Assigned to')).join(''):'<div class="sub-meta" style="margin:0 0 4px">No one else is on this chore.</div>')+
+    (more.length?'<details style="margin-top:6px"><summary style="font-size:13px;font-weight:600;cursor:pointer;padding:4px 0">➕ Others at this school ('+more.length+')</summary><div style="max-height:170px;overflow:auto;margin-top:4px">'+more.map(w=>row(w,false)).join('')+'</div></details>':'')+
+    '<label style="display:block;font-size:12px;font-weight:600;margin:8px 0 3px;color:var(--stone)">Your message</label><textarea id="rcrMsg" class="edit-input" rows="4" maxlength="1500" style="width:100%" placeholder="e.g. Can you tell me when this can be done?"></textarea></div>'+
+    '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="rr-notice-b" data-y="1">Send email</button><button type="button" class="rr-notice-b" data-y="0" style="background:var(--mist);color:var(--ink)">Cancel</button></div></div>';
+  d.addEventListener('click',async e=>{
+    const b=e.target.closest?e.target.closest('button'):null;if(!b&&e.target!==d)return;
+    if(!b||b.dataset.y!=='1'){d.remove();return;}
+    const list=[].slice.call(d.querySelectorAll('.rcr-em')).filter(x=>x.checked).map(x=>({email:x.dataset.e,name:x.dataset.n}));
+    const msg=String((d.querySelector('#rcrMsg')||{}).value||'').trim();
+    if(!list.length){showSaveToast('Tick at least one person');return;}
+    if(!msg){showSaveToast('Write a short message');return;}
+    b.disabled=true;b.textContent='Sending…';
+    try{
+      const me=gh(SESSION.email),meName=me?fullName(me):SESSION.email;
+      const subj='About a chore'+(site?' - '+site:'');
+      const body=_choreGreet(list)+'\n\nAbout this chore:\n'+task+(site?'\n('+site+')':'')+'\n\n'+msg+'\n\nThank you,\n'+meName+'\nEnrich LA';
+      await _choreSendOne(list,subj,body,'Chore');
+      d.remove();showToast('✉ Sent to '+list.map(x=>String(x.name||x.email).split(' ')[0]).join(', '));
+    }catch(err){b.disabled=false;b.textContent='Send email';showSaveToast('⚠ Not sent: '+err.message);}
+  });
+  document.body.appendChild(d);
 }
 async function closeChoreFromDetail(choreId,description){
   const c=DATA.chores.find(x=>(x.ID||x.id)===choreId);
@@ -14311,6 +14359,7 @@ async function _acctRecOpen(kind,force){
 }
 function _acctRecRender(kind){
   if(kind==='po'){_poPageRender();return;}
+  if(kind==='inv'){_invPageRender();return;}
   const body=document.getElementById(kind==='po'?'poBody':'invBody'),r=_acctRec[kind];if(!body||!r)return;
   const po=kind==='po',rows=r.rows||[];
   const cnt=document.getElementById(po?'poCount':'invCount');if(cnt)cnt.textContent=rows.length+' total';
@@ -14344,6 +14393,75 @@ function _poRecCard(o,detailed,coll){
       (inv?(/^https?:/.test(il)?'<a target="_blank" href="'+ea(il)+'">Open invoice ↗</a>':''):'<button onclick="_poInvOpen(\''+ea(rid)+'\')">🧾 Create invoice</button>')+
       (/^https?:/.test(link)?'<a target="_blank" href="'+ea(link)+'">Open PO email ↗</a>':'')+
       '<button style="color:var(--danger)" onclick="_poDelete(\''+ea(rid)+'\')">🗑 Delete</button>'+(coll?'<button onclick="_poTog(\''+ea(coll)+'\')">▴ Collapse</button>':'')+'</div></div>';
+}
+/* ── ACTA (v12.130): the Quotes, Purchase Orders and Invoices pages share one tucked-away control panel (search, sort, filters, detail) ── */
+const _acctActaOpen={po:false,inv:false};
+const _acctActaOn={po:()=>!!(String(_poUi.q||'').trim()||_poUi.st||_poUi.cat||(_poUi.sort&&_poUi.sort!=='new')),inv:()=>!!(String(_invUi.q||'').trim()||_invUi.st||_invUi.cat||(_invUi.sort&&_invUi.sort!=='new'))};
+function _acctActaHtml(k,inner){
+  return '<div style="padding:0 0 8px"><button type="button" id="'+k+'Acta" class="settings-btn" style="margin:0;width:auto;padding:8px 18px;letter-spacing:.14em" onclick="_acctActaTog(\''+k+'\')">ACTA '+(_acctActaOpen[k]?'▴':'▾')+(_acctActaOn[k]()?' <span style="color:#f0b84a">●</span>':'')+'</button></div><div id="'+k+'ActaBox" style="display:'+(_acctActaOpen[k]?'block':'none')+'">'+inner+'</div>';
+}
+function _acctActaTog(k){_acctActaOpen[k]=!_acctActaOpen[k];_acctActaSync(k);}
+function _acctActaSync(k){
+  const b=document.getElementById(k+'Acta'),box=document.getElementById(k+'ActaBox');if(!b||!box)return;
+  box.style.display=_acctActaOpen[k]?'block':'none';
+  b.innerHTML='ACTA '+(_acctActaOpen[k]?'▴':'▾')+(_acctActaOn[k]()?' <span style="color:#f0b84a">●</span>':'');
+}
+/* ── Invoices page: same Sort / Status / Type / Detail as Quotes and Purchase Orders, one line per invoice by default ── */
+const _invUi={q:'',sort:'new',st:'',cat:'',open:{}};
+let _invView='simple';try{const _v=localStorage.getItem('rr_inv_view');if(_v==='summary'||_v==='detailed'||_v==='simple')_invView=_v;}catch(e){}
+function _invSetView(m){_invView=m;try{localStorage.setItem('rr_inv_view',m);}catch(e){}_invUi.open={};_invPageRender();}
+function _invTog(k){_invUi.open[k]=!_invUi.open[k];_invListRender();}
+function _invNum(v){const n=Number(String(v==null?'':v).replace(/[^0-9.\-]/g,''));return isNaN(n)?0:n;}
+function _invBal(o){return String(o['Balance']==null?'':o['Balance'])!==''?_invNum(o['Balance']):(_invNum(o['Amount'])-_invNum(o['Amount Paid']));}
+function _invOverdue(o){const d=_poTime(o['Due Date']);return _invBal(o)>0.005&&d>0&&d<Date.now()-864e5;}
+function _invSimpleRow(key,lead,title,pill,amt){
+  return '<div class="ranger-simple-row" onclick="_invTog(\''+ea(key)+'\')" style="display:flex;align-items:center;gap:8px;padding:12px 4px;white-space:nowrap"><span style="flex:0 0 auto;font-size:12px;font-weight:600;color:var(--silver)">'+escHtml(lead)+'</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">'+escHtml(title)+'</span>'+pill+'<span style="flex:0 0 auto;font-size:14px;font-weight:700;min-width:74px;text-align:right">'+escHtml(amt)+'</span></div>';
+}
+function _invDDhtml(){
+  const L={simple:'Simple',summary:'Summary',detailed:'Detailed'};
+  return '<div class="ddwrap" id="invDD" style="padding:4px 16px 0 0"><div class="ddbar"><button type="button" class="dd-btn'+(_invView!=='simple'?' on':'')+'" data-dd="detail" onclick="toggleDD(\'invDD\',\'detail\')"><span class="dd-k">Detail</span><span class="dd-v">'+L[_invView]+'</span></button></div><div class="dd-panel" data-dd="detail"><div class="dd-opts dd-opts-row">'+
+    ['simple','summary','detailed'].map(k=>'<button type="button" class="dd-opt'+(_invView===k?' active':'')+'" data-v="'+k+'" onclick="_invSetView(\''+k+'\')">'+L[k]+(k==='simple'?' (one line)':'')+'</button>').join('')+'</div></div></div>';
+}
+function _invPageRender(){
+  const body=document.getElementById('invBody'),r=_acctRec.inv;if(!body||!r)return;
+  const cnt=document.getElementById('invCount');if(cnt)cnt.textContent=(r.rows||[]).length+' total';
+  const onch="_invUi.sort=document.getElementById('invSort').value;_invUi.st=document.getElementById('invStF').value;_invUi.cat=document.getElementById('invCatF').value;_invListRender()";
+  const ctl='<div style="padding:0 0 8px"><input id="invQ" type="search" value="'+ea(_invUi.q)+'" placeholder="Search invoices…" autocomplete="off" oninput="_invUi.q=this.value;_invListRender()" style="width:100%;box-sizing:border-box;padding:12px 14px;background:var(--fog);border:1px solid transparent;border-radius:var(--r-sm);font-family:var(--font-b);font-size:17px;color:var(--ink);outline:none"></div>'+
+    '<div class="hr-btns" style="margin:0 0 8px"><button onclick="_acctRecOpen(\'inv\',true)">↻ Refresh</button>'+(r.url?'<a target="_blank" href="'+ea(r.url)+'">Open sheet ↗</a>':'')+'</div>'+
+    '<div style="display:flex;gap:8px;padding:0 0 4px">'+_poSel('invSort',_invUi.sort,[['new','Sort: Newest'],['old','Sort: Oldest'],['site','Sort: School A–Z'],['amt','Sort: Amount (high first)']],onch)+
+    _poSel('invStF',_invUi.st,[['','All statuses'],['unpaid','Unpaid'],['overdue','Overdue'],['paid','Paid']],onch)+
+    _poSel('invCatF',_invUi.cat,[['','All types'],['Program','Program'],['Maker','Maker'],['Miscellaneous','Miscellaneous']],onch)+'</div>'+_invDDhtml()+'<div id="invNote" class="sub-meta" style="padding:6px 0 8px"></div>';
+  body.innerHTML=_acctActaHtml('inv',ctl)+'<div id="invList"></div>';
+  _invListRender();
+}
+function _invCard(o,detailed,coll){
+  const st=String(o['Status']||''),link=String(o['PDF Link']||''),bal=_invBal(o),paid=bal<=0.005&&_invNum(o['Amount'])>0;
+  const meta=[o['Category'],o['Invoice Date']?'Issued '+o['Invoice Date']:'',o['Due Date']?'Due '+o['Due Date']:''].filter(Boolean);
+  return '<div class="hr-card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0"><div class="hr-t">'+escHtml(o['Site']||'(no school)')+'</div>'+
+    '<div class="hr-m" style="font-weight:600">Invoice '+escHtml(o['Invoice #']||'-')+(o['Quote #']?' · Quote '+escHtml(o['Quote #']):'')+(o['PO #']?' · PO '+escHtml(o['PO #']):'')+'</div>'+
+    '<div class="hr-m">'+escHtml(meta.join(' · '))+'</div></div>'+
+    '<div style="text-align:right"><div style="font-weight:700;font-size:16px">'+escHtml(_acctMoney(o['Amount']))+'</div>'+((st||paid)?'<span class="hr-st'+((paid||/paid/i.test(st))?'':' pause')+'">'+escHtml(paid?'Paid':(_invOverdue(o)?'Overdue':st))+'</span>':'')+'</div></div>'+
+    ((o['Balance']!==''&&o['Balance']!=null)||(o['Amount Paid']!==''&&o['Amount Paid']!=null)?'<div class="hr-m" style="margin-top:6px">Paid '+escHtml(_acctMoney(o['Amount Paid'])||'$0.00')+' · Balance '+escHtml(_acctMoney(o['Balance'])||'$0.00')+'</div>':'')+
+    (detailed?'<div class="hr-m" style="margin-top:6px">'+escHtml(['Bill to: '+(o['Bill To']||'-'),o['Bill To Email']||'','Terms: '+(o['Terms']||'-')].filter(Boolean).join(' · '))+'</div>':'')+
+    (o['Notes']?'<div class="hr-m" style="margin-top:6px">'+escHtml(o['Notes'])+'</div>':'')+
+    '<div class="hr-btns">'+(/^https?:/.test(link)?'<a target="_blank" href="'+ea(link)+'">Open invoice ↗</a>':'')+(coll?'<button onclick="_invTog(\''+ea(coll)+'\')">▴ Collapse</button>':'')+'</div></div>';
+}
+function _invListRender(){
+  const el=document.getElementById('invList'),r=_acctRec.inv;if(!el||!r)return;
+  _acctActaSync('inv');
+  const all=r.rows||[],q=String(_invUi.q||'').toLowerCase().trim(),sort=_invUi.sort,simple=_invView==='simple',note=document.getElementById('invNote');
+  let rows=all.filter(o=>(!_invUi.cat||String(o['Category'])===_invUi.cat)&&(!_invUi.st||(_invUi.st==='paid'?_invBal(o)<=0.005:_invUi.st==='unpaid'?_invBal(o)>0.005:_invOverdue(o)))&&(!q||[o['Invoice #'],o['Site'],o['Quote #'],o['PO #'],o['Bill To'],o['Notes'],o['Status'],o['Category']].join(' ').toLowerCase().indexOf(q)>-1));
+  const tm=o=>_poTime(o['Invoice Date']);
+  rows.sort({new:(a,b)=>tm(b)-tm(a),old:(a,b)=>tm(a)-tm(b),site:(a,b)=>String(a['Site']).localeCompare(String(b['Site'])),amt:(a,b)=>_invNum(b['Amount'])-_invNum(a['Amount'])}[sort]||((a,b)=>0));
+  const sum=rows.reduce((t,o)=>t+_invNum(o['Amount']),0),due=rows.reduce((t,o)=>t+Math.max(0,_invBal(o)),0);
+  if(note)note.textContent=all.length?'Showing '+rows.length+(_invUi.cat?' '+_invUi.cat:'')+' invoice'+(rows.length===1?'':'s')+(_invUi.st==='unpaid'?', unpaid only':_invUi.st==='overdue'?', overdue only':_invUi.st==='paid'?', paid only':'')+(q?' matching "'+_invUi.q.trim()+'"':'')+', '+({new:'newest first',old:'oldest first',site:'by school A to Z',amt:'largest first'})[sort]+'. Total '+(_acctMoney(sum)||'$0.00')+', balance due '+(_acctMoney(due)||'$0.00')+'.':'';
+  if(!all.length){el.innerHTML='<div class="settings-note" style="padding:16px 0">No invoices yet. Create one from a purchase order.</div>';return;}
+  if(!rows.length){el.innerHTML='<div class="settings-note" style="padding:16px 0">Nothing matches.</div>';return;}
+  el.innerHTML=rows.map((o,i)=>{
+    const k='i'+String(o['Invoice #']||i),bal=_invBal(o),paid=bal<=0.005&&_invNum(o['Amount'])>0;
+    if(simple&&!_invUi.open[k])return _invSimpleRow(k,'Inv '+(o['Invoice #']||'-'),o['Site']||'(no school)',_poPill(paid?'Paid':(_invOverdue(o)?'Overdue':'Unpaid'),paid),_acctMoney(o['Amount'])||'');
+    return _invCard(o,_invView==='detailed',simple?k:'');
+  }).join('');
 }
 async function _poDelete(rid){
   const o=((_acctRec.po||{}).rows||[]).find(x=>String(x['Record ID'])===rid);if(!o)return;
@@ -14468,7 +14586,7 @@ function _poPageRender(){
   const cnt=document.getElementById('poCount');if(cnt)cnt.textContent=n.po===null?'':n.po+' total';
   const tabs=[['po','Purchase Orders'],['un','Unreconciled'],['rej','Rejected'],['rec','Recently reconciled']];
   const seg='<div class="ops-chips" style="padding:6px 0 4px;margin:0 0 10px;gap:18px">'+tabs.map(x=>'<button class="ops-chip'+(x[0]===t?' on':'')+'" onclick="_poTab(\''+x[0]+'\')">'+x[1]+(n[x[0]]!==null&&(x[0]!=='rec')?' ('+n[x[0]]+')':'')+(x[0]==='un'&&n.un>0?' <span style="color:#c07a1a">●</span>':'')+'</button>').join('')+'</div>';
-  body.innerHTML=_poHelpHtml()+seg+(t==='un'&&d?_poScanCard(d):'')+_poCtl()+'<div id="poList"></div>';
+  body.innerHTML=_acctActaHtml('po',_poCtl()+_poHelpHtml())+seg+(t==='un'&&d?_poScanCard(d):'')+'<div id="poList"></div>';
   _poListRender();
 }
 function _poUnCard(o,quotes,coll){
@@ -14504,6 +14622,7 @@ function _poRecnCard(o,coll){
 }
 function _poListRender(){
   const el=document.getElementById('poList');if(!el)return;
+  _acctActaSync('po');
   const t=_poUi.tab,q=String(_poUi.q||'').toLowerCase().trim(),sort=_poUi.sort,note=document.getElementById('poNote');
   const setNote=s=>{if(note)note.textContent=s;};
   const simple=_poView==='simple';
