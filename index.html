@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.128 -->
+<!-- v12.129 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2802,10 +2802,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.128';
+const APP_VERSION='v12.129';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-15 9:40 AM PT - Chore close: more people + sentence; Maker quote item prices; invoice template and forms folder';
+const BUILD_STAMP='2026-12-15 9:55 AM PT - Maker quote: Total price / Item pricing toggle, PDF shows item prices; forms button for Levels 1-2';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5135,13 +5135,15 @@ function _qtItemCount(){
 }
 // v12.128: Maker / Misc quotes can either use one typed total or add up a price for each chosen item
 function _qtPriceModeVal(){const e=document.getElementById('qtNPMode');return(e&&e.value==='items'&&!_qtMulti&&((document.getElementById('qtNCat')||{}).value!=='Program'))?'items':'total';}
+function _qtPMSet(v){const e=document.getElementById('qtNPMode');if(e)e.value=v;_qtPriceMode();}
 function _qtPriceMode(){
   const items=_qtPriceModeVal()==='items';
+  [['qtNPMt',!items],['qtNPMi',items]].forEach(x=>{const b=document.getElementById(x[0]);if(b){b.style.background=x[1]?'var(--grove,#2e5d34)':'#fff';b.style.color=x[1]?'#fff':'var(--grove,#2e5d34)';}});
   document.querySelectorAll('#qtNItemList .qt-prw').forEach(w=>{w.style.display=items?'flex':'none';});
   const b=document.getElementById('qtNBulk');
   if(b){b.readOnly=items;b.style.background=items?'var(--mist)':'';}
   const h=document.getElementById('qtNPModeHint');
-  if(h)h.textContent=items?'Type a price for each chosen item (prefilled from Items when it has an amount). Price is per quantity, and the quote price adds them all up.':'You type the total price for the whole quote.';
+  if(h)h.textContent=items?'Type a price for each chosen item (prefilled from Items when it has one). The quote shows each item with its price, and the total adds them up.':'The quote shows one total price for the whole quote, with each item marked Included.';
   _qtItemsSum();
 }
 function _qtItemsSum(){
@@ -5200,7 +5202,7 @@ function qtNewToggle(show,edit){
         <input id="qtNLineName" ${inp} readonly placeholder="Choose an item and enter the units" style="background:var(--mist)"></div>
       </div>
       <div id="qtNMaker">
-      ${_qtMulti?'':`<label ${lab}>How is the price set?</label><select id="qtNPMode" ${inp} style="width:100%;margin-bottom:2px" onchange="_qtPriceMode()"><option value="total">Enter one total price</option><option value="items">Add up a price for each item</option></select><div id="qtNPModeHint" class="sub-meta" style="margin:0 0 8px">You type the total price for the whole quote.</div>`}
+      ${_qtMulti?'':`<input type="hidden" id="qtNPMode" value="total"><div style="display:flex;gap:0;margin:0 0 4px"><button type="button" id="qtNPMt" onclick="_qtPMSet('total')" style="flex:1;padding:10px 6px;font-size:15px;font-weight:600;border:1px solid var(--grove,#2e5d34);border-radius:10px 0 0 10px;cursor:pointer">Total price</button><button type="button" id="qtNPMi" onclick="_qtPMSet('items')" style="flex:1;padding:10px 6px;font-size:15px;font-weight:600;border:1px solid var(--grove,#2e5d34);border-left:0;border-radius:0 10px 10px 0;cursor:pointer">Item pricing</button></div><div id="qtNPModeHint" class="sub-meta" style="margin:0 0 8px"></div>`}
       <label ${lab}>Quote Items</label>
       <input id="qtNItemSearch" ${inp} type="search" placeholder="Search quote items" oninput="_qtItemFilter()">
       <div id="qtNItemList" style="max-height:260px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px">${_qtQItemsHtml()}</div>
@@ -5236,7 +5238,7 @@ function qtNewToggle(show,edit){
       const ipm=edit.itemPrice||{};
       if(Object.keys(ipm).length&&e.category!=='Program'&&document.getElementById('qtNPMode')){
         document.querySelectorAll('#qtNItemList .qt-pr').forEach(q=>{q.value=ipm[q.dataset.id]!==undefined?String(ipm[q.dataset.id]):'';});
-        document.getElementById('qtNPMode').value='items';_qtPriceMode();
+        _qtPMSet('items');
       }
       _qtItemCount();
       if(e.category==='Program'&&ids.size){const pid=[...ids][0],ps=document.getElementById('qtNProgItem'),un=document.getElementById('qtNUnits');if(ps)ps.value=pid;if(un)un.value=String((qm[pid]&&qm[pid]!=='N/A')?qm[pid]:1);_qtProgCalc();if(edit&&e.total!==undefined){const tb=document.getElementById('qtNBulk');if(tb)tb.value=String(Math.round((Number(e.total)-(Number(e.adjustment)||0))*100)/100);_qtTotalCalc();}}
@@ -5651,7 +5653,7 @@ let _qtFormDocs=null,_qtInvTpl=null,_qtFormsRes=null;
 const QT_FORMS_FOLDER='1YWRmC1giUjhZHxKkjIlDURTk3D2fdx2G';
 const QT_INV_TPL={name:'Invoice Template',id:'1WbvBjw2vpqFQ7diYYLbbl3t5zYrmyU_hpaGyAsoqvT4'},QT_INV_FOLDERS=[['Program Invoices','1ULfh-Q5GQWV3rzGLPXcQ3HzdF6enQFlw'],['Maker Invoices','1tmhpRqjgs6HuVnmteyUs57fn5L_oEKch']];
 function _qtTplInvHtml(){
-  const T=_qtInvTpl||QT_INV_TPL,lvl1=SESSION&&SESSION.accessLevel===1;
+  const T=_qtInvTpl||QT_INV_TPL,lvl1=SESSION&&SESSION.accessLevel<=2;
   const link=(u,t)=>'<a target="_blank" rel="noopener" href="'+ea(u)+'">'+escHtml(t)+' ↗</a>';
   const R=_qtFormsRes;
   return '<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:22px 0 6px">Invoices (Program and Maker)</div>'+

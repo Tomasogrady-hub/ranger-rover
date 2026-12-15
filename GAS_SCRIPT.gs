@@ -10630,15 +10630,18 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
   if (!lf) throw new Error('template is missing {{ITEM LINE}}');
   var row = lf.getElement().getParent().getParent().getParent().asTableRow(), tbl = row.getParent().asTable(), ri = tbl.getChildIndex(row);
   for (var m = list.length - 1; m >= 1; m--) { tbl.insertTableRow(ri + 1, row.copy()); }
+  // v12.128: with item pricing (any line has a price) each row shows its own amount and the header stays AMOUNT; otherwise rows show quantity as before
+  var priced = lines.some(function (l) { return Number(l.price) > 0; });
+  var lineAmt = function (l) { return Math.round((String(l.unit) === 'N/A' ? 1 : (Number(l.qty) || 1)) * (Number(l.price) || 0) * 100) / 100; };
   for (var m2 = 0; m2 < list.length; m2++) {
     var rw = tbl.getRow(ri + m2);
-    fillRow(rw, 'ITEM LINE', list[m2].name);
+    fillRow(rw, 'ITEM LINE', list[m2].name + ((priced && String(lines[m2].unit) !== 'N/A' && Number(lines[m2].qty) > 1) ? ' (x' + lines[m2].qty + ')' : ''));
     fillRow(rw, 'ITEM DESCRIPTION', String(list[m2].desc || '').trim());
     fillRow(rw, 'ITEM QTY', _acctQtyText(lines[m2]));
     fillRow(rw, 'ITEM AMOUNT', list.length === 1 ? _acctMoney((Number(o['Adjustment']) || 0) ? Math.round((Number(total) - Number(o['Adjustment'])) * 100) / 100 : total) : 'Included');
-    try { if (rw.getNumCells() > 1) fillRaw(rw.getCell(1), 'Included', _acctQtyText(lines[m2])); } catch (eQ) { _acctBuildNote += ' Quantity cell: ' + eQ.message + '.'; }
+    try { if (rw.getNumCells() > 1) fillRaw(rw.getCell(1), 'Included', priced ? _acctMoney(lineAmt(lines[m2])) : _acctQtyText(lines[m2])); } catch (eQ) { _acctBuildNote += ' Quantity cell: ' + eQ.message + '.'; }
   }
-  try { if (ri > 0 && tbl.getRow(ri - 1).getNumCells() > 1) fillRaw(tbl.getRow(ri - 1).getCell(1), 'AMOUNT', 'QUANTITY'); } catch (eH2) {}
+  try { if (!priced && ri > 0 && tbl.getRow(ri - 1).getNumCells() > 1) fillRaw(tbl.getRow(ri - 1).getCell(1), 'AMOUNT', 'QUANTITY'); } catch (eH2) {}
   // Any other {{ITEM LINE}} (e.g. the Memorandum of Understanding heading on Program forms) shows the item name(s) instead of the raw token
   try {
     var allNames = list.map(function (x) { return x.name; }).join('; ');
