@@ -991,6 +991,7 @@ function _doPostRoute(e) {
       case 'acctPoDelete':              return respond(handleAcctPoDelete(p));
       case 'acctPoRestore':             return respond(handleAcctPoRestore(p));
       case 'acctPoInvoice':             return respond(handleAcctPoInvoice(p));
+      case 'acctSetupForms':            return respond(handleAcctSetupForms(p));
       case 'createInterview':           return respond(handleCreateInterview(p));
       case 'cancelInterview':           return respond(handleCancelInterview(p));
       case 'completeInterview':         return respond(handleCompleteInterview(p));
@@ -9970,7 +9971,9 @@ function handleAcctGetData(p) {
     var qitems = []; try { qitems = _acctQuoteItems(); } catch (e2) {}
     var forms = {}; Object.keys(ACCT_QUOTE_FORMS).forEach(function (k) { forms[k] = ACCT_QUOTE_FORMS[k].map(function (f) { return f.name; }); });
     var formDocs = {}; Object.keys(ACCT_QUOTE_FORMS).forEach(function (k) { formDocs[k] = ACCT_QUOTE_FORMS[k].map(function (f) { return { name: f.name, id: f.id }; }); });
-    return { ok: true, items: items, quotes: quotes, qitems: qitems, forms: forms, formDocs: formDocs };
+    var invTpl = null;
+    try { var itid = _acctInvTemplateId_(); if (itid) invTpl = { id: itid, name: DriveApp.getFileById(itid).getName() }; } catch (eIT) {}
+    return { ok: true, items: items, quotes: quotes, qitems: qitems, forms: forms, formDocs: formDocs, invTpl: invTpl, formsFolder: ACCT_FORMS_FOLDER };
   } catch (e) { return { ok: false, error: e.message }; }
 }
 
@@ -9997,15 +10000,17 @@ function handleAcctCreateQuote(p) {
     var ids = (p.itemIds || []).map(String).filter(function (id, k, a) { return byId[id] && a.indexOf(id) === k; });
     if (!ids.length) return { ok: false, error: 'Choose at least one item.' };
     if (ids.length > 40) return { ok: false, error: 'Too many items (40 max).' };
+    var mkItems = cat !== 'Program' && String(p.priceMode || '') === 'items';
     bulk = Number(p.bulkTotal);
-    if (!(bulk >= 0) || bulk > 10000000 || p.bulkTotal === '' || p.bulkTotal === null || p.bulkTotal === undefined) return { ok: false, error: 'Enter the total price for this quote.' };
+    if (mkItems) { bulk = _acctMakerLines(p, ids, byId).bulk; if (!(bulk > 0)) return { ok: false, error: 'Enter a price for at least one item.' }; }
+    else if (!(bulk >= 0) || bulk > 10000000 || p.bulkTotal === '' || p.bulkTotal === null || p.bulkTotal === undefined) return { ok: false, error: 'Enter the total price for this quote.' };
     if (cat === 'Program') {
       var pl = _acctProgramLines(p, ids, byId);
       if (pl.error) return { ok: false, error: pl.error };
       lines = pl.lines;
     } else {
       if (ids.some(function (id) { return byId[id].isProgram; })) return { ok: false, error: 'Program items can only be used on a Program quote.' };
-      lines = ids.map(function (id) { return { itemId: id, desc: byId[id].name, qty: _acctQty(p, id).qty, unit: _acctQty(p, id).unit, price: 0 }; });
+      lines = _acctMakerLines(p, ids, byId).lines;
     }
   } else {
     lines = (p.lines || []).filter(function (l) { return l && String(l.desc || '').trim(); });
@@ -10030,7 +10035,7 @@ function handleAcctCreateQuote(p) {
       _acctPut(L, r, lm, {
         'Quote #': q, 'Item ID': _acctText(ln.itemId, 40), 'Description': _acctText(ln.desc, 300),
         'Qty': Number(ln.qty), 'Unit': _acctText(ln.unit, 30), 'Unit Price': Number(ln.price),
-        'Amount': '=' + _acctLetter(lm['Qty']) + r + '*' + _acctLetter(lm['Unit Price']) + r
+        'Amount': (String(ln.unit) === 'N/A' && Number(ln.price) > 0) ? Number(ln.price) : '=' + _acctLetter(lm['Qty']) + r + '*' + _acctLetter(lm['Unit Price']) + r
       });
     });
     var qr = _acctNextRow(Q), qa = _acctLetter(lm['Quote #']), am = _acctLetter(lm['Amount']);
@@ -10394,6 +10399,21 @@ function _acctDateText(v) {
 function _acctParseDate(s) {
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '').trim());
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0) : '';
+}
+// v12.128: Maker / Miscellaneous lines. With priceMode "items" each chosen item carries its own price (per quantity) and the quote total is their sum;
+// otherwise the lines are unpriced and the single typed total is used.
+function _acctMakerLines(p, ids, byId) {
+  var items = String(p.priceMode || '') === 'items', ip = (p && p.itemPrice) || {}, bulk = 0;
+  var lines = ids.map(function (id) {
+    var q = _acctQty(p, id), price = 0;
+    if (items) {
+      price = Number(ip[id]); if (!isFinite(price) || price < 0 || price > 10000000) price = 0;
+      price = Math.round(price * 100) / 100;
+      bulk += (q.unit === 'N/A' ? 1 : q.qty) * price;
+    }
+    return { itemId: id, desc: byId[id].name, qty: q.qty, unit: q.unit, price: price };
+  });
+  return { lines: lines, items: items, bulk: Math.round(bulk * 100) / 100 };
 }
 function _acctQty(p, id) {
   var raw = p && p.itemQty ? p.itemQty[id] : '';
@@ -10912,8 +10932,9 @@ function handleAcctUpdateQuote(p) {
   var ids = (p.itemIds || []).map(String).filter(function (id, k, a) { return byId[id] && a.indexOf(id) === k; });
   if (!ids.length) return { ok: false, error: 'Choose at least one item.' };
   if (ids.length > 40) return { ok: false, error: 'Too many items (40 max).' };
-  var bulk = Number(p.bulkTotal);
-  if (p.bulkTotal === '' || p.bulkTotal === null || p.bulkTotal === undefined || !(bulk >= 0) || bulk > 10000000) return { ok: false, error: 'Enter the total price for this quote.' };
+  var bulk = Number(p.bulkTotal), mkItems = cat !== 'Program' && String(p.priceMode || '') === 'items';
+  if (mkItems) { bulk = _acctMakerLines(p, ids, byId).bulk; if (!(bulk > 0)) return { ok: false, error: 'Enter a price for at least one item.' }; }
+  else if (p.bulkTotal === '' || p.bulkTotal === null || p.bulkTotal === undefined || !(bulk >= 0) || bulk > 10000000) return { ok: false, error: 'Enter the total price for this quote.' };
   var lines;
   if (cat === 'Program') {
     var pl2 = _acctProgramLines(p, ids, byId);
@@ -10921,7 +10942,7 @@ function handleAcctUpdateQuote(p) {
     lines = pl2.lines;
   } else {
     if (ids.some(function (id) { return byId[id].isProgram; })) return { ok: false, error: 'Program items can only be used on a Program quote.' };
-    lines = ids.map(function (id) { return { itemId: id, desc: byId[id].name, qty: _acctQty(p, id).qty, unit: _acctQty(p, id).unit, price: 0 }; });
+    lines = _acctMakerLines(p, ids, byId).lines;
   }
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   var status;
@@ -10936,7 +10957,7 @@ function handleAcctUpdateQuote(p) {
     var lr = _acctNextRow(L);
     lines.forEach(function (ln, k) {
       var row = lr + k;
-      _acctPut(L, row, lm, { 'Quote #': q, 'Item ID': ln.itemId, 'Description': _acctText(ln.desc, 300), 'Qty': ln.qty, 'Unit': ln.unit || '', 'Unit Price': 0, 'Amount': 0 });
+      _acctPut(L, row, lm, { 'Quote #': q, 'Item ID': ln.itemId, 'Description': _acctText(ln.desc, 300), 'Qty': ln.qty, 'Unit': ln.unit || '', 'Unit Price': Number(ln.price) || 0, 'Amount': Math.round((ln.unit === 'N/A' ? 1 : Number(ln.qty) || 0) * (Number(ln.price) || 0) * 100) / 100 });
     });
     var set = {
       'Category': cat, 'Site': _acctText(site, 200), 'Contact Name': _acctText(p.contactName, 120), 'Contact Email': email,
@@ -12209,6 +12230,86 @@ function handleAcctPoRestore(p) {
   } catch (e) { return { ok: false, error: e.message }; }
 }
 
+// ── v12.128: Rover Forms > Actual Forms. Every form template lives here, sorted into subfolders. ──
+var ACCT_FORMS_FOLDER = '1YWRmC1giUjhZHxKkjIlDURTk3D2fdx2G';
+var ACCT_FORMS_SUB = [
+  { name: 'Program quote templates', re: '^quote program' },
+  { name: 'Maker quote templates', re: '^quote maker' },
+  { name: 'Miscellaneous quote templates', re: '^quote misc' },
+  { name: 'Invoice templates', re: '^invoice' },
+  { name: 'Contracts and agreements', re: 'contract|agreement' },
+  { name: 'Other forms', re: '' }
+];
+function _acctSiteAddress_(site) {
+  try {
+    var sh = SpreadsheetApp.openById(SITES_ID).getSheetByName('Sites'), v = sh.getDataRange().getValues(), h = v[0].map(function (x) { return String(x).trim(); });
+    var ni = h.indexOf('Name'), ai = h.indexOf('Full Address');
+    if (ni < 0 || ai < 0) return '';
+    for (var i = 1; i < v.length; i++) { if (String(v[i][ni]).trim().toLowerCase() === String(site).trim().toLowerCase()) return String(v[i][ai] || ''); }
+  } catch (e) {}
+  return '';
+}
+// Turns a copy of the quote Doc into an invoice Doc: same masthead, layout and table, with invoice wording and invoice tokens.
+function _acctInvTemplateFromQuote_(docId) {
+  var doc = DocumentApp.openById(docId), body = doc.getBody();
+  var R = [
+    ['PROPOSAL', 'INVOICE'], ['QUOTE DETAILS', 'INVOICE DETAILS'],
+    ['Quote Number:\\s*\\{\\{[^}]*\\}\\}', 'Invoice Number: {{INVOICE #}}'],
+    ['Quote Date:\\s*\\{\\{[^}]*\\}\\}', 'Invoice Date: {{INVOICE DATE}}'],
+    ['Valid Until:\\s*\\{\\{[^}]*\\}\\}', 'Due Date: {{DUE DATE}}'],
+    ['Build Date:\\s*\\{\\{[^}]*\\}\\}', 'PO #: {{PO #}}'],
+    ['Prepared By:\\s*\\{\\{[^}]*\\}\\}', 'Terms: {{TERMS}}   Quote #: {{QUOTE #}}'],
+    ['\\{\\{Summary\\}\\}', 'Invoice for quote {{QUOTE #}}'],
+    ['\\{\\{ITEM LINE\\}\\}', '{{DESCRIPTION}}'], ['Included', '{{AMOUNT}}'],
+    ['School Contribution', 'Amount Due'], ['\\{\\{Scope\\}\\}', '{{NOTES}}']
+  ];
+  R.forEach(function (r) { try { body.replaceText(r[0], r[1]); } catch (e) {} });
+  var paras = body.getParagraphs();
+  for (var i = paras.length - 1; i >= 0; i--) {
+    var t = paras[i].getText();
+    try {
+      if (t.indexOf('{{LOCATION}}') > -1) paras[i].setText('Please remit payment by the due date and include the invoice number. Questions: ' + ACCT_ORG_EMAIL);
+      else if (t.indexOf('{{ITEM NAME}}') > -1 || t.indexOf('{{ITEM IMAGE}}') > -1 || t.indexOf('{{ITEM DESCRIPTION}}') > -1) {
+        if (body.getNumChildren() > 1) paras[i].removeFromParent(); else paras[i].setText('');
+      }
+    } catch (e2) { try { paras[i].setText(''); } catch (e3) {} }
+  }
+  doc.saveAndClose();
+}
+// Sorts everything loose in Actual Forms into subfolders (ids never change, so templates keep working) and makes the invoice template if there is none.
+function handleAcctSetupForms(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var root = DriveApp.getFolderById(ACCT_FORMS_FOLDER), subs = {}, out = { subfolders: [], moved: [], skipped: [] };
+    ACCT_FORMS_SUB.forEach(function (s) {
+      var it = root.getFoldersByName(s.name), f = it.hasNext() ? it.next() : root.createFolder(s.name);
+      subs[s.name] = f; out.subfolders.push({ name: s.name, url: f.getUrl() });
+    });
+    var files = [], it2 = root.getFiles();
+    while (it2.hasNext()) files.push(it2.next());
+    files.forEach(function (f) {
+      var nm = f.getName(), dest = null;
+      for (var i = 0; i < ACCT_FORMS_SUB.length - 1; i++) { if (new RegExp(ACCT_FORMS_SUB[i].re, 'i').test(nm)) { dest = ACCT_FORMS_SUB[i].name; break; } }
+      if (!dest) dest = 'Other forms';
+      try { f.moveTo(subs[dest]); out.moved.push(nm + ' -> ' + dest); } catch (e) { out.skipped.push(nm + ': ' + e.message); }
+    });
+    var inv = subs['Invoice templates'], tplId = '', created = false, name = '';
+    var it3 = inv.getFilesByType(MimeType.GOOGLE_DOCS);
+    while (it3.hasNext()) { var g = it3.next(); if (new RegExp('invoice', 'i').test(g.getName())) { tplId = g.getId(); name = g.getName(); break; } }
+    if (!tplId) {
+      var copy = DriveApp.getFileById(ACCT_QUOTE_FORMS.Maker[0].id).makeCopy('Invoice Form 1', inv);
+      _acctInvTemplateFromQuote_(copy.getId());
+      tplId = copy.getId(); name = copy.getName(); created = true;
+    }
+    PropertiesService.getScriptProperties().setProperty('inv_template_id', tplId);
+    out.invoiceTemplate = { id: tplId, name: name, created: created };
+    out.folder = root.getUrl();
+    return Object.assign({ ok: true }, out);
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { lock.releaseLock(); }
+}
+
 // Invoices live in Accounting > Invoices (Program Invoices / Maker Invoices; anything else goes in Invoices itself).
 var ACCT_INV_FOLDER = '12INbIK8ZtnD2HiExHrrBmOpqw4eGyQpL';
 var ACCT_INV_SUB = { Program: '1ULfh-Q5GQWV3rzGLPXcQ3HzdF6enQFlw', Maker: '1tmhpRqjgs6HuVnmteyUs57fn5L_oEKch' };
@@ -12218,6 +12319,7 @@ function _acctInvTemplateId_() {
   var pid = PropertiesService.getScriptProperties().getProperty('inv_template_id');
   if (pid) return pid;
   var ids = [ACCT_INV_FOLDER, ACCT_INV_SUB.Program, ACCT_INV_SUB.Maker], re = new RegExp('template|form', 'i');
+  try { var fi = DriveApp.getFolderById(ACCT_FORMS_FOLDER).getFoldersByName('Invoice templates'); if (fi.hasNext()) ids.unshift(fi.next().getId()); } catch (eFI) {}
   for (var i = 0; i < ids.length; i++) {
     try {
       var it = DriveApp.getFolderById(ids[i]).getFilesByType(MimeType.GOOGLE_DOCS);
@@ -12285,7 +12387,8 @@ function handleAcctPoInvoice(p) {
     try { if (doc.getFooter()) scopes.push(doc.getFooter()); } catch (eF) {}
     var vals = { 'INVOICE #': num, 'INVOICE NUMBER': num, 'INVOICE DATE': fmt(invDate), 'DATE': fmt(invDate), 'DUE DATE': fmt(due), 'TERMS': terms,
       'BILL TO EMAIL': billEmail, 'BILL TO': billTo, 'SITE': site, 'SCHOOL': site, 'QUOTE #': q, 'PO #': String(po['PO #'] || ''), 'AMOUNT': _acctMoney(amount),
-      'TOTAL': _acctMoney(amount), 'DESCRIPTION': desc, 'CATEGORY': cat, 'ORG': ACCT_ORG_NAME, 'NOTES': String(p.notes || '') };
+      'TOTAL': _acctMoney(amount), 'DESCRIPTION': desc, 'CATEGORY': cat, 'ORG': ACCT_ORG_NAME, 'NOTES': String(p.notes || ''),
+      'CONTACT NAME': String(qo['Contact Name'] || ''), 'CONTACT EMAIL': billEmail, 'PHONE': '', 'ADDRESS': _acctSiteAddress_(site), 'SUMMARY': 'Invoice for quote ' + q };
     scopes.forEach(function (sc) { Object.keys(vals).forEach(function (k) { _acctInvFill_(sc, k, vals[k]); }); });
     doc.saveAndClose();
     var pdfBlob = DriveApp.getFileById(docFile.getId()).getAs('application/pdf').setName(name + '.pdf');

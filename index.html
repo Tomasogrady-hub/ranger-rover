@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.127 -->
+<!-- v12.128 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2802,10 +2802,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.127';
+const APP_VERSION='v12.128';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-14 8:50 PM PT - Quotes: search, filters, detail and buttons tucked under ACTA';
+const BUILD_STAMP='2026-12-15 9:40 AM PT - Chore close: more people + sentence; Maker quote item prices; invoice template and forms folder';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4585,7 +4585,7 @@ function loadQuotes(){
   if(!CFG.URL)return Promise.resolve();
   if(_qtLoading)return _qtLoading;
   _qtLoading=_qtCall('acctGetData').then(r=>{
-    if(r&&r.ok){_qtItems=r.items||[];_qtQuotes=r.quotes||[];_qtQItems=r.qitems||[];if(r.forms)_qtForms=r.forms;if(r.formDocs)_qtFormDocs=r.formDocs;_qtSave();}
+    if(r&&r.ok){_qtItems=r.items||[];_qtQuotes=r.quotes||[];_qtQItems=r.qitems||[];if(r.forms)_qtForms=r.forms;if(r.formDocs)_qtFormDocs=r.formDocs;if(r.invTpl&&r.invTpl.id)_qtInvTpl=r.invTpl;_qtSave();}
     else if(!_qtQuotes.length){const el=document.getElementById('qtList');if(el)el.innerHTML='<div class="sub-meta" style="padding:14px 0;text-align:center">'+escHtml((r&&r.error)||'Could not load quotes.')+'</div>';}
   }).catch(()=>{}).finally(()=>{
     _qtLoading=null;
@@ -4833,7 +4833,7 @@ async function qtDuplicate(id){
   if(ln===undefined){
     try{const r=await _qtCall('acctGetQuote',{id:id});ln=(r&&r.ok&&Array.isArray(r.lines))?r.lines:[];_qtLines[id]=ln;}catch(e){showSaveToast('Connection error');return;}
   }
-  qtNewToggle(true,Object.assign({},x,{dup:true,location:'',itemIds:ln.map(l=>l.itemId).filter(Boolean),itemQty:Object.fromEntries(ln.filter(l=>l.itemId).map(l=>[l.itemId,l.unit==='N/A'?'N/A':(l.qty||1)]))}));
+  qtNewToggle(true,Object.assign({},x,{dup:true,location:'',itemIds:ln.map(l=>l.itemId).filter(Boolean),itemQty:Object.fromEntries(ln.filter(l=>l.itemId).map(l=>[l.itemId,l.unit==='N/A'?'N/A':(l.qty||1)])),itemPrice:Object.fromEntries(ln.filter(l=>l.itemId&&Number(l.price)>0).map(l=>[l.itemId,Number(l.price)]))}));
   const b=document.getElementById('qtAddBox');if(b)b.scrollIntoView({block:'start',behavior:'smooth'});
 }
 async function qtDelete(id){
@@ -5042,6 +5042,7 @@ function _qtApplyType(){
   if(l1)l1.textContent=w+' start';if(l2)l2.textContent=w+' finish';
   _qtProgCalc();
   if(_qtMulti)_qtMultiProgMode();
+  _qtPriceMode();
 }
 // Choosing a Program item fills Program start / finish from the item's START / FINISH columns (still editable afterwards)
 function _qtProgPick(){
@@ -5082,18 +5083,20 @@ function _qtSetQty(sel,val){
 }
 function _qtQItemsHtml(){
   if(!_qtQItems.filter(i=>!i.isProgram).length)return '<div class="sub-meta" style="padding:8px 0">No Quote Items yet. In Bulk Data > Items, set Type 1 to "Quote Item".</div>';
-  return _qtQItems.filter(i=>!i.isProgram).map(i=>`<label class="qt-qi" data-n="${ea((i.name+' '+i.desc).toLowerCase())}" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><input type="checkbox" value="${ea(i.id)}" onchange="_qtItemCount()" style="margin-top:3px"><span style="flex:1;min-width:0"><b>${escHtml(i.name)}</b>${i.hasImg?' <span title="has photo">🖼</span>':''}<span style="display:block;font-size:12px;color:var(--stone);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(i.desc.split('\n')[0]||'')}</span></span><span style="display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--silver);letter-spacing:.04em;text-transform:uppercase">Qty<select class="qt-qty" data-id="${ea(i.id)}" onclick="event.stopPropagation()" onchange="var c=this.closest('label').querySelector('input[type=checkbox]');if(c&&!c.checked){c.checked=true;_qtItemCount();}" style="width:68px;padding:6px 2px;font-size:15px;text-align:center;border:1px solid var(--mist);border-radius:8px;background:#fff;color:var(--ink)">${_qtQtyOpts('1')}</select></span></label>`).join('');
+  return _qtQItems.filter(i=>!i.isProgram).map(i=>`<label class="qt-qi" data-n="${ea((i.name+' '+i.desc).toLowerCase())}" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><input type="checkbox" value="${ea(i.id)}" onchange="_qtItemCount()" style="margin-top:3px"><span style="flex:1;min-width:0"><b>${escHtml(i.name)}</b>${i.hasImg?' <span title="has photo">🖼</span>':''}<span style="display:block;font-size:12px;color:var(--stone);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(i.desc.split('\n')[0]||'')}</span></span><span class="qt-prw" style="display:none;flex-direction:column;align-items:center;font-size:10px;color:var(--silver);letter-spacing:.04em;text-transform:uppercase">Price $<input class="qt-pr" data-id="${ea(i.id)}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="${i.amount>0?ea(String(i.amount)):''}" onclick="event.stopPropagation()" oninput="var c=this.closest('label').querySelector('input[type=checkbox]');if(c&&!c.checked&&this.value!==''){c.checked=true;_qtItemCount();}else{_qtItemsSum();}" style="width:76px;padding:6px 4px;font-size:15px;text-align:center;border:1px solid var(--mist);border-radius:8px;background:#fff;color:var(--ink)"></span><span style="display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--silver);letter-spacing:.04em;text-transform:uppercase">Qty<select class="qt-qty" data-id="${ea(i.id)}" onclick="event.stopPropagation()" onchange="var c=this.closest('label').querySelector('input[type=checkbox]');if(c&&!c.checked){c.checked=true;_qtItemCount();}else{_qtItemsSum();}" style="width:68px;padding:6px 2px;font-size:15px;text-align:center;border:1px solid var(--mist);border-radius:8px;background:#fff;color:var(--ink)">${_qtQtyOpts('1')}</select></span></label>`).join('');
 }
 function _qtRefreshQItems(){
   if(_qtMulti)_qtMultiRefreshProg();
   const ps=document.getElementById('qtNProgItem');if(ps){const cur=ps.value;ps.innerHTML=_qtProgOpts(cur);ps.value=cur;}
   const l=document.getElementById('qtNItemList');if(!l)return;
-  const keep=new Set([...l.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value)),kq={};
+  const keep=new Set([...l.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value)),kq={},kp={};
   l.querySelectorAll('.qt-qty').forEach(q=>{kq[q.dataset.id]=q.value;});
+  l.querySelectorAll('.qt-pr').forEach(q=>{kp[q.dataset.id]=q.value;});
   l.innerHTML=_qtQItemsHtml();
+  l.querySelectorAll('.qt-pr').forEach(q=>{if(kp[q.dataset.id]!==undefined)q.value=kp[q.dataset.id];});
   l.querySelectorAll('input[type=checkbox]').forEach(c=>{if(keep.has(c.value))c.checked=true;});
   l.querySelectorAll('.qt-qty').forEach(q=>{if(kq[q.dataset.id])_qtSetQty(q,kq[q.dataset.id]);});
-  _qtItemCount();
+  _qtItemCount();_qtPriceMode();
 }
 // ── New quote item from inside the quote form (v12.51): saves to Items All and ticks it on this quote ──
 function _qtNewItemToggle(show){
@@ -5128,6 +5131,29 @@ function _qtItemFilter(){
 function _qtItemCount(){
   const n=document.querySelectorAll('#qtNItemList input[type=checkbox]:checked').length,c=document.getElementById('qtNItemCount');
   if(c)c.textContent=n+' item'+(n===1?'':'s')+' chosen';
+  _qtItemsSum();
+}
+// v12.128: Maker / Misc quotes can either use one typed total or add up a price for each chosen item
+function _qtPriceModeVal(){const e=document.getElementById('qtNPMode');return(e&&e.value==='items'&&!_qtMulti&&((document.getElementById('qtNCat')||{}).value!=='Program'))?'items':'total';}
+function _qtPriceMode(){
+  const items=_qtPriceModeVal()==='items';
+  document.querySelectorAll('#qtNItemList .qt-prw').forEach(w=>{w.style.display=items?'flex':'none';});
+  const b=document.getElementById('qtNBulk');
+  if(b){b.readOnly=items;b.style.background=items?'var(--mist)':'';}
+  const h=document.getElementById('qtNPModeHint');
+  if(h)h.textContent=items?'Type a price for each chosen item (prefilled from Items when it has an amount). Price is per quantity, and the quote price adds them all up.':'You type the total price for the whole quote.';
+  _qtItemsSum();
+}
+function _qtItemsSum(){
+  if(_qtPriceModeVal()!=='items')return;
+  let t=0;
+  document.querySelectorAll('#qtNItemList input[type=checkbox]:checked').forEach(c=>{
+    const l=c.closest('label'),pr=l?l.querySelector('.qt-pr'):null,qs=l?l.querySelector('.qt-qty'):null;
+    const price=pr?Number(pr.value)||0:0,q=qs&&!/^n\/?a$/i.test(String(qs.value).trim())?(Math.max(1,Math.round(Number(qs.value)||1))):1;
+    t+=price*q;
+  });
+  const b=document.getElementById('qtNBulk');if(b)b.value=String(Math.round(t*100)/100);
+  _qtTotalCalc();
 }
 // New quote (no argument) or edit an existing one (pass the quote object). One form: school, contact, scope,
 // the Quote Items to include, one total price, build date, notes. Saving builds the Doc + PDF.
@@ -5174,6 +5200,7 @@ function qtNewToggle(show,edit){
         <input id="qtNLineName" ${inp} readonly placeholder="Choose an item and enter the units" style="background:var(--mist)"></div>
       </div>
       <div id="qtNMaker">
+      ${_qtMulti?'':`<label ${lab}>How is the price set?</label><select id="qtNPMode" ${inp} style="width:100%;margin-bottom:2px" onchange="_qtPriceMode()"><option value="total">Enter one total price</option><option value="items">Add up a price for each item</option></select><div id="qtNPModeHint" class="sub-meta" style="margin:0 0 8px">You type the total price for the whole quote.</div>`}
       <label ${lab}>Quote Items</label>
       <input id="qtNItemSearch" ${inp} type="search" placeholder="Search quote items" oninput="_qtItemFilter()">
       <div id="qtNItemList" style="max-height:260px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px">${_qtQItemsHtml()}</div>
@@ -5206,6 +5233,11 @@ function qtNewToggle(show,edit){
       const qm=edit.itemQty||{};
       document.querySelectorAll('#qtNItemList input[type=checkbox]').forEach(c=>{if(ids.has(c.value))c.checked=true;});
       document.querySelectorAll('#qtNItemList .qt-qty').forEach(q=>{if(qm[q.dataset.id])_qtSetQty(q,qm[q.dataset.id]);});
+      const ipm=edit.itemPrice||{};
+      if(Object.keys(ipm).length&&e.category!=='Program'&&document.getElementById('qtNPMode')){
+        document.querySelectorAll('#qtNItemList .qt-pr').forEach(q=>{q.value=ipm[q.dataset.id]!==undefined?String(ipm[q.dataset.id]):'';});
+        document.getElementById('qtNPMode').value='items';_qtPriceMode();
+      }
       _qtItemCount();
       if(e.category==='Program'&&ids.size){const pid=[...ids][0],ps=document.getElementById('qtNProgItem'),un=document.getElementById('qtNUnits');if(ps)ps.value=pid;if(un)un.value=String((qm[pid]&&qm[pid]!=='N/A')?qm[pid]:1);_qtProgCalc();if(edit&&e.total!==undefined){const tb=document.getElementById('qtNBulk');if(tb)tb.value=String(Math.round((Number(e.total)-(Number(e.adjustment)||0))*100)/100);_qtTotalCalc();}}
     }
@@ -5231,7 +5263,7 @@ async function qtEdit(id){
       const r=await _qtCall('acctGetQuote',{id:id});ln=(r&&r.ok&&Array.isArray(r.lines))?r.lines:[];_qtLines[id]=ln;
     }
     await new Promise(r=>setTimeout(r,60));
-    qtNewToggle(true,Object.assign({},x,{itemIds:ln.map(l=>l.itemId).filter(Boolean),itemQty:Object.fromEntries(ln.filter(l=>l.itemId).map(l=>[l.itemId,l.unit==='N/A'?'N/A':(l.qty||1)]))}));
+    qtNewToggle(true,Object.assign({},x,{itemIds:ln.map(l=>l.itemId).filter(Boolean),itemQty:Object.fromEntries(ln.filter(l=>l.itemId).map(l=>[l.itemId,l.unit==='N/A'?'N/A':(l.qty||1)])),itemPrice:Object.fromEntries(ln.filter(l=>l.itemId&&Number(l.price)>0).map(l=>[l.itemId,Number(l.price)]))}));
   }catch(e){_hideLoadOv();showSaveToast('Connection error');return;}
   _hideLoadOv();
   const b=document.getElementById('qtAddBox');if(b)b.scrollIntoView({block:'start',behavior:'smooth'});
@@ -5615,13 +5647,31 @@ async function _qtEmSend(isTest){
 
 // ── Templates page (Accounting > Templates) ──
 const QT_TPL_DOCS={Maker:[{name:'Quote Maker Form 1',id:'1-siKS7iFwpTcKSjyBu41KZHCErXEQQIPmVp2kjRs5JA'},{name:'Quote Maker Form 2',id:'1x6FM01QdZmzXlMG-zPeHCB5A1S7FBraaXUnozmmFESw'}],Program:[{name:'Quote Program Form 1',id:'1AXA324KiA-0eViUid5oNk4bjcz_KSBpyOxMllOCHt44'},{name:'Quote Program Form 2',id:'1jxQskiw921iHeuR6wUPM22JjJdyat1Xrt6ESdyr5WjQ'}],Miscellaneous:[{name:'Quote Misc Form 1',id:'15IRb7PH-xBlqHpmDZwcp1jOgJCpML6HmC2clhgqWJlE'},{name:'Quote Misc Form 2',id:'1GD4hWKoa2rJfFmlVST3ZwEsat6qEZClR2ICXrVOPzog'}]};
-let _qtFormDocs=null;
+let _qtFormDocs=null,_qtInvTpl=null,_qtFormsRes=null;
+const QT_FORMS_FOLDER='1YWRmC1giUjhZHxKkjIlDURTk3D2fdx2G';
 const QT_INV_TPL={name:'Invoice Template',id:'1WbvBjw2vpqFQ7diYYLbbl3t5zYrmyU_hpaGyAsoqvT4'},QT_INV_FOLDERS=[['Program Invoices','1ULfh-Q5GQWV3rzGLPXcQ3HzdF6enQFlw'],['Maker Invoices','1tmhpRqjgs6HuVnmteyUs57fn5L_oEKch']];
 function _qtTplInvHtml(){
+  const T=_qtInvTpl||QT_INV_TPL,lvl1=SESSION&&SESSION.accessLevel===1;
+  const link=(u,t)=>'<a target="_blank" rel="noopener" href="'+ea(u)+'">'+escHtml(t)+' ↗</a>';
+  const R=_qtFormsRes;
   return '<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:22px 0 6px">Invoices (Program and Maker)</div>'+
-    '<div class="th-card" style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;color:var(--ink)">'+escHtml(QT_INV_TPL.name)+'</div><div class="sub-meta" style="margin:2px 0 0">Used by Create invoice in Purchase Orders, for both Program and Maker</div></div><a class="settings-btn" style="margin:0;width:auto;padding:8px 14px;text-decoration:none;white-space:nowrap" href="https://docs.google.com/document/d/'+ea(QT_INV_TPL.id)+'/edit" target="_blank" rel="noopener">Open to edit</a></div>'+
-    '<div class="sub-meta" style="margin:8px 0 0">When you press Create invoice on a purchase order, this Doc is copied and these tokens are filled in: {{INVOICE #}}, {{INVOICE DATE}}, {{DUE DATE}}, {{TERMS}}, {{PO #}}, {{QUOTE #}}, {{CATEGORY}}, {{BILL TO}}, {{BILL TO EMAIL}}, {{SCHOOL}}, {{DESCRIPTION}}, {{AMOUNT}} and {{NOTES}}. Keep them exactly as written. Add your address, tax ID and payment instructions in the Doc if you want them on every invoice. The finished invoice (Doc and PDF) is saved in the folder for its type:</div>'+
-    '<div class="hr-btns" style="margin-top:8px">'+QT_INV_FOLDERS.map(f=>'<a target="_blank" href="https://drive.google.com/drive/folders/'+ea(f[1])+'">'+escHtml(f[0])+' folder ↗</a>').join('')+'</div>';
+    '<div class="th-card" style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;color:var(--ink)">'+escHtml(T.name)+'</div><div class="sub-meta" style="margin:2px 0 0">Used by Create invoice in Purchase Orders, for both Program and Maker. Same masthead and layout as the quote.</div></div><a class="settings-btn" style="margin:0;width:auto;padding:8px 14px;text-decoration:none;white-space:nowrap" href="https://docs.google.com/document/d/'+ea(T.id)+'/edit" target="_blank" rel="noopener">Open to edit</a></div>'+
+    '<div class="sub-meta" style="margin:8px 0 0">When you press Create invoice on a purchase order, this Doc is copied and these tokens are filled in: {{INVOICE #}}, {{INVOICE DATE}}, {{DUE DATE}}, {{TERMS}}, {{PO #}}, {{QUOTE #}}, {{CATEGORY}}, {{BILL TO}}, {{BILL TO EMAIL}}, {{SCHOOL}}, {{ADDRESS}}, {{CONTACT NAME}}, {{CONTACT EMAIL}}, {{DESCRIPTION}}, {{AMOUNT}}, {{TOTAL}} and {{NOTES}}. Keep them exactly as written. The finished invoice (Doc and PDF) is saved in the folder for its type:</div>'+
+    '<div class="hr-btns" style="margin-top:8px">'+QT_INV_FOLDERS.map(f=>link('https://drive.google.com/drive/folders/'+f[1],f[0]+' folder')).join('')+'</div>'+
+    '<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:22px 0 6px">Forms folder</div>'+
+    '<div class="sub-meta" style="margin:0 0 8px">Every form template is kept in Rover Forms &gt; Actual Forms, sorted into subfolders: Program quote templates, Maker quote templates, Miscellaneous quote templates, Invoice templates, Contracts and agreements, and Other forms. Templates keep working after they move.</div>'+
+    '<div class="hr-btns">'+link('https://drive.google.com/drive/folders/'+QT_FORMS_FOLDER,'Actual Forms folder')+'</div>'+
+    (lvl1?'<button type="button" class="settings-btn" id="qtFormsBtn" style="margin:10px 0 0" onclick="qtSetupForms()">Organize forms folder</button>':'')+
+    (R?'<div class="sub-meta" style="margin:8px 0 0">'+(R.err?'<span style="color:var(--danger)">'+escHtml(R.err)+'</span>':'Done. '+R.moved+' file'+(R.moved===1?'':'s')+' sorted'+(R.created?'; invoice template created from the quote template':'')+'.')+'</div>':'');
+}
+async function qtSetupForms(){
+  const b=document.getElementById('qtFormsBtn');if(b){b.disabled=true;b.textContent='Organizing… (about 20 seconds)';}
+  try{
+    const r=await _qtCall('acctSetupForms',{});
+    if(r&&r.ok){_qtFormsRes={moved:(r.moved||[]).length,created:!!(r.invoiceTemplate&&r.invoiceTemplate.created)};if(r.invoiceTemplate)_qtInvTpl={id:r.invoiceTemplate.id,name:r.invoiceTemplate.name};showToast('Forms folder organized');}
+    else _qtFormsRes={err:(r&&r.error)||'Could not organize the folder'};
+  }catch(e){_qtFormsRes={err:'Connection error - try again'};}
+  if(_opsCurrentPage==='tpl')_qtTplOpen();
 }
 function _qtTplOpen(){
   const b=document.getElementById('tplBody');if(!b)return;
@@ -6102,11 +6152,17 @@ async function qtSubmit(sendNow){
   if(!v('qtNCat')){showSaveToast('Choose a quote type: Program, Maker or Miscellaneous');return;}
   if(!v('qtNSite')){showSaveToast('Choose a school');return;}
   if(!itemIds.length){showSaveToast('Choose at least one item');return;}
+  const priceMode=_qtPriceModeVal(),itemPrice={};
+  if(priceMode==='items'){
+    document.querySelectorAll('#qtNItemList .qt-pr').forEach(q=>{if(itemIds.indexOf(q.dataset.id)>-1)itemPrice[q.dataset.id]=Math.max(0,Number(q.value)||0);});
+    _qtItemsSum();
+    if(!(Number(v('qtNBulk'))>0)){showSaveToast('Enter a price for at least one item');return;}
+  }
   if(v('qtNBulk')===''||!(Number(v('qtNBulk'))>=0)){showSaveToast('Enter the total price for the quote');return;}
   if(_qtJobGuard())return;
   const b1=document.getElementById('qtSaveBtn'),b2=document.getElementById('qtSendBtn'),box=document.getElementById('qtAddBox');
   const editing=_qtEditId,site=v('qtNSite');
-  const payload={locationImage:_qtLoc.img||'',locationClear:!!(_qtLoc.clear&&!_qtLoc.img),summary:v('qtNSummary'),form:v('qtNForm'),category:v('qtNCat'),site:site,contactName:v('qtNName'),contactEmail:v('qtNEmail'),scope:v('qtNScope'),itemIds:itemIds,itemQty:itemQty,programUnits:programUnits,bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0,startDate:v('qtNBuild'),buildDate:v('qtNBuild'),finishDate:v('qtNFinish'),notes:v('qtNNotes'),internalComments:v('qtNNotes')};
+  const payload={locationImage:_qtLoc.img||'',locationClear:!!(_qtLoc.clear&&!_qtLoc.img),summary:v('qtNSummary'),form:v('qtNForm'),category:v('qtNCat'),site:site,contactName:v('qtNName'),contactEmail:v('qtNEmail'),scope:v('qtNScope'),itemIds:itemIds,itemQty:itemQty,programUnits:programUnits,priceMode:priceMode,itemPrice:itemPrice,bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0,startDate:v('qtNBuild'),buildDate:v('qtNBuild'),finishDate:v('qtNFinish'),notes:v('qtNNotes'),internalComments:v('qtNNotes')};
   // The form folds away and the job runs in the corner, so the app stays usable. If it fails the form comes back with everything still filled in.
   _qtJobBusy=true;[b1,b2].forEach(b=>{if(b)b.disabled=true;});
   if(box)box.style.display='none';
@@ -7306,28 +7362,55 @@ function _choreCloseWho(c){
   });
   return out;
 }
+function _choreSchoolPeople(c){
+  // Everyone named on the school's contact columns (rangers, principal, SAA, main contacts, plant manager, teachers, ...), minus the people already offered
+  const out=[];if(!c)return out;
+  const sk=String(c.Site||c.site||'').trim();if(!sk)return out;
+  const site=(DATA.sites||[]).find(s=>String(s.Key||s.key||'')===sk||String(sf(s,'Name','name')).trim().toLowerCase()===sk.toLowerCase());
+  if(!site)return out;
+  const me=String(SESSION&&SESSION.email||'').toLowerCase(),seen={};
+  _choreCloseWho(c).forEach(w=>{seen[w.email]=1;});seen[me]=1;
+  SCHOOL_REACH_FIELDS.forEach(f=>{
+    String(site[f[0]]||'').split(new RegExp('[,\\n]+')).forEach(raw=>{
+      raw=raw.trim();if(!raw)return;
+      let e='',h=null;
+      if(raw.indexOf('@')>-1){e=raw.toLowerCase();h=gh(e);}
+      else{h=(DATA.humans||[]).find(p=>(fullName(p)||'').toLowerCase()===raw.toLowerCase());e=h?String(h.Email||h.email||'').trim().toLowerCase():'';}
+      if(!e||seen[e]||!/^[^@\s]+@[^@\s]+$/.test(e))return;
+      seen[e]=1;out.push({email:e,name:h?fullName(h):e,role:f[1]});
+    });
+  });
+  return out;
+}
 function _choreClosePick(c,description){
   return new Promise(res=>{
     const old=document.getElementById('rrChClose');if(old)old.remove();
-    const who=c?_choreCloseWho(c):[];
+    const who=c?_choreCloseWho(c):[],more=c?_choreSchoolPeople(c):[];
+    const row=(w,cls)=>'<label style="display:flex;gap:8px;align-items:center;font-size:14px;padding:3px 0"><input type="checkbox" class="'+cls+'" data-e="'+ea(w.email)+'" data-n="'+ea(w.name)+'"> <span>'+escHtml(w.name)+' <span style="color:var(--stone);font-size:12px">('+escHtml(w.role)+')</span></span></label>';
     const d=document.createElement('div');d.id='rrChClose';d.className='rr-notice-ov';
-    d.innerHTML='<div class="rr-notice"><div class="rr-notice-t">Mark as closed?</div><div class="rr-notice-m">'+escHtml(String(description||'').slice(0,80))+'</div>'+
-      (who.length?'<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--fog,#f3f1ea)"><div style="font-size:13px;font-weight:600;margin-bottom:4px">✉ Also email that it has been closed</div>'+
-        who.map((w,i)=>'<label style="display:flex;gap:8px;align-items:center;font-size:14px;padding:3px 0"><input type="checkbox" class="rcc-em" data-e="'+ea(w.email)+'" data-n="'+ea(w.name)+'"'+'> <span>'+escHtml(w.name)+' <span style="color:var(--stone);font-size:12px">('+escHtml(w.role)+')</span></span></label>').join('')+'</div>':'')+
+    d.innerHTML='<div class="rr-notice" style="max-height:88vh;overflow:auto"><div class="rr-notice-t">Mark as closed?</div><div class="rr-notice-m">'+escHtml(String(description||'').slice(0,80))+'</div>'+
+      '<div style="margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--fog,#f3f1ea)"><div style="font-size:13px;font-weight:600;margin-bottom:4px">✉ Also email that it has been closed</div>'+
+        (who.length?who.map(w=>row(w,'rcc-em')).join(''):'<div class="sub-meta" style="margin:0 0 4px">No one else is on this chore.</div>')+
+        (more.length?'<details style="margin-top:6px"><summary style="font-size:13px;font-weight:600;cursor:pointer;padding:4px 0">➕ Others at this school ('+more.length+')</summary><div style="max-height:170px;overflow:auto;margin-top:4px">'+more.map(w=>row(w,'rcc-em')).join('')+'</div></details>':'')+
+        '<label style="display:block;font-size:12px;font-weight:600;margin:8px 0 3px;color:var(--stone)">Add a sentence to the email (optional)</label>'+
+        '<textarea id="rccNote" class="edit-input" rows="2" maxlength="500" style="width:100%" placeholder="e.g. Thank you, the raised beds look great."></textarea></div>'+
       '<div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="rr-notice-b" data-y="1">Close chore</button><button type="button" class="rr-notice-b" data-y="0" style="background:var(--mist);color:var(--ink)">Cancel</button></div></div>';
     d.addEventListener('click',e=>{const b=e.target.closest?e.target.closest('button'):null;if(!b&&e.target!==d)return;
       const ok=!!(b&&b.dataset.y==='1');
       const emails=ok?[].slice.call(d.querySelectorAll('.rcc-em')).filter(x=>x.checked).map(x=>({email:x.dataset.e,name:x.dataset.n})):[];
-      d.remove();res(ok?{emails}:null);});
+      const note=ok?String((d.querySelector('#rccNote')||{}).value||'').replace(new RegExp('\\s+','g'),' ').trim():'';
+      d.remove();res(ok?{emails,note}:null);});
     document.body.appendChild(d);
   });
 }
-async function _choreCloseMail(c,description,emails){
+async function _choreCloseMail(c,description,emails,note){
   if(!emails||!emails.length)return;
   try{
     const me=gh(SESSION.email),meName=me?fullName(me):SESSION.email,site=c?(c.Site||c.site||''):'',task=String(description||(c&&(c.Task||c.task))||'').trim();
-    const subj='Chore closed'+(site?' - '+site:'');
-    const messages=emails.map(x=>({to:x.email,subject:subj,body:'Hi '+String(x.name||'').split(' ')[0]+',\n\nThis chore has been closed:\n\n'+task+(site?'\n('+site+')':'')+'\n\nThank you,\n'+meName+'\nEnrich LA'}));
+    const siteNm=site?(siteNameFromKey(site)||site):'';
+    const subj='Chore closed'+(siteNm?' - '+siteNm:'');
+    const extra=note?'\n\n'+note:'';
+    const messages=emails.map(x=>({to:x.email,subject:subj,body:'Hi '+String(x.name||'').split(' ')[0]+',\n\nThis chore has been closed:\n\n'+task+(siteNm?'\n('+siteNm+')':'')+extra+'\n\nThank you,\n'+meName+'\nEnrich LA'}));
     const r=await gasPost({action:'sendMailMerge',messages:messages,cc:'',bcc:'',fromEmail:SESSION.email,category:'',mode:'email_individual',templateSubject:subj,templateMessage:messages[0].body});
     if(r&&r.ok===false)throw new Error(r.error||'Send failed');
     if(r&&!r.sent&&r.errors&&r.errors.length)throw new Error(String(r.errors[0]));
@@ -7345,7 +7428,7 @@ async function closeChoreFromDetail(choreId,description){
   switchTab('chores');
   renderAll();
   // Confirm with server in background
-  try{await closeChoreApi(choreId);_choreCloseMail(c,description,_pk.emails);}
+  try{await closeChoreApi(choreId);_choreCloseMail(c,description,_pk.emails,_pk.note);}
   catch(e){
     // Revert if server failed
     if(c)c.Status='Open';
@@ -11498,7 +11581,7 @@ async function closeChore(choreId,description){
   localStorage.setItem(CFG.CK,JSON.stringify(DATA));
   _playChime();
   renderAll();
-  try{await closeChoreApi(choreId);_choreCloseMail(c,description,_pk.emails);}
+  try{await closeChoreApi(choreId);_choreCloseMail(c,description,_pk.emails,_pk.note);}
   catch(e){
     if(c)c.Status='Open';
     localStorage.setItem(CFG.CK,JSON.stringify(DATA));
