@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.133 -->
+<!-- v12.134 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -141,6 +141,19 @@ button *{pointer-events:none}a *{pointer-events:none}button,a.cta,a.dcta,.dcta,.
 .rr-load-ov{position:fixed;inset:0;z-index:14000;background:rgba(255,255,255,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;transition:opacity .25s}
 .rr-load-ov .rr-twirl{animation:rrTwirl 1.3s linear infinite}
 @keyframes rrTwirl{to{transform:rotate(360deg)}}
+/* v12.134: the loading ladybug WALKS back and forth, bumps into the edges, gets dizzy, trips and does a goofy flip (instead of spinning) */
+.rr-walk{position:relative;width:calc(var(--s)*3.3);height:calc(var(--s)*1.25);margin:0 auto;flex:none;overflow:visible}
+.rr-wk{position:absolute;left:0;bottom:0;width:var(--s);height:var(--s);animation:rrWkX 9s linear infinite}
+.rr-wky{width:100%;height:100%;animation:rrWkY 9s linear infinite}
+.rr-wkr{width:100%;height:100%;animation:rrWkR 9s linear infinite;transform:rotate(90deg)}
+.rr-wkr svg{width:100%;height:100%;display:block}
+.rr-wk::after{content:'\1F4AB';position:absolute;left:50%;top:-45%;margin-left:-.5em;font-size:calc(var(--s)*.42);opacity:0;animation:rrWkStar 9s linear infinite}
+@keyframes rrWkX{0%{transform:translateX(0)}27%{transform:translateX(230%)}30%{transform:translateX(212%)}36%{transform:translateX(212%)}52%{transform:translateX(110%)}66%{transform:translateX(110%)}84%{transform:translateX(0)}87%{transform:translateX(14%)}93%{transform:translateX(14%)}100%{transform:translateX(0)}}
+@keyframes rrWkR{0%,27%{transform:rotate(90deg)}28%{transform:rotate(90deg) scale(1,.78)}30%{transform:rotate(104deg)}32%{transform:rotate(78deg)}34%{transform:rotate(95deg)}38%{transform:rotate(270deg)}52%{transform:rotate(270deg)}54%{transform:rotate(300deg)}56%{transform:rotate(240deg)}58%{transform:rotate(300deg)}60%{transform:rotate(450deg) scale(1,-1)}64%{transform:rotate(630deg) scale(1,-1)}66%{transform:rotate(630deg)}84%{transform:rotate(630deg)}85%{transform:rotate(630deg) scale(1,.78)}87%{transform:rotate(618deg)}89%{transform:rotate(642deg)}91%{transform:rotate(630deg)}96%{transform:rotate(810deg)}100%{transform:rotate(810deg)}}
+@keyframes rrWkY{0%,57%{transform:translateY(0)}60%{transform:translateY(-70%)}63%{transform:translateY(0)}64%{transform:translateY(-20%)}66%,100%{transform:translateY(0)}}
+@keyframes rrWkStar{0%,28%{opacity:0}30%,35%{opacity:1}38%,85%{opacity:0}87%,92%{opacity:1}95%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.rr-wk,.rr-wky,.rr-wkr,.rr-wk::after{animation:none}.rr-wk::after{opacity:0}}
+
 .rr-load-ov .rr-load-t{font-size:17px;color:var(--ink);line-height:1.45;max-width:300px}
 @media (prefers-reduced-motion:reduce){.nav-sub-flash{animation:none}}
 .nav-btn[data-tab="calendar"] {background:#2E86AB;color:#fff}
@@ -2802,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.133';
+const APP_VERSION='v12.134';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-15 6:25 PM PT - Program quote with extra items: page 1 squeezed so totals and terms fit, page break after terms';
+const BUILD_STAMP='2026-12-15 6:50 PM PT - Loading ladybug now walks, bumps into the edges and does goofy tricks instead of spinning';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -3979,6 +3992,7 @@ function siteNameFromKey(key,fallbackName){
 function lbSvg(px,anim){
   return `<svg class="lb${anim===false?'':' lb-anim'}" width="${px}" height="${px}" viewBox="0 0 32 32" aria-hidden="true"><g class="lb-body"><g stroke="#1d1d1d" stroke-width="1.6" stroke-linecap="round" fill="none"><path class="lb-l1" d="M8 14L3 12M8 19L2.5 19M9 25L4 28"/><path class="lb-l2" d="M24 14L29 12M24 19L29.5 19M23 25L28 28"/></g><g stroke="#1d1d1d" stroke-width="1.4" stroke-linecap="round" fill="none"><path class="lb-a1" d="M14 5.5Q12.5 2.5 10 2"/><path class="lb-a2" d="M18 5.5Q19.5 2.5 22 2"/></g><ellipse cx="16" cy="19" rx="10" ry="11.5" fill="#e0301e"/><circle cx="16" cy="8" r="4.3" fill="#1d1d1d"/><path d="M16 8.5V30" stroke="#1d1d1d" stroke-width="1.3"/><circle cx="11" cy="15" r="2.2" fill="#1d1d1d"/><circle cx="21" cy="15" r="2.2" fill="#1d1d1d"/><circle cx="10.5" cy="22" r="2" fill="#1d1d1d"/><circle cx="21.5" cy="22" r="2" fill="#1d1d1d"/><circle cx="12.5" cy="27" r="1.3" fill="#1d1d1d"/><circle cx="19.5" cy="27" r="1.3" fill="#1d1d1d"/><ellipse cx="11.5" cy="11.5" rx="2.2" ry="1.2" fill="#fff" opacity=".35" transform="rotate(-30 11.5 11.5)"/></g></svg>`;
 }
+function lbWalk(px){return `<div class="rr-walk" style="--s:${px}px"><div class="rr-wk"><div class="rr-wky"><div class="rr-wkr">${lbSvg(px)}</div></div></div></div>`;}
 try{document.querySelectorAll('.lb-ico').forEach(e=>{e.innerHTML=lbSvg(parseInt(e.dataset.px,10)||24);});}catch(e){}
 
 // Friendly pop-up that explains WHY something could not be done (v11.54). msg is trusted HTML - escape dynamic parts.
@@ -6252,7 +6266,7 @@ function _busyPaint(){
   if(document.querySelector(_BUSY_OVERLAYS)){if(el)el.classList.remove('on');return;} // those screens carry their own thread
   const t=randomThread();if(!t)return;
   if(!el){el=document.createElement('div');el.id='rrBusy';el.className='rr-busy';document.body.appendChild(el);}
-  el.innerHTML=`<div class="rr-busy-in"><div class="rr-twirl" style="width:30px;height:30px">${lbSvg(30,false)}</div><div>${_threadText(t)}</div></div>`;
+  el.innerHTML=`<div class="rr-busy-in">${lbWalk(30)}<div>${_threadText(t)}</div></div>`;
   requestAnimationFrame(()=>el.classList.add('on'));
 }
 function _busyShow(){
@@ -6660,7 +6674,7 @@ function _showLoadOv(msg){
 function _buildLoadOv(msg){
   if(document.getElementById('rrLoadOv'))return;
   const d=document.createElement('div');d.id='rrLoadOv';d.className='rr-load-ov';
-  d.innerHTML=`<div class="rr-twirl" style="width:72px;height:72px">${lbSvg(72,false)}</div>${_threadBlock('rr-thread')}<div class="rr-load-t">${msg?`<b>${escHtml(msg)}</b><br>Going as fast as I can…`:`<b>Fetching everything.</b><br>Give me a moment. Going as fast as I can…`}</div>`;
+  d.innerHTML=`${lbWalk(72)}${_threadBlock('rr-thread')}<div class="rr-load-t">${msg?`<b>${escHtml(msg)}</b><br>Going as fast as I can…`:`<b>Fetching everything.</b><br>Give me a moment. Going as fast as I can…`}</div>`;
   document.body.appendChild(d);
   clearTimeout(_loadOvTimer);_loadOvTimer=setTimeout(_hideLoadOv,30000); // never trap anyone behind it
 }
@@ -12200,7 +12214,7 @@ function _showRefreshBlocker(){
   el.style='position:fixed;inset:0;z-index:99997;background:rgba(255,255,255,.55);cursor:wait;-webkit-tap-highlight-color:transparent';
   el.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
   el.addEventListener('click',e=>e.preventDefault());
-  el.innerHTML=`<div class="rr-blk-card"><div class="rr-twirl" style="width:44px;height:44px">${lbSvg(44,false)}</div>${_threadBlock('rr-thread')}</div>`;
+  el.innerHTML=`<div class="rr-blk-card">${lbWalk(44)}${_threadBlock('rr-thread')}</div>`;
   document.body.appendChild(el);
   _busyHide();
 }
