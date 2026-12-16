@@ -12339,13 +12339,13 @@ function handleAcctSetupForms(p) {
       if (!dest) dest = 'Other forms';
       try { f.moveTo(subs[dest]); out.moved.push(nm + ' -> ' + dest); } catch (e) { out.skipped.push(nm + ': ' + e.message); }
     });
-    var inv = subs['Invoice templates'], tplId = '', created = false, name = '';
-    var it3 = inv.getFilesByType(MimeType.GOOGLE_DOCS);
-    while (it3.hasNext()) { var g = it3.next(); if (new RegExp('invoice', 'i').test(g.getName())) { tplId = g.getId(); name = g.getName(); break; } }
-    if (!tplId) {
+    var inv = subs['Invoice templates'], tplId = '', created = false, name = '', forms = _acctInvFormFiles_();
+    if (forms['1']) {
+      tplId = forms['1'].getId(); name = forms['1'].getName();
+      if (p.rebuild || !_acctInvDocHasTokens_(tplId)) { _acctInvBuildForm_(tplId); created = true; }
+    } else {
       var copy = DriveApp.getFileById(ACCT_QUOTE_FORMS.Maker[0].id).makeCopy('Invoice Form 1', inv);
-      _acctInvTemplateFromQuote_(copy.getId());
-      tplId = copy.getId(); name = copy.getName(); created = true;
+      tplId = copy.getId(); name = copy.getName(); _acctInvBuildForm_(tplId); created = true;
     }
     PropertiesService.getScriptProperties().setProperty('inv_template_id', tplId);
     out.invoiceTemplate = { id: tplId, name: name, created: created };
@@ -12360,11 +12360,28 @@ var ACCT_INV_FOLDER = '12INbIK8ZtnD2HiExHrrBmOpqw4eGyQpL';
 var ACCT_INV_SUB = { Program: '1ULfh-Q5GQWV3rzGLPXcQ3HzdF6enQFlw', Maker: '1tmhpRqjgs6HuVnmteyUs57fn5L_oEKch' };
 // The invoice template is a Google Doc in the Invoices folder (or its Program / Maker subfolders) whose name contains "template" or "form".
 // Script Property inv_template_id overrides the search. With no template found, a plain invoice document is built instead.
-function _acctInvTemplateId_() {
+// Invoice Form 1 (the default) and Invoice Form 2 live in Actual Forms (or its Invoice templates subfolder).
+function _acctInvFormFiles_() {
+  var out = {}, roots = [];
+  try { var r0 = DriveApp.getFolderById(ACCT_FORMS_FOLDER); roots.push(r0); var fi = r0.getFoldersByName('Invoice templates'); if (fi.hasNext()) roots.push(fi.next()); } catch (e) {}
+  roots.forEach(function (fo) {
+    var it = fo.getFilesByType(MimeType.GOOGLE_DOCS);
+    while (it.hasNext()) { var d = it.next(), m = new RegExp('^invoice form (\\d+)$', 'i').exec(String(d.getName()).trim()); if (m && !out[m[1]]) out[m[1]] = d; }
+  });
+  return out;
+}
+function _acctInvDocHasTokens_(id) { try { return DocumentApp.openById(id).getBody().getText().indexOf('{{') > -1; } catch (e) { return false; } }
+function _acctInvTemplateId_(formNo) {
+  var forms = _acctInvFormFiles_(), want = String(formNo || '1');
+  if (want !== '1' && forms[want] && _acctInvDocHasTokens_(forms[want].getId())) return forms[want].getId();
+  if (forms['1']) {
+    var id1 = forms['1'].getId();
+    if (!_acctInvDocHasTokens_(id1)) { try { _acctInvBuildForm_(id1); } catch (eB) {} }
+    return id1;
+  }
   var pid = PropertiesService.getScriptProperties().getProperty('inv_template_id');
   if (pid) return pid;
   var ids = [ACCT_INV_FOLDER, ACCT_INV_SUB.Program, ACCT_INV_SUB.Maker], re = new RegExp('template|form', 'i');
-  try { var fi = DriveApp.getFolderById(ACCT_FORMS_FOLDER).getFoldersByName('Invoice templates'); if (fi.hasNext()) ids.unshift(fi.next().getId()); } catch (eFI) {}
   for (var i = 0; i < ids.length; i++) {
     try {
       var it = DriveApp.getFolderById(ids[i]).getFilesByType(MimeType.GOOGLE_DOCS);
@@ -12373,9 +12390,67 @@ function _acctInvTemplateId_() {
   }
   return '';
 }
+// Fills a (blank) invoice Doc with the quote design: the Enrich LA masthead, FROM / TO block, blue DESCRIPTION | AMOUNT table, subtotal / amount due and terms,
+// copied from Quote Maker Form 1 (masthead) and Quote Program Form 1 (first page), with the quote wording changed to invoice wording and {{tokens}} for the invoice values.
+function _acctInvBuildForm_(id) {
+  var tgt = DocumentApp.openById(id), body = tgt.getBody(), TT = DocumentApp.ElementType;
+  var pb = DocumentApp.openById(ACCT_QUOTE_FORMS.Program[0].id).getBody();
+  var mb = DocumentApp.openById(ACCT_QUOTE_FORMS.Maker[0].id).getBody();
+  body.clear();
+  try { body.setMarginTop(36); body.setMarginBottom(36); body.setMarginLeft(pb.getMarginLeft()); body.setMarginRight(pb.getMarginRight()); body.setPageWidth(pb.getPageWidth()); body.setPageHeight(pb.getPageHeight()); } catch (eM) {}
+  // masthead (logo, tagline, non-profit line): everything above PROPOSAL in Quote Maker Form 1
+  var at = 0;
+  for (var k = 0; k < mb.getNumChildren(); k++) {
+    var ch = mb.getChild(k);
+    if (ch.getType() !== TT.PARAGRAPH) break;
+    if (new RegExp('^\\s*PROPOSAL', 'i').test(ch.asParagraph().getText())) break;
+    var np = body.insertParagraph(at++, ch.asParagraph().copy());
+    try {
+      np.setSpacingBefore(0);
+      for (var ci = 0; ci < np.getNumChildren(); ci++) { var ce = np.getChild(ci); if (ce.getType() === TT.INLINE_IMAGE) { var im = ce.asInlineImage(), iw = im.getWidth(), ih = im.getHeight(); im.setWidth(Math.round(iw * 0.55)); im.setHeight(Math.round(ih * 0.55)); } }
+    } catch (eP) {}
+  }
+  // page 1 of Quote Program Form 1, up to and including the terms table
+  var jf = pb.findText('johannarecalde@enrichla\\.org'), endIdx = pb.getNumChildren() - 1;
+  if (jf) { var c = jf.getElement(), gd = 0; while (c.getParent() && c.getParent().getType() !== TT.BODY_SECTION && gd++ < 14) c = c.getParent(); endIdx = pb.getChildIndex(c); }
+  for (var i = 0; i <= endIdx; i++) {
+    var e = pb.getChild(i), ty = e.getType();
+    try {
+      if (ty === TT.PARAGRAPH) body.appendParagraph(e.asParagraph().copy());
+      else if (ty === TT.TABLE) body.appendTable(e.asTable().copy());
+      else if (ty === TT.LIST_ITEM) body.appendListItem(e.asListItem().copy());
+    } catch (eC) {}
+  }
+  // the one empty paragraph that clear() leaves sits right after the masthead
+  try { var lead = body.getChild(at); if (lead.getType() === TT.PARAGRAPH && !lead.asParagraph().getText().trim() && body.getNumChildren() > at + 1) lead.removeFromParent(); } catch (eL) {}
+  // quote wording -> invoice wording
+  [['^QUOTE$', 'INVOICE'], ['QUOTE NUMBER', 'INVOICE NUMBER'], ['\\{\\{\\s*Quote\\s*\\\\?#\\s*\\}\\}', '{{INVOICE #}}'], ['DATE OF ISSUE', 'INVOICE DATE'], ['\\{\\{\\s*Date\\s*\\}\\}', '{{INVOICE DATE}}'],
+   ['QUOTE TOTAL', 'AMOUNT DUE'], ['\\{\\{\\s*Total\\s*\\}\\}', '{{TOTAL}}'],
+   ['Purchase Orders have to be issued\\s*before\\s*services can begin\\.', 'Please include the invoice number with your payment. Payment is due by the due date shown above ({{TERMS}}).']
+  ].forEach(function (r) { try { body.replaceText(r[0], r[1]); } catch (eR) {} });
+  // more lines under the invoice date: due date, PO number, quote number, terms (same look as the existing label / value pairs)
+  try {
+    var lf = body.findText('INVOICE DATE'), vf = body.findText('\\{\\{INVOICE DATE\\}\\}');
+    if (lf && vf) {
+      var lt = lf.getElement().asText(), lAttr = lt.getAttributes(lf.getStartOffset());
+      var vt = vf.getElement().asText(), vAttr = vt.getAttributes(vf.getStartOffset()), pos = vf.getEndOffsetInclusive() + 1;
+      [['DUE DATE', 'L'], ['{{DUE DATE}}', 'V'], ['PO NUMBER', 'L'], ['{{PO #}}', 'V'], ['QUOTE NUMBER', 'L'], ['{{QUOTE #}}', 'V'], ['TERMS', 'L'], ['{{TERMS}}', 'V']].forEach(function (pc) {
+        vt.insertText(pos, '\n' + pc[0]);
+        try { vt.setAttributes(pos + 1, pos + pc[0].length, pc[1] === 'L' ? lAttr : vAttr); } catch (eA) {}
+        pos += 1 + pc[0].length;
+      });
+    }
+  } catch (eX) {}
+  tgt.saveAndClose();
+}
 function _acctInvFill_(scope, key, val) {
-  var pat = '(?i)\\{\\{\\s*' + key.split(' ').join('[ _]*') + '\\s*\\}\\}';
-  scope.replaceText(pat, String(val == null ? '' : val).replace(new RegExp('\\\\', 'g'), '\\\\').replace(new RegExp('\\$', 'g'), '\\$'));
+  // Inserts the value as plain text right after the token, then deletes the token (so "$" and "\\" stay literal and the token's styling is kept)
+  var pat = '(?i)\\{\\{\\s*' + key.split(' ').join('[ _]*') + '\\s*\\}\\}', v = String(val == null ? '' : val), guard = 0, f;
+  while ((f = scope.findText(pat)) && guard++ < 200) {
+    var t = f.getElement().asText(), st = f.getStartOffset(), en = f.getEndOffsetInclusive();
+    if (v) t.insertText(en + 1, v);
+    t.deleteText(st, en);
+  }
 }
 function _acctInvDescription_(qo, q) {
   var out = [];
@@ -12389,11 +12464,12 @@ function _acctInvDescription_(qo, q) {
 // Builds the invoice Google Doc (from the invoice template when there is one) and its PDF in the invoice folder. Shared by create and edit.
 function _acctInvMakeFiles_(c) {
   var cat = c.cat, site = c.site, num = c.num, q = c.q, qo = c.qo || {}, invDate = c.invDate, due = c.due, terms = c.terms, amount = c.amount;
+  var itemLine = ''; try { itemLine = _acctLines(q).map(function (l) { return String(l.desc || '').split(new RegExp('\\r?\\n'))[0]; }).filter(String).join('; '); } catch (eIL) {}
   var p = { notes: c.notes || '' }, po = { 'PO #': c.poNum || '' };
   var billTo = c.billTo || site, billEmail = c.billEmail || '', desc = _acctInvDescription_(qo, q);
   var fmt = function (d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'MMM d, yyyy'); };
     var folderId = ACCT_INV_SUB[cat] || ACCT_INV_FOLDER, folder = DriveApp.getFolderById(folderId);
-    var name = num + ' - ' + site, tplId = _acctInvTemplateId_(), usedTpl = false, docFile, doc;
+    var name = num + ' - ' + site, tplId = _acctInvTemplateId_(c.form), usedTpl = false, docFile, doc;
     if (tplId) {
       try { docFile = DriveApp.getFileById(tplId).makeCopy(name + ' (invoice doc)', folder); doc = DocumentApp.openById(docFile.getId()); usedTpl = true; } catch (eT) { docFile = null; }
     }
@@ -12416,8 +12492,10 @@ function _acctInvMakeFiles_(c) {
     var vals = { 'INVOICE #': num, 'INVOICE NUMBER': num, 'INVOICE DATE': fmt(invDate), 'DATE': fmt(invDate), 'DUE DATE': fmt(due), 'TERMS': terms,
       'BILL TO EMAIL': billEmail, 'BILL TO': billTo, 'SITE': site, 'SCHOOL': site, 'QUOTE #': q, 'PO #': String(po['PO #'] || ''), 'AMOUNT': _acctMoney(amount),
       'TOTAL': _acctMoney(amount), 'DESCRIPTION': desc, 'CATEGORY': cat, 'ORG': ACCT_ORG_NAME, 'NOTES': String(p.notes || ''),
-      'CONTACT NAME': String(qo['Contact Name'] || ''), 'CONTACT EMAIL': billEmail, 'PHONE': '', 'ADDRESS': _acctSiteAddress_(site), 'SUMMARY': 'Invoice for quote ' + q };
+      'CONTACT NAME': String(qo['Contact Name'] || ''), 'CONTACT EMAIL': billEmail, 'PHONE': '', 'ADDRESS': _acctSiteAddress_(site), 'SUMMARY': 'Invoice for quote ' + q,
+      'ITEM LINE': itemLine || desc.split(new RegExp('\\r?\\n'))[0], 'ITEM DESCRIPTION': 'Invoice for quote ' + q + (po['PO #'] ? ' · PO ' + po['PO #'] : '') + (p.notes ? '\n' + String(p.notes) : ''), 'ITEM AMOUNT': _acctMoney(amount) };
     scopes.forEach(function (sc) { Object.keys(vals).forEach(function (k) { _acctInvFill_(sc, k, vals[k]); }); });
+    if (usedTpl) { scopes.forEach(function (sc) { try { sc.replaceText('\\{\\{[^}]*\\}\\}', ''); } catch (eW) {} }); }
     doc.saveAndClose();
     var pdfBlob = DriveApp.getFileById(docFile.getId()).getAs('application/pdf').setName(name + '.pdf');
     var pdfFile = folder.createFile(pdfBlob);
@@ -12457,7 +12535,7 @@ function handleAcctInvUpdate(p) {
     if (p.rebuild) {
       var q = String(cur['Quote #'] || '').trim(), qo = {}, Q = _acctSheet('Quotes'), qm = _acctHdr(Q), qr = q ? _acctFind(Q, qm, 'Quote #', q) : 0;
       if (qr) qo = _acctRowObj(Q, qr, qm);
-      var mk = _acctInvMakeFiles_({ cat: String(cur['Category'] || ''), site: String(cur['Site'] || ''), num: num, q: q, qo: qo, poNum: String(cur['PO #'] || ''), invDate: invDate, due: due, terms: terms, amount: amount, notes: note, billTo: billTo, billEmail: billEmail });
+      var mk = _acctInvMakeFiles_({ cat: String(cur['Category'] || ''), site: String(cur['Site'] || ''), num: num, q: q, qo: qo, poNum: String(cur['PO #'] || ''), invDate: invDate, due: due, terms: terms, amount: amount, notes: note, billTo: billTo, billEmail: billEmail, form: String(p.form || '') });
       _acctInvTrash_(docUrl); _acctInvTrash_(pdfUrl);
       docUrl = mk.docFile.getUrl(); pdfUrl = mk.pdfFile.getUrl(); rebuilt = true; usedTpl = mk.usedTpl;
     }
@@ -12511,7 +12589,7 @@ function handleAcctPoInvoice(p) {
     var I = _acctSheet('Invoices'), im = _acctHdr(I);
     var num = String(p.number || '').trim() || _acctNext('INV', I, im, 'Invoice #');
     if (_acctFind(I, im, 'Invoice #', num)) return { ok: false, error: 'Invoice number ' + num + ' is already used.' };
-    var mkf = _acctInvMakeFiles_({ cat: cat, site: site, num: num, q: q, qo: qo, poNum: String(po['PO #'] || ''), invDate: invDate, due: due, terms: terms, amount: amount, notes: String(p.notes || ''), billTo: site, billEmail: String(qo['Contact Email'] || '') });
+    var mkf = _acctInvMakeFiles_({ cat: cat, site: site, num: num, q: q, qo: qo, poNum: String(po['PO #'] || ''), invDate: invDate, due: due, terms: terms, amount: amount, notes: String(p.notes || ''), billTo: site, billEmail: String(qo['Contact Email'] || ''), form: String(p.form || '') });
     var docFile = mkf.docFile, pdfFile = mkf.pdfFile, usedTpl = mkf.usedTpl, folder = mkf.folder, billTo = site, billEmail = String(qo['Contact Email'] || '');
     try {
     _acctPut(I, _acctNextRow(I), im, {

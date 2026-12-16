@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.135 -->
+<!-- v12.136 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2815,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.135';
+const APP_VERSION='v12.136';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-15 7:20 PM PT - Invoices: edit, mark paid, delete';
+const BUILD_STAMP='2026-12-15 7:55 PM PT - Invoices built from Invoice Form 1 (quote design), Invoice Form 2 option, dollar sign fix';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5692,19 +5692,20 @@ function _qtTplInvHtml(){
   const link=(u,t)=>'<a target="_blank" rel="noopener" href="'+ea(u)+'">'+escHtml(t)+' ↗</a>';
   const R=_qtFormsRes;
   return '<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:22px 0 6px">Invoices (Program and Maker)</div>'+
-    '<div class="th-card" style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;color:var(--ink)">'+escHtml(T.name)+'</div><div class="sub-meta" style="margin:2px 0 0">Used by Create invoice in Purchase Orders, for both Program and Maker. Same masthead and layout as the quote.</div></div><a class="settings-btn" style="margin:0;width:auto;padding:8px 14px;text-decoration:none;white-space:nowrap" href="https://docs.google.com/document/d/'+ea(T.id)+'/edit" target="_blank" rel="noopener">Open to edit</a></div>'+
+    '<div class="th-card" style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><div style="font-size:15px;font-weight:600;color:var(--ink)">'+escHtml(T.name)+'</div><div class="sub-meta" style="margin:2px 0 0">Invoice Form 1 is the default for Create invoice, for Program and Maker. It uses the quote masthead and layout. Invoice Form 2 is used when you pick it on the invoice, once it contains tokens like {{INVOICE #}}.</div></div><a class="settings-btn" style="margin:0;width:auto;padding:8px 14px;text-decoration:none;white-space:nowrap" href="https://docs.google.com/document/d/'+ea(T.id)+'/edit" target="_blank" rel="noopener">Open to edit</a></div>'+
     '<div class="sub-meta" style="margin:8px 0 0">When you press Create invoice on a purchase order, this Doc is copied and these tokens are filled in: {{INVOICE #}}, {{INVOICE DATE}}, {{DUE DATE}}, {{TERMS}}, {{PO #}}, {{QUOTE #}}, {{CATEGORY}}, {{BILL TO}}, {{BILL TO EMAIL}}, {{SCHOOL}}, {{ADDRESS}}, {{CONTACT NAME}}, {{CONTACT EMAIL}}, {{DESCRIPTION}}, {{AMOUNT}}, {{TOTAL}} and {{NOTES}}. Keep them exactly as written. The finished invoice (Doc and PDF) is saved in the folder for its type:</div>'+
     '<div class="hr-btns" style="margin-top:8px">'+QT_INV_FOLDERS.map(f=>link('https://drive.google.com/drive/folders/'+f[1],f[0]+' folder')).join('')+'</div>'+
     '<div style="font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--silver);margin:22px 0 6px">Forms folder</div>'+
     '<div class="sub-meta" style="margin:0 0 8px">Every form template is kept in Rover Forms &gt; Actual Forms, sorted into subfolders: Program quote templates, Maker quote templates, Miscellaneous quote templates, Invoice templates, Contracts and agreements, and Other forms. Templates keep working after they move.</div>'+
     '<div class="hr-btns">'+link('https://drive.google.com/drive/folders/'+QT_FORMS_FOLDER,'Actual Forms folder')+'</div>'+
-    (lvl1?'<button type="button" class="settings-btn" id="qtFormsBtn" style="margin:10px 0 0" onclick="qtSetupForms()">Organize forms folder</button>':'')+
+    (lvl1?'<button type="button" class="settings-btn" id="qtInvFormBtn" style="margin:10px 8px 0 0" onclick="qtSetupForms(true)">Build Invoice Form 1 from the quote design</button>':'')+(lvl1?'<button type="button" class="settings-btn" id="qtFormsBtn" style="margin:10px 0 0" onclick="qtSetupForms()">Organize forms folder</button>':'')+
     (R?'<div class="sub-meta" style="margin:8px 0 0">'+(R.err?'<span style="color:var(--danger)">'+escHtml(R.err)+'</span>':'Done. '+R.moved+' file'+(R.moved===1?'':'s')+' sorted'+(R.created?'; invoice template created from the quote template':'')+'.')+'</div>':'');
 }
-async function qtSetupForms(){
-  const b=document.getElementById('qtFormsBtn');if(b){b.disabled=true;b.textContent='Organizing… (about 20 seconds)';}
+async function qtSetupForms(rebuild){
+  if(rebuild&&!confirm('Rebuild Invoice Form 1 from the quote design?\n\nEverything currently in Invoice Form 1 is replaced. Invoices already made are not changed.'))return;
+  const b=document.getElementById(rebuild?'qtInvFormBtn':'qtFormsBtn');if(b){b.disabled=true;b.textContent=rebuild?'Building… (about 30 seconds)':'Organizing… (about 20 seconds)';}
   try{
-    const r=await _qtCall('acctSetupForms',{});
+    const r=await _qtCall('acctSetupForms',{rebuild:!!rebuild});
     if(r&&r.ok){_qtFormsRes={moved:(r.moved||[]).length,created:!!(r.invoiceTemplate&&r.invoiceTemplate.created)};if(r.invoiceTemplate)_qtInvTpl={id:r.invoiceTemplate.id,name:r.invoiceTemplate.name};showToast('Forms folder organized');}
     else _qtFormsRes={err:(r&&r.error)||'Could not organize the folder'};
   }catch(e){_qtFormsRes={err:'Connection error - try again'};}
@@ -14528,6 +14529,7 @@ function _invEditOpen(num){
     '<div class="sub-lbl">Bill to</div><input type="text" class="sub-in" id="ieBill" value="'+ea(o['Bill To']||'')+'">'+
     '<div class="sub-lbl">Bill to email</div><input type="email" class="sub-in" id="ieEmail" value="'+ea(o['Bill To Email']||'')+'">'+
     '<div class="sub-lbl">Note</div><input type="text" class="sub-in" id="ieNote" value="'+ea(_invNoteOnly(o['Notes']))+'">'+
+    '<div class="sub-lbl">Form (used if a new PDF is made)</div><select class="sub-in" id="ieForm"><option value="1">Invoice Form 1</option><option value="2">Invoice Form 2</option></select>'+
     '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:14px"><input type="checkbox" id="ieRebuild" checked style="margin-top:3px"><span>Make a new PDF with these changes (the old Doc and PDF go to the Drive trash). Untick to change only the record.</span></label>'+
     '<div class="sub-actions" style="justify-content:flex-end"><button class="sub-btn alt" onclick="document.getElementById(\'invEdOv\').remove()">Cancel</button><button class="sub-btn" id="ieGo" onclick="_invEditGo(\''+ea(num)+'\')">Save</button></div></div>';
   document.body.appendChild(ov);
@@ -14537,7 +14539,7 @@ async function _invEditGo(num){
   const amt=Number(g('ieAmt').replace(/[^0-9.\-]/g,''));if(!(amt>0)){alert('Enter an invoice amount above zero.');return;}
   const btn=document.getElementById('ieGo'),rebuild=!!(rb&&rb.checked);if(btn){btn.disabled=true;btn.textContent=rebuild?'Saving… about 15 seconds':'Saving…';}
   try{
-    const r=await gasPost({action:'acctInvUpdate',actor:SESSION.email,id:num,invoiceDate:g('ieDate'),terms:g('ieTerms'),amount:amt,amountPaid:g('iePaid').replace(/[^0-9.\-]/g,''),status:g('ieStatus'),billTo:g('ieBill'),billToEmail:g('ieEmail'),notes:g('ieNote'),rebuild:rebuild});
+    const r=await gasPost({action:'acctInvUpdate',actor:SESSION.email,id:num,invoiceDate:g('ieDate'),terms:g('ieTerms'),amount:amt,amountPaid:g('iePaid').replace(/[^0-9.\-]/g,''),status:g('ieStatus'),billTo:g('ieBill'),billToEmail:g('ieEmail'),notes:g('ieNote'),form:g('ieForm'),rebuild:rebuild});
     if(!r||!r.ok)throw new Error((r&&r.error)||'Could not save');
     const ov=document.getElementById('invEdOv');if(ov)ov.remove();
     showSaveToast('✓ Invoice '+num+' saved'+(r.rebuilt?' · new PDF made':'')+' · '+r.status);
@@ -14603,6 +14605,7 @@ function _poInvOpen(rid){
     '<div class="sub-lbl">Terms</div><select class="sub-in" id="poInvTerms"><option>Net 15</option><option selected>Net 30</option><option>Net 45</option><option>Net 60</option></select>'+
     '<div class="sub-lbl">Amount</div><input type="text" inputmode="decimal" class="sub-in" id="poInvAmt" value="'+ea(amt.toFixed(2))+'">'+
     '<div class="sub-lbl">Invoice number (leave blank for the next one)</div><input type="text" class="sub-in" id="poInvNum" placeholder="Automatic">'+
+    '<div class="sub-lbl">Form</div><select class="sub-in" id="poInvForm"><option value="1">Invoice Form 1</option><option value="2">Invoice Form 2</option></select>'+
     '<div class="sub-lbl">Note on the invoice (optional)</div><input type="text" class="sub-in" id="poInvNote">'+
     '<div class="sub-meta" style="margin-top:10px">A Google Doc and a PDF are saved in Accounting &gt; Invoices &gt; '+escHtml(folder)+', and the invoice is added to the Invoices tab.</div>'+
     '<div class="sub-actions" style="justify-content:flex-end"><button class="sub-btn alt" onclick="document.getElementById(\'poInvOv\').remove()">Cancel</button>'+
@@ -14615,7 +14618,7 @@ async function _poInvGo(rid){
   if(!(amount>0)){alert('Enter an invoice amount above zero.');return;}
   const btn=document.getElementById('poInvGo');if(btn){btn.disabled=true;btn.textContent='Creating… about 15 seconds';}
   try{
-    const r=await gasPost({action:'acctPoInvoice',actor:SESSION.email,id:rid,invoiceDate:g('poInvDate'),terms:g('poInvTerms'),amount:amount,number:g('poInvNum'),notes:g('poInvNote')});
+    const r=await gasPost({action:'acctPoInvoice',actor:SESSION.email,id:rid,invoiceDate:g('poInvDate'),terms:g('poInvTerms'),amount:amount,number:g('poInvNum'),notes:g('poInvNote'),form:g('poInvForm')});
     if(!r||!r.ok)throw new Error((r&&r.error)||'Could not create the invoice');
     const sh=document.getElementById('poInvSheet');
     if(sh)sh.innerHTML='<h3>Invoice '+escHtml(r.invoice)+' created</h3>'+
