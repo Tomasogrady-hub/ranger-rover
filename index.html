@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.131 -->
+<!-- v12.132 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2802,10 +2802,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.131';
+const APP_VERSION='v12.132';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-15 5:30 PM PT - Program quotes: optional Quote Items toggle, Program quote doc lists them';
+const BUILD_STAMP='2026-12-15 6:10 PM PT - Projects moved into Operations; Create project from a Purchase Order; Program quote items are priced and editable';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4406,13 +4406,13 @@ function buildNav(lvl){
       const thVisible = _navTabAllowed('threads',lvl);
       r3html += thVisible ? _navBtn('threads','Threads') : '';
       const pjVisible = _navTabAllowed('projects',lvl);
-      r3html += pjVisible ? _navBtn('projects','Projects') : '';
+      r3html += (pjVisible&&!treeOn) ? _navBtn('projects','Projects') : '';
       const qtVisible = _navTabAllowed('quotes',lvl);
       r3html += (qtVisible&&!treeOn) ? _navBtn('quotes','Quotes') : '';
       // Cabin (seat-map for assigning rangers to schools): Levels 1-2 only, always on
       const cbVisible = _cabinAllowed(lvl);
       r3html += cbVisible ? _navBtn('cabin','Cabin') : '';
-      if((dataVisible&&!treeOn) || reachVisible || calVisible || thVisible || pjVisible || (qtVisible&&!treeOn) || cbVisible){
+      if((dataVisible&&!treeOn) || reachVisible || calVisible || thVisible || (pjVisible&&!treeOn) || (qtVisible&&!treeOn) || cbVisible){
         row3.innerHTML = r3html;
         row3.style.display = 'flex';
         // Update nav height to 3 rows
@@ -5036,7 +5036,7 @@ function _qtProgOpts(sel){
 function _qtXOn(){const c=document.getElementById('qtNXOn');return !!(c&&c.checked&&!_qtMulti&&((document.getElementById('qtNCat')||{}).value==='Program'));}
 function _qtXTog(){
   const on=_qtXOn(),h=document.getElementById('qtNXHint');
-  if(h)h.textContent=on?'On. Tick the Quote Items below. They are listed on the quote with a quantity, and the price is still the Program price.':'Off. The quote is just the Program item.';
+  if(h)h.textContent=on?'On. Tick the Quote Items below. Each one starts at its price from Items and you can change it here. The quote total is the Program price plus the items.':'Off. The quote is just the Program item.';
   _qtApplyType();
   if(on){const m=document.getElementById('qtNMaker');if(m&&m.scrollIntoView)m.scrollIntoView({block:'nearest',behavior:'smooth'});}
 }
@@ -5073,7 +5073,7 @@ function _qtProgCalc(){
   set('qtNLineName',(it&&u>0)?it.name+' '+u+' unit'+(u===1?'':'s'):'');
   const ex=(it&&u>=1&&u<=8&&it.exp)?String(it.exp[u-1]||'').trim():'';
   const dd=document.getElementById('qtNProgDesc');if(dd)dd.textContent=it&&u>0?(String(it.desc||'').trim()+(ex?' '+ex:'')).trim():'';
-  if(it&&u>0)set('qtNBulk',String(sub));
+  if(it&&u>0)set('qtNBulk',String(Math.round((sub+_qtXSum())*100)/100));
   _qtTotalCalc();
 }
 function _qtTotalCalc(){
@@ -5148,14 +5148,25 @@ function _qtPMSet(v){const e=document.getElementById('qtNPMode');if(e)e.value=v;
 function _qtPriceMode(){
   const items=_qtPriceModeVal()==='items';
   [['qtNPMt',!items],['qtNPMi',items]].forEach(x=>{const b=document.getElementById(x[0]);if(b){b.style.background=x[1]?'var(--grove,#2e5d34)':'#fff';b.style.color=x[1]?'#fff':'var(--grove,#2e5d34)';}});
-  document.querySelectorAll('#qtNItemList .qt-prw').forEach(w=>{w.style.display=items?'flex':'none';});
+  document.querySelectorAll('#qtNItemList .qt-prw').forEach(w=>{w.style.display=(items||_qtXOn())?'flex':'none';});
   const b=document.getElementById('qtNBulk');
   if(b){b.readOnly=items;b.style.background=items?'var(--mist)':'';}
   const h=document.getElementById('qtNPModeHint');
   if(h)h.textContent=items?'Type a price for each chosen item (prefilled from Items when it has one). The quote shows each item with its price, and the total adds them up.':'The quote shows one total price for the whole quote, with each item marked Included.';
   _qtItemsSum();
 }
+function _qtXSum(){
+  if(!_qtXOn())return 0;
+  let t=0;
+  document.querySelectorAll('#qtNItemList input[type=checkbox]:checked').forEach(c=>{
+    const l=c.closest('label'),pr=l?l.querySelector('.qt-pr'):null,qs=l?l.querySelector('.qt-qty'):null;
+    const price=pr?Number(pr.value)||0:0,q=qs&&!/^n\/?a$/i.test(String(qs.value).trim())?(Math.max(1,Math.round(Number(qs.value)||1))):1;
+    t+=price*q;
+  });
+  return Math.round(t*100)/100;
+}
 function _qtItemsSum(){
+  if(_qtXOn()){_qtProgCalc();return;}
   if(_qtPriceModeVal()!=='items')return;
   let t=0;
   document.querySelectorAll('#qtNItemList input[type=checkbox]:checked').forEach(c=>{
@@ -5246,9 +5257,9 @@ function qtNewToggle(show,edit){
       document.querySelectorAll('#qtNItemList input[type=checkbox]').forEach(c=>{if(ids.has(c.value))c.checked=true;});
       document.querySelectorAll('#qtNItemList .qt-qty').forEach(q=>{if(qm[q.dataset.id])_qtSetQty(q,qm[q.dataset.id]);});
       const ipm=edit.itemPrice||{};
-      if(Object.keys(ipm).length&&e.category!=='Program'&&document.getElementById('qtNPMode')){
+      if(Object.keys(ipm).length&&document.getElementById('qtNPMode')){
         document.querySelectorAll('#qtNItemList .qt-pr').forEach(q=>{q.value=ipm[q.dataset.id]!==undefined?String(ipm[q.dataset.id]):'';});
-        _qtPMSet('items');
+        if(e.category!=='Program')_qtPMSet('items');
       }
       _qtItemCount();
       if(e.category==='Program'&&ids.size){const pid=[...ids].find(x=>_qtProgItems().some(i=>i.id===x))||[...ids][0],xs=[...ids].filter(x=>x!==pid&&_qtQItems.some(i=>i.id===x&&!i.isProgram)),xo=document.getElementById('qtNXOn');if(xs.length&&xo){xo.checked=true;_qtXTog();}const ps=document.getElementById('qtNProgItem'),un=document.getElementById('qtNUnits');if(ps)ps.value=pid;if(un)un.value=String((qm[pid]&&qm[pid]!=='N/A')?qm[pid]:1);_qtProgCalc();if(edit&&e.total!==undefined){const tb=document.getElementById('qtNBulk');if(tb)tb.value=String(Math.round((Number(e.total)-(Number(e.adjustment)||0))*100)/100);_qtTotalCalc();}}
@@ -6167,10 +6178,10 @@ async function qtSubmit(sendNow){
   if(!v('qtNSite')){showSaveToast('Choose a school');return;}
   if(!itemIds.length){showSaveToast('Choose at least one item');return;}
   const priceMode=_qtPriceModeVal(),itemPrice={};
-  if(priceMode==='items'){
+  if(priceMode==='items'||(isProg&&_qtXOn())){
     document.querySelectorAll('#qtNItemList .qt-pr').forEach(q=>{if(itemIds.indexOf(q.dataset.id)>-1)itemPrice[q.dataset.id]=Math.max(0,Number(q.value)||0);});
     _qtItemsSum();
-    if(!(Number(v('qtNBulk'))>0)){showSaveToast('Enter a price for at least one item');return;}
+    if(priceMode==='items'&&!(Number(v('qtNBulk'))>0)){showSaveToast('Enter a price for at least one item');return;}
   }
   if(v('qtNBulk')===''||!(Number(v('qtNBulk'))>=0)){showSaveToast('Enter the total price for the quote');return;}
   if(_qtJobGuard())return;
@@ -6471,11 +6482,30 @@ function _projFormValues(pfx){
   const v=id=>((document.getElementById(pfx+id)||{}).value||'').trim();
   return {name:v('Name'),description:v('Desc'),status:v('Status'),importance:v('Imp')===''?'':Number(v('Imp')),owner:v('Owner'),start:v('Start'),due:v('Due'),notes:v('Notes')};
 }
+// v12.131: Purchase Orders > Create project. Opens the Projects add form filled from the PO and its quote; nothing is saved until you press Save project.
+let _projPrefill=null;
+function _poMkProject(rid){
+  const o=((_acctRec.po||{}).rows||[]).find(x=>String(x['Record ID'])===String(rid));if(!o)return;
+  const q=(_qtQuotes||[]).find(x=>x.id===String(o['Quote #']||''))||{};
+  const po=String(o['PO #']||'').trim(),site=String(o['Site']||'').trim();
+  const dupe=_projects.find(p=>po&&(p.notes||'').indexOf('PO '+po)>-1&&(p.name||'').indexOf(site)>-1);
+  if(dupe&&!confirm('A project for PO '+po+' already exists ("'+dupe.name+'"). Create another?'))return;
+  const what=String(q.items||q.summary||o['Category']||'').split(';')[0].trim().slice(0,90);
+  const iso=d=>/^\d{4}-\d{2}-\d{2}/.test(d||'')?String(d).slice(0,10):'';
+  const lines=[];
+  if(q.items)lines.push(String(q.items).split(';').map(x=>x.trim()).filter(Boolean).join('\n'));
+  if(q.scope)lines.push(q.scope);
+  _projPrefill={name:(site+(what?' - '+what:'')).slice(0,200),description:lines.join('\n\n').slice(0,1900),status:'Planned',owner:(SESSION&&(SESSION.name||SESSION.email))||'',start:iso(q.startDate),due:iso(q.finishDate),
+    notes:['PO '+(po||'(no number)'),o['Quote #']?'Quote '+o['Quote #']:'',_acctMoney(o['Amount'])||'',o['Approval Date']?'approved '+o['Approval Date']:'',q.contactName?'Contact: '+q.contactName+(q.contactEmail?' '+q.contactEmail:''):''].filter(Boolean).join(' · ')};
+  switchTab('projects');
+  setTimeout(()=>projAddToggle(true),60);
+}
 function projAddToggle(show){
   const b=document.getElementById('projAddBox');if(!b)return;
   const open=(typeof show==='boolean')?show:b.style.display==='none';
-  if(open){b.innerHTML=_projFormHtml('pjN')+`<div style="display:flex;gap:8px"><button type="button" class="settings-btn" style="margin:0" id="projSaveBtn" onclick="projSave()">Save project</button><button type="button" class="settings-btn" style="margin:0;background:var(--fog);color:var(--ink)" onclick="projAddToggle(false)">Cancel</button></div>`;}
+  if(open){b.innerHTML=_projFormHtml('pjN',_projPrefill||{})+`<div style="display:flex;gap:8px"><button type="button" class="settings-btn" style="margin:0" id="projSaveBtn" onclick="projSave()">Save project</button><button type="button" class="settings-btn" style="margin:0;background:var(--fog);color:var(--ink)" onclick="projAddToggle(false)">Cancel</button></div>`;}
   b.style.display=open?'block':'none';
+  if(open&&_projPrefill){_projPrefill=null;try{b.scrollIntoView({block:'start',behavior:'smooth'});}catch(e){}}
   if(open)setTimeout(()=>{const n=document.getElementById('pjNName');if(n)n.focus();},50);
 }
 async function projSave(){
@@ -13899,11 +13929,13 @@ function _opsTreeNodes(){
   if(staff&&_opsOk('ops_hr'))n.push({k:'hr',i:'👥',l:'Human Resources',kids:[{k:'jobs',i:'📢',l:'Job Listings'},{k:'applicants',i:'🧑‍🌾',l:'Applicants'},{k:'interviews',i:'📅',l:'Interviews'}].filter(c=>_opsPageAllowed(c.k))});
   if(_navTabAllowed('quotes',lvl))n.push({k:'acct',i:'💰',l:'Accounting',kids:[{k:'quotes',i:'📄',l:'Quotes'},{k:'tpl',i:'📑',l:'Templates'},{k:'po',i:'🧾',l:'Purchase Orders'},{k:'inv',i:'💳',l:'Invoices'}].filter(c=>_opsPageAllowed(c.k))});
   if(_navTabAllowed('data',lvl))n.push({k:'data',i:'🗂',l:'Bulk Data'});
+  if(_navTabAllowed('projects',lvl))n.push({k:'proj',i:'📌',l:'Projects'});
   return n;
 }
 function _opsTreeActive(){
   if(_activeTab==='quotes')return 'quotes';
   if(_activeTab==='data')return 'data';
+  if(_activeTab==='projects')return 'proj';
   return _opsCurrentPage||'home';
 }
 function _opsTreeOpen(){try{return localStorage.getItem('rr_opsTree')!=='0';}catch(e){return true;}}
@@ -13930,6 +13962,7 @@ const _OPS_SITES_PAGES=['home','tab2','tab3','tab4','tab5','tab6'];
 function _opsGroup(){
   if(_activeTab==='quotes')return 'acct';
   if(_activeTab==='data')return 'data';
+  if(_activeTab==='projects')return 'proj';
   if(_activeTab!=='operations')return '';
   const pg=_opsCurrentPage||'menu';
   if(pg==='menu')return '';
@@ -13944,6 +13977,7 @@ function _opsGroups(){
   if(lvl<=2&&_opsOk('ops_hr'))g.push({k:'hr',i:'👥',l:'Human Resources'});
   if(_navTabAllowed('quotes',lvl))g.push({k:'acct',i:'💰',l:'Accounting'});
   if(_navTabAllowed('data',lvl))g.push({k:'data',i:'🗂',l:'Bulk Data'});
+  if(_navTabAllowed('projects',lvl))g.push({k:'proj',i:'📌',l:'Projects'});
   return g;
 }
 function _opsMenuRender(){
@@ -13952,6 +13986,7 @@ function _opsMenuRender(){
 }
 function _opsNavGo(g){
   if(g==='data'){_dataCurrentPage='menu';switchTab('data');return;}
+  if(g==='proj'){switchTab('projects');return;}
   const pg={menu:'menu',sites:'home',hr:'hr',acct:'acct'}[g]||'home';
   if(_activeTab!=='operations'){_opsCurrentPage=pg;switchTab('operations');return;}
   showOperationsPage(pg);
@@ -13960,7 +13995,7 @@ function _opsNavGo(g){
 let _opsNavPrevH=null;
 function _opsNavSync(){
   const n=document.getElementById('nav'),row=document.getElementById('navRowOps');if(!n||!row)return;
-  const inOps=!!(SESSION&&Number(SESSION.accessLevel)<=2&&(_activeTab==='operations'||_activeTab==='quotes'||_activeTab==='data'));
+  const inOps=!!(SESSION&&Number(SESSION.accessLevel)<=2&&(_activeTab==='operations'||_activeTab==='quotes'||_activeTab==='data'||_activeTab==='projects'));
   const root=document.documentElement;
   const tb=document.getElementById('opsTopBar');
   if(tb){
@@ -14402,6 +14437,7 @@ function _poRecCard(o,detailed,coll){
     (detailed?'<div class="hr-m" style="margin-top:6px">'+escHtml(['Method: '+(o['Method']||'-'),'Approved by: '+(o['Approved By']||'-'),'Record '+rid].join(' · '))+'</div>':'')+
     '<div class="hr-btns">'+
       (inv?(/^https?:/.test(il)?'<a target="_blank" href="'+ea(il)+'">Open invoice ↗</a>':''):'<button onclick="_poInvOpen(\''+ea(rid)+'\')">🧾 Create invoice</button>')+
+      (_projCanUse()?'<button onclick="_poMkProject(\''+ea(rid)+'\')">📌 Create project</button>':'')+
       (/^https?:/.test(link)?'<a target="_blank" href="'+ea(link)+'">Open PO email ↗</a>':'')+
       '<button style="color:var(--danger)" onclick="_poDelete(\''+ea(rid)+'\')">🗑 Delete</button>'+(coll?'<button onclick="_poTog(\''+ea(coll)+'\')">▴ Collapse</button>':'')+'</div></div>';
 }

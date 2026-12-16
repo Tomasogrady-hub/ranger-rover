@@ -10452,7 +10452,8 @@ function _acctProgramLines(p, ids, byId) {
   var lines = [{ itemId: it.id, desc: it.name + ' ' + u + ' unit' + (u === 1 ? '' : 's'), qty: u, unit: 'Program', price: 0 }];
   extraIds.forEach(function (id) {
     var x = byId[id], q = _acctQty(p, id);
-    lines.push({ itemId: x.id, desc: x.name, qty: q.qty, unit: q.unit, price: 0 });
+    var pr = Number(p.itemPrice && p.itemPrice[id]); if (!isFinite(pr) || pr < 0 || pr > 10000000) pr = 0;
+    lines.push({ itemId: x.id, desc: x.name, qty: q.qty, unit: q.unit, price: Math.round(pr * 100) / 100 });
   });
   return { lines: lines, units: u, item: it, derived: _acctDerivedAmount(it, u) };
 }
@@ -10646,7 +10647,8 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
     fillRow(rw, 'ITEM LINE', list[m2].name + ((priced && String(lines[m2].unit) !== 'N/A' && Number(lines[m2].qty) > 1) ? ' (x' + lines[m2].qty + ')' : ''));
     fillRow(rw, 'ITEM DESCRIPTION', String(list[m2].desc || '').trim());
     fillRow(rw, 'ITEM QTY', _acctQtyText(lines[m2]));
-    var amtTxt = (list.length === 1 || (isProgramQ && m2 === 0)) ? _acctMoney((Number(o['Adjustment']) || 0) ? Math.round((Number(total) - Number(o['Adjustment'])) * 100) / 100 : total) : (isProgramQ ? (String(lines[m2].unit) === 'N/A' ? 'Included' : 'Qty ' + (lines[m2].qty || 1)) : 'Included');
+    var xSum = 0; if (isProgramQ) { for (var xi = 1; xi < lines.length; xi++) xSum += lineAmt(lines[xi]); }
+    var amtTxt = (list.length === 1 || (isProgramQ && m2 === 0)) ? _acctMoney(Math.round((Number(total) - (Number(o['Adjustment']) || 0) - xSum) * 100) / 100) : (isProgramQ ? (Number(lines[m2].price) > 0 ? _acctMoney(lineAmt(lines[m2])) : (String(lines[m2].unit) === 'N/A' ? 'Included' : 'Qty ' + (lines[m2].qty || 1))) : 'Included');
     fillRow(rw, 'ITEM AMOUNT', amtTxt);
     try { if (rw.getNumCells() > 1) fillRaw(rw.getCell(1), 'Included', priced ? _acctMoney(lineAmt(lines[m2])) : _acctQtyText(lines[m2])); } catch (eQ) { _acctBuildNote += ' Quantity cell: ' + eQ.message + '.'; }
   }
