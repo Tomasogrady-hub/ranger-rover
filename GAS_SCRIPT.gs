@@ -10498,6 +10498,8 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
   _acctStage = 'open template'; Logger.log('[quote build] ' + _acctStage + ' +' + (Date.now() - (_acctT0 || Date.now())) + 'ms');
   var doc = DocumentApp.openById(copy.getId()), body = doc.getBody();
   var isProgramQ = String(o['Category'] || '') === 'Program';
+  var xCount = isProgramQ ? Math.max(0, lines.length - 1) : 0;  // v12.133: extra Quote Items on a Program quote -> squeeze page 1 harder so totals and terms still fit
+  var sqF = xCount > 0 ? Math.max(0.7, 0.9 - 0.04 * (xCount - 1)) : 1;
   // Program forms get the same Enrich LA masthead (logo / tagline / non-profit line) as the Maker proposal, copied from Quote Maker Form 1
   if (isProgramQ && tplId !== ACCT_QUOTE_TEMPLATE_ID) {
     _acctStage = 'enrich la masthead'; Logger.log('[quote build] ' + _acctStage + ' +' + (Date.now() - (_acctT0 || Date.now())) + 'ms');
@@ -10515,9 +10517,9 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
           var mp = body.getChild(mi).asParagraph(); mp.setSpacingBefore(0); mp.setSpacingAfter(Math.min(4, mp.getSpacingAfter() || 0));
           for (var ci = 0; ci < mp.getNumChildren(); ci++) {
             var ce = mp.getChild(ci);
-            if (ce.getType() === DocumentApp.ElementType.INLINE_IMAGE) { var im = ce.asInlineImage(), iw = im.getWidth(), ih = im.getHeight(); im.setWidth(Math.round(iw * 0.45)); im.setHeight(Math.round(ih * 0.45)); }
+            if (ce.getType() === DocumentApp.ElementType.INLINE_IMAGE) { var im = ce.asInlineImage(), iw = im.getWidth(), ih = im.getHeight(); var lf0 = xCount > 0 ? 0.32 : 0.45; im.setWidth(Math.round(iw * lf0)); im.setHeight(Math.round(ih * lf0)); }
           }
-          if (!mp.getNumChildren() || mp.getText().trim()) { try { mp.editAsText().setFontSize(9); } catch (eFs) {} }
+          if (!mp.getNumChildren() || mp.getText().trim()) { try { mp.editAsText().setFontSize(xCount > 0 ? 8 : 9); } catch (eFs) {} }
         } catch (eMp) {}
       }
       var srcHead = srcDoc.getHeader();
@@ -10527,7 +10529,7 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
       }
     } catch (eTop) { _acctBuildNote += ' Enrich LA masthead not added: ' + eTop.message + '.'; }
   }
-  if (isProgramQ) { try { body.setMarginTop(36); body.setMarginBottom(36); } catch (eMg) {} }
+  if (isProgramQ) { try { body.setMarginTop(xCount > 0 ? 22 : 36); body.setMarginBottom(xCount > 0 ? 22 : 36); } catch (eMg) {} }
   // Inserts the value as plain text right after the token, then deletes the token (no replacement-string rules, so "$" and "\\" stay literal and the token's styling is kept).
   function fillTok(el, tok, val) {
     val = String(val == null ? '' : val);
@@ -10735,6 +10737,33 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
               if (!pp.getText().trim()) return;
               try { pp.setSpacingBefore(Math.min(pp.getSpacingBefore() || 0, 2)); pp.setSpacingAfter(Math.min(pp.getSpacingAfter() || 0, 2)); } catch (eSp) {}
             });
+          }
+          // b2) with extra items: scale the text on page 1 down a little (the whole page keeps its look, just smaller)
+          if (sqF < 1) {
+            var scaleTxt = function (pp) {
+              try {
+                var tx = pp.editAsText(), len = tx.getText().length; if (!len) return;
+                var ix = tx.getTextAttributeIndices();
+                for (var k = 0; k < ix.length; k++) {
+                  var st = ix[k], en = (k + 1 < ix.length) ? ix[k + 1] - 1 : len - 1;
+                  var fs = tx.getFontSize(st) || 10.5;
+                  if (fs <= 3) continue;  // the collapsed blank rows
+                  tx.setFontSize(st, en, Math.max(6, Math.round(fs * sqF * 2) / 2));
+                }
+                try { pp.setLineSpacing(Math.min(pp.getLineSpacing() || 1, 1.05)); } catch (eLs) {}
+              } catch (eSc) {}
+            };
+            for (var si = 0; si <= endIdx && si < body.getNumChildren(); si++) {
+              var se = body.getChild(si);
+              if (se.getType() === TT.PARAGRAPH) scaleTxt(se.asParagraph());
+              else if (se.getType() === TT.TABLE) {
+                var st2 = se.asTable();
+                for (var b1 = 0; b1 < st2.getNumRows(); b1++) for (var b2 = 0; b2 < st2.getRow(b1).getNumCells(); b2++) {
+                  var sc = st2.getRow(b1).getCell(b2);
+                  for (var b3 = 0; b3 < sc.getNumChildren(); b3++) if (sc.getChild(b3).getType() === TT.PARAGRAPH) scaleTxt(sc.getChild(b3).asParagraph());
+                }
+              }
+            }
           }
           // c) remove empty paragraphs between blocks (never the last paragraph, and never one separating two tables)
           for (var ei = endIdx - 1; ei >= 1; ei--) {
