@@ -12390,6 +12390,61 @@ function _acctInvTemplateId_(formNo) {
   }
   return '';
 }
+// Keeps the invoice on one page: blank table rows collapse to a sliver, spacing is tightened, stray empty paragraphs go.
+function _acctInvSqueeze_(body) {
+  var TT = DocumentApp.ElementType, n = body.getNumChildren(), i;
+  for (i = 0; i < n; i++) {
+    var e = body.getChild(i);
+    if (e.getType() !== TT.TABLE) continue;
+    var t = e.asTable();
+    for (var r = 0; r < t.getNumRows(); r++) {
+      var row = t.getRow(r);
+      if (row.getText().trim()) continue;
+      try { row.setMinimumHeight(2); } catch (eH) {}
+      for (var c = 0; c < row.getNumCells(); c++) {
+        var cell = row.getCell(c);
+        try { cell.setPaddingTop(0); cell.setPaddingBottom(0); } catch (eP) {}
+        for (var k = 0; k < cell.getNumChildren(); k++) {
+          if (cell.getChild(k).getType() !== TT.PARAGRAPH) continue;
+          var cp = cell.getChild(k).asParagraph();
+          try { cp.setSpacingBefore(0); cp.setSpacingAfter(0); cp.setLineSpacing(1); cp.editAsText().setFontSize(2); } catch (eC) {}
+        }
+      }
+    }
+  }
+  function tight(pp) { if (!pp.getText().trim()) return; try { pp.setSpacingBefore(Math.min(pp.getSpacingBefore() || 0, 2)); pp.setSpacingAfter(Math.min(pp.getSpacingAfter() || 0, 2)); } catch (eS) {} }
+  for (i = 0; i < n; i++) {
+    var q = body.getChild(i);
+    if (q.getType() === TT.PARAGRAPH) tight(q.asParagraph());
+    else if (q.getType() === TT.TABLE) {
+      var qt = q.asTable();
+      for (var a = 0; a < qt.getNumRows(); a++) for (var b = 0; b < qt.getRow(a).getNumCells(); b++) { var qc = qt.getRow(a).getCell(b); for (var d = 0; d < qc.getNumChildren(); d++) if (qc.getChild(d).getType() === TT.PARAGRAPH) tight(qc.getChild(d).asParagraph()); }
+    }
+  }
+  for (i = body.getNumChildren() - 2; i >= 1; i--) {
+    var pe = body.getChild(i);
+    if (pe.getType() !== TT.PARAGRAPH) continue;
+    var pp = pe.asParagraph(), only = true;
+    for (var x = 0; x < pp.getNumChildren(); x++) { if (pp.getChild(x).getType() !== TT.TEXT) only = false; }
+    if (!only || pp.getText().trim()) continue;
+    if (body.getChild(i - 1).getType() === TT.TABLE && body.getChild(i + 1).getType() === TT.TABLE) continue;
+    try { pe.removeFromParent(); } catch (eR) {}
+  }
+}
+// A finished invoice should not end with a blank page: drop trailing empty paragraphs and page breaks (a page break followed by real content stays).
+function _acctInvTrimTail_(body) {
+  var TT = DocumentApp.ElementType;
+  for (var g = 0; g < 12; g++) {
+    var n = body.getNumChildren(); if (n < 2) return;
+    var last = body.getChild(n - 1);
+    if (last.getType() === TT.PAGE_BREAK) { try { last.removeFromParent(); continue; } catch (e1) { return; } }
+    if (last.getType() !== TT.PARAGRAPH) return;
+    var p = last.asParagraph(); if (p.getText().trim()) return;
+    var real = false; for (var x = 0; x < p.getNumChildren(); x++) { var ty = p.getChild(x).getType(); if (ty !== TT.TEXT && ty !== TT.PAGE_BREAK) real = true; }
+    if (real) return;
+    try { p.removeFromParent(); } catch (e2) { return; }
+  }
+}
 // Fills a (blank) invoice Doc with the quote design: the Enrich LA masthead, FROM / TO block, blue DESCRIPTION | AMOUNT table, subtotal / amount due and terms,
 // copied from Quote Maker Form 1 (masthead) and Quote Program Form 1 (first page), with the quote wording changed to invoice wording and {{tokens}} for the invoice values.
 function _acctInvBuildForm_(id) {
@@ -12407,7 +12462,8 @@ function _acctInvBuildForm_(id) {
     var np = body.insertParagraph(at++, ch.asParagraph().copy());
     try {
       np.setSpacingBefore(0);
-      for (var ci = 0; ci < np.getNumChildren(); ci++) { var ce = np.getChild(ci); if (ce.getType() === TT.INLINE_IMAGE) { var im = ce.asInlineImage(), iw = im.getWidth(), ih = im.getHeight(); im.setWidth(Math.round(iw * 0.55)); im.setHeight(Math.round(ih * 0.55)); } }
+      for (var ci = 0; ci < np.getNumChildren(); ci++) { var ce = np.getChild(ci); if (ce.getType() === TT.INLINE_IMAGE) { var im = ce.asInlineImage(), iw = im.getWidth(), ih = im.getHeight(); im.setWidth(Math.round(iw * 0.45)); im.setHeight(Math.round(ih * 0.45)); } }
+      if (np.getText().trim()) { np.setSpacingAfter(Math.min(4, np.getSpacingAfter() || 0)); np.editAsText().setFontSize(9); }
     } catch (eP) {}
   }
   // page 1 of Quote Program Form 1, up to and including the terms table
@@ -12434,13 +12490,15 @@ function _acctInvBuildForm_(id) {
     if (lf && vf) {
       var lt = lf.getElement().asText(), lAttr = lt.getAttributes(lf.getStartOffset());
       var vt = vf.getElement().asText(), vAttr = vt.getAttributes(vf.getStartOffset()), pos = vf.getEndOffsetInclusive() + 1;
-      [['DUE DATE', 'L'], ['{{DUE DATE}}', 'V'], ['PO NUMBER', 'L'], ['{{PO #}}', 'V'], ['QUOTE NUMBER', 'L'], ['{{QUOTE #}}', 'V'], ['TERMS', 'L'], ['{{TERMS}}', 'V']].forEach(function (pc) {
-        vt.insertText(pos, '\n' + pc[0]);
-        try { vt.setAttributes(pos + 1, pos + pc[0].length, pc[1] === 'L' ? lAttr : vAttr); } catch (eA) {}
-        pos += 1 + pc[0].length;
+      [['\nDUE DATE  ', 'L'], ['{{DUE DATE}}', 'V'], ['\nPO #  ', 'L'], ['{{PO #}}', 'V'], ['\nQUOTE #  ', 'L'], ['{{QUOTE #}}', 'V'], ['\nTERMS  ', 'L'], ['{{TERMS}}', 'V']].forEach(function (pc) {
+        vt.insertText(pos, pc[0]);
+        try { vt.setAttributes(pos, pos + pc[0].length - 1, pc[1] === 'L' ? lAttr : vAttr); } catch (eA) {}
+        pos += pc[0].length;
       });
     }
   } catch (eX) {}
+  _acctInvSqueeze_(body);
+  try { body.appendPageBreak(); } catch (ePB) {}  // page break after the terms (removed again on a finished invoice when nothing follows it, so no blank page 2)
   tgt.saveAndClose();
 }
 function _acctInvFill_(scope, key, val) {
@@ -12495,7 +12553,7 @@ function _acctInvMakeFiles_(c) {
       'CONTACT NAME': String(qo['Contact Name'] || ''), 'CONTACT EMAIL': billEmail, 'PHONE': '', 'ADDRESS': _acctSiteAddress_(site), 'SUMMARY': 'Invoice for quote ' + q,
       'ITEM LINE': itemLine || desc.split(new RegExp('\\r?\\n'))[0], 'ITEM DESCRIPTION': 'Invoice for quote ' + q + (po['PO #'] ? ' · PO ' + po['PO #'] : '') + (p.notes ? '\n' + String(p.notes) : ''), 'ITEM AMOUNT': _acctMoney(amount) };
     scopes.forEach(function (sc) { Object.keys(vals).forEach(function (k) { _acctInvFill_(sc, k, vals[k]); }); });
-    if (usedTpl) { scopes.forEach(function (sc) { try { sc.replaceText('\\{\\{[^}]*\\}\\}', ''); } catch (eW) {} }); }
+    if (usedTpl) { scopes.forEach(function (sc) { try { sc.replaceText('\\{\\{[^}]*\\}\\}', ''); } catch (eW) {} }); try { _acctInvTrimTail_(body); } catch (eTT) {} }
     doc.saveAndClose();
     var pdfBlob = DriveApp.getFileById(docFile.getId()).getAs('application/pdf').setName(name + '.pdf');
     var pdfFile = folder.createFile(pdfBlob);
