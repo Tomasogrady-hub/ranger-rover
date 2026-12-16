@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.134 -->
+<!-- v12.135 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2815,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.134';
+const APP_VERSION='v12.135';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-15 6:50 PM PT - Loading ladybug now walks, bumps into the edges and does goofy tricks instead of spinning';
+const BUILD_STAMP='2026-12-15 7:20 PM PT - Invoices: edit, mark paid, delete';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -14505,7 +14505,63 @@ function _invCard(o,detailed,coll){
     ((o['Balance']!==''&&o['Balance']!=null)||(o['Amount Paid']!==''&&o['Amount Paid']!=null)?'<div class="hr-m" style="margin-top:6px">Paid '+escHtml(_acctMoney(o['Amount Paid'])||'$0.00')+' · Balance '+escHtml(_acctMoney(o['Balance'])||'$0.00')+'</div>':'')+
     (detailed?'<div class="hr-m" style="margin-top:6px">'+escHtml(['Bill to: '+(o['Bill To']||'-'),o['Bill To Email']||'','Terms: '+(o['Terms']||'-')].filter(Boolean).join(' · '))+'</div>':'')+
     (o['Notes']?'<div class="hr-m" style="margin-top:6px">'+escHtml(o['Notes'])+'</div>':'')+
-    '<div class="hr-btns">'+(/^https?:/.test(link)?'<a target="_blank" href="'+ea(link)+'">Open invoice ↗</a>':'')+(coll?'<button onclick="_invTog(\''+ea(coll)+'\')">▴ Collapse</button>':'')+'</div></div>';
+    '<div class="hr-btns">'+(/^https?:/.test(link)?'<a target="_blank" href="'+ea(link)+'">Open invoice ↗</a>':'')+
+      '<button onclick="_invEditOpen(\''+ea(o['Invoice #'])+'\')">✏️ Edit</button>'+(paid?'':'<button onclick="_invMarkPaid(\''+ea(o['Invoice #'])+'\')">💵 Mark paid</button>')+
+      '<button style="color:var(--danger)" onclick="_invDelete(\''+ea(o['Invoice #'])+'\')">🗑 Delete</button>'+(coll?'<button onclick="_invTog(\''+ea(coll)+'\')">▴ Collapse</button>':'')+'</div></div>';
+}
+// v12.135: edit, record a payment, or delete an invoice (Levels 1-2)
+function _invRow(num){return((_acctRec.inv||{}).rows||[]).find(x=>String(x['Invoice #'])===String(num));}
+function _invNoteOnly(n){const m=String(n||'').match(/^Doc: \S+(?: \| ([\s\S]*))?$/);return m?(m[1]||''):String(n||'');}
+function _invEditOpen(num){
+  const o=_invRow(num);if(!o)return;
+  const old=document.getElementById('invEdOv');if(old)old.remove();
+  const ov=document.createElement('div');ov.className='sub-ov';ov.id='invEdOv';ov.onclick=e=>{if(e.target===ov)ov.remove();};
+  const terms=['Net 15','Net 30','Net 45','Net 60'],ct=String(o['Terms']||'Net 30'),tl=terms.indexOf(ct)<0?terms.concat([ct]):terms;
+  const num2=v=>(_invNum(v)).toFixed(2),st=['Sent','Partial','Paid','Overdue','Void'],cs=String(o['Status']||'Sent'),sl=st.indexOf(cs)<0?st.concat([cs]):st;
+  ov.innerHTML='<div class="sub-sheet" id="invEdSheet"><h3>Edit invoice '+escHtml(num)+'</h3>'+
+    '<div class="sub-meta" style="margin:-6px 0 10px">'+escHtml((o['Site']||'')+(o['PO #']?' · PO '+o['PO #']:'')+(o['Quote #']?' · Quote '+o['Quote #']:''))+'</div>'+
+    '<div class="sub-lbl">Invoice date</div><input type="date" class="sub-in" id="ieDate" value="'+ea(String(o['Invoice Date']||'').slice(0,10))+'">'+
+    '<div class="sub-lbl">Terms (sets the due date)</div><select class="sub-in" id="ieTerms">'+tl.map(t=>'<option'+(t===ct?' selected':'')+'>'+escHtml(t)+'</option>').join('')+'</select>'+
+    '<div class="sub-lbl">Amount</div><input type="text" inputmode="decimal" class="sub-in" id="ieAmt" value="'+ea(num2(o['Amount']))+'">'+
+    '<div class="sub-lbl">Amount paid so far</div><input type="text" inputmode="decimal" class="sub-in" id="iePaid" value="'+ea(num2(o['Amount Paid']))+'">'+
+    '<div class="sub-lbl">Status (leave as is to set it from the payments)</div><select class="sub-in" id="ieStatus"><option value="">Automatic</option>'+sl.map(t=>'<option>'+escHtml(t)+'</option>').join('')+'</select>'+
+    '<div class="sub-lbl">Bill to</div><input type="text" class="sub-in" id="ieBill" value="'+ea(o['Bill To']||'')+'">'+
+    '<div class="sub-lbl">Bill to email</div><input type="email" class="sub-in" id="ieEmail" value="'+ea(o['Bill To Email']||'')+'">'+
+    '<div class="sub-lbl">Note</div><input type="text" class="sub-in" id="ieNote" value="'+ea(_invNoteOnly(o['Notes']))+'">'+
+    '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:14px"><input type="checkbox" id="ieRebuild" checked style="margin-top:3px"><span>Make a new PDF with these changes (the old Doc and PDF go to the Drive trash). Untick to change only the record.</span></label>'+
+    '<div class="sub-actions" style="justify-content:flex-end"><button class="sub-btn alt" onclick="document.getElementById(\'invEdOv\').remove()">Cancel</button><button class="sub-btn" id="ieGo" onclick="_invEditGo(\''+ea(num)+'\')">Save</button></div></div>';
+  document.body.appendChild(ov);
+}
+async function _invEditGo(num){
+  const g=id=>{const e=document.getElementById(id);return e?String(e.value||'').trim():'';},rb=document.getElementById('ieRebuild');
+  const amt=Number(g('ieAmt').replace(/[^0-9.\-]/g,''));if(!(amt>0)){alert('Enter an invoice amount above zero.');return;}
+  const btn=document.getElementById('ieGo'),rebuild=!!(rb&&rb.checked);if(btn){btn.disabled=true;btn.textContent=rebuild?'Saving… about 15 seconds':'Saving…';}
+  try{
+    const r=await gasPost({action:'acctInvUpdate',actor:SESSION.email,id:num,invoiceDate:g('ieDate'),terms:g('ieTerms'),amount:amt,amountPaid:g('iePaid').replace(/[^0-9.\-]/g,''),status:g('ieStatus'),billTo:g('ieBill'),billToEmail:g('ieEmail'),notes:g('ieNote'),rebuild:rebuild});
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not save');
+    const ov=document.getElementById('invEdOv');if(ov)ov.remove();
+    showSaveToast('✓ Invoice '+num+' saved'+(r.rebuilt?' · new PDF made':'')+' · '+r.status);
+    _acctRec.inv=null;_acctRec.po=null;_acctRecOpen('inv',true);
+  }catch(e){alert(e.message);if(btn){btn.disabled=false;btn.textContent='Save';}}
+}
+async function _invMarkPaid(num){
+  const o=_invRow(num);if(!o)return;
+  if(!confirm('Mark invoice '+num+' as paid in full ('+(_acctMoney(o['Amount'])||'')+')?'))return;
+  try{
+    const r=await gasPost({action:'acctInvUpdate',actor:SESSION.email,id:num,amountPaid:_invNum(o['Amount']),rebuild:false});
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not save');
+    showSaveToast('✓ Invoice '+num+' marked paid');_acctRec.inv=null;_acctRecOpen('inv',true);
+  }catch(e){alert(e.message);}
+}
+async function _invDelete(num){
+  const o=_invRow(num);if(!o)return;
+  if(!confirm('Delete invoice '+num+' for '+(o['Site']||'this school')+'?\n\nThe invoice row is removed and its Doc and PDF go to the Drive trash (you can restore them there for 30 days).'+(o['PO #']?'\nPurchase order '+o['PO #']+' is freed so a new invoice can be made from it.':'')))return;
+  try{
+    const r=await gasPost({action:'acctInvDelete',actor:SESSION.email,id:num});
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not delete');
+    showSaveToast('✓ Invoice '+num+' deleted'+(r.freedPo?' · PO '+r.freedPo+' is ready for a new invoice':''));
+    _acctRec.inv=null;_acctRec.po=null;_acctRecOpen('inv',true);
+  }catch(e){alert(e.message);}
 }
 function _invListRender(){
   const el=document.getElementById('invList'),r=_acctRec.inv;if(!el||!r)return;

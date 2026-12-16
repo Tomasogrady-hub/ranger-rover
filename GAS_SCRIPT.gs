@@ -991,6 +991,8 @@ function _doPostRoute(e) {
       case 'acctPoDelete':              return respond(handleAcctPoDelete(p));
       case 'acctPoRestore':             return respond(handleAcctPoRestore(p));
       case 'acctPoInvoice':             return respond(handleAcctPoInvoice(p));
+      case 'acctInvUpdate':             return respond(handleAcctInvUpdate(p));
+      case 'acctInvDelete':             return respond(handleAcctInvDelete(p));
       case 'acctSetupForms':            return respond(handleAcctSetupForms(p));
       case 'createInterview':           return respond(handleCreateInterview(p));
       case 'cancelInterview':           return respond(handleCancelInterview(p));
@@ -12384,30 +12386,13 @@ function _acctInvDescription_(qo, q) {
   }
   return out.join('\n');
 }
-function handleAcctPoInvoice(p) {
-  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
-  var lock = LockService.getScriptLock(); lock.waitLock(30000);
-  try {
-    var rid = String(p.id || '').trim();
-    var P = _acctSheet('Purchase Orders and Approvals'), pm = _acctHdr(P), pr = rid ? _acctFind(P, pm, 'Record ID', rid) : 0;
-    if (!pr) return { ok: false, error: 'That purchase order was not found.' };
-    var po = _acctRowObj(P, pr, pm);
-    if (String(po['Invoice #'] || '').trim()) return { ok: false, error: 'Invoice ' + po['Invoice #'] + ' was already created for this purchase order.' };
-    var q = String(po['Quote #'] || '').trim(), site = String(po['Site'] || ''), cat = String(po['Category'] || '');
-    var amount = Number(String(p.amount != null && p.amount !== '' ? p.amount : po['Amount']).replace(new RegExp('[^0-9.\\-]', 'g'), ''));
-    if (!isFinite(amount) || amount <= 0) return { ok: false, error: 'Enter an invoice amount above zero.' };
-    var qo = {}, Q = _acctSheet('Quotes'), qm = _acctHdr(Q), qr = q ? _acctFind(Q, qm, 'Quote #', q) : 0;
-    if (qr) qo = _acctRowObj(Q, qr, qm);
-    var tz = Session.getScriptTimeZone(), d0 = new Date(), md = new RegExp('^(\\d{4})-(\\d{2})-(\\d{2})$').exec(String(p.invoiceDate || ''));
-    var invDate = md ? new Date(Number(md[1]), Number(md[2]) - 1, Number(md[3])) : new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
-    var terms = String(p.terms || 'Net 30').substring(0, 40), tm = new RegExp('(\\d+)').exec(terms), days = tm ? Math.min(Number(tm[1]), 365) : 30;
-    var due = new Date(invDate.getTime()); due.setDate(due.getDate() + days);
-    var I = _acctSheet('Invoices'), im = _acctHdr(I);
-    var num = String(p.number || '').trim() || _acctNext('INV', I, im, 'Invoice #');
-    if (_acctFind(I, im, 'Invoice #', num)) return { ok: false, error: 'Invoice number ' + num + ' is already used.' };
+// Builds the invoice Google Doc (from the invoice template when there is one) and its PDF in the invoice folder. Shared by create and edit.
+function _acctInvMakeFiles_(c) {
+  var cat = c.cat, site = c.site, num = c.num, q = c.q, qo = c.qo || {}, invDate = c.invDate, due = c.due, terms = c.terms, amount = c.amount;
+  var p = { notes: c.notes || '' }, po = { 'PO #': c.poNum || '' };
+  var billTo = c.billTo || site, billEmail = c.billEmail || '', desc = _acctInvDescription_(qo, q);
+  var fmt = function (d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'MMM d, yyyy'); };
     var folderId = ACCT_INV_SUB[cat] || ACCT_INV_FOLDER, folder = DriveApp.getFolderById(folderId);
-    var billTo = site, billEmail = String(qo['Contact Email'] || ''), desc = _acctInvDescription_(qo, q);
-    var fmt = function (d) { return Utilities.formatDate(d, tz, 'MMM d, yyyy'); };
     var name = num + ' - ' + site, tplId = _acctInvTemplateId_(), usedTpl = false, docFile, doc;
     if (tplId) {
       try { docFile = DriveApp.getFileById(tplId).makeCopy(name + ' (invoice doc)', folder); doc = DocumentApp.openById(docFile.getId()); usedTpl = true; } catch (eT) { docFile = null; }
@@ -12436,6 +12421,98 @@ function handleAcctPoInvoice(p) {
     doc.saveAndClose();
     var pdfBlob = DriveApp.getFileById(docFile.getId()).getAs('application/pdf').setName(name + '.pdf');
     var pdfFile = folder.createFile(pdfBlob);
+  return { docFile: docFile, pdfFile: pdfFile, usedTpl: usedTpl, folder: folder };
+}
+function _acctInvFileIdFromUrl_(u) { var m = new RegExp('/d/([a-zA-Z0-9_-]+)').exec(String(u || '')) || new RegExp('[?&]id=([a-zA-Z0-9_-]+)').exec(String(u || '')); return m ? m[1] : ''; }
+function _acctInvTrash_(u) { var id = _acctInvFileIdFromUrl_(u); if (!id) return; try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} }
+function _acctInvParseNotes_(n) {
+  var s = String(n || ''), m = new RegExp('^Doc: (\\S+)(?: \\| ([\\s\\S]*))?$').exec(s);
+  return m ? { doc: m[1], note: m[2] || '' } : { doc: '', note: s };
+}
+// Edit an invoice: dates, terms, amount, who it is billed to, payments, note. Optionally rebuild the Doc + PDF with the new values.
+function handleAcctInvUpdate(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var num = String(p.id || '').trim();
+    var I = _acctSheet('Invoices'), im = _acctHdr(I), r = num ? _acctFind(I, im, 'Invoice #', num) : 0;
+    if (!r) return { ok: false, error: 'That invoice was not found.' };
+    var cur = _acctRowObj(I, r, im), tz = Session.getScriptTimeZone();
+    var toDate = function (v) { if (v instanceof Date) return v; var m = new RegExp('^(\\d{4})-(\\d{2})-(\\d{2})').exec(String(v || '')); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null; };
+    var money = function (v, d) { if (v === undefined || v === null || v === '') return d; var n = Number(String(v).replace(new RegExp('[^0-9.\\-]', 'g'), '')); return isFinite(n) ? Math.round(n * 100) / 100 : d; };
+    var amount = money(p.amount, Number(cur['Amount']) || 0);
+    if (!(amount > 0)) return { ok: false, error: 'Enter an invoice amount above zero.' };
+    var paid = money(p.amountPaid, Number(cur['Amount Paid']) || 0);
+    if (paid < 0) return { ok: false, error: 'Amount paid cannot be negative.' };
+    var balance = Math.round((amount - paid) * 100) / 100;
+    var invDate = toDate(p.invoiceDate) || toDate(cur['Invoice Date']) || new Date();
+    var terms = String(p.terms !== undefined && p.terms !== '' ? p.terms : (cur['Terms'] || 'Net 30')).substring(0, 40);
+    var tm = new RegExp('(\\d+)').exec(terms), days = tm ? Math.min(Number(tm[1]), 365) : 30;
+    var due = toDate(p.dueDate) || new Date(invDate.getTime()); if (!toDate(p.dueDate)) due.setDate(due.getDate() + days);
+    var status = String(p.status || '').trim();
+    if (!status) status = balance <= 0.005 ? 'Paid' : (paid > 0 ? 'Partial' : (/^(paid|partial)$/i.test(String(cur['Status'])) ? 'Sent' : String(cur['Status'] || 'Sent')));
+    var billTo = p.billTo !== undefined ? String(p.billTo).trim() : String(cur['Bill To'] || ''), billEmail = p.billToEmail !== undefined ? String(p.billToEmail).trim() : String(cur['Bill To Email'] || '');
+    if (billEmail && !new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$').test(billEmail)) return { ok: false, error: 'That email does not look right.' };
+    var pn = _acctInvParseNotes_(cur['Notes']), note = p.notes !== undefined ? String(p.notes).trim() : pn.note, docUrl = pn.doc, pdfUrl = String(cur['PDF Link'] || ''), rebuilt = false, usedTpl = false;
+    if (p.rebuild) {
+      var q = String(cur['Quote #'] || '').trim(), qo = {}, Q = _acctSheet('Quotes'), qm = _acctHdr(Q), qr = q ? _acctFind(Q, qm, 'Quote #', q) : 0;
+      if (qr) qo = _acctRowObj(Q, qr, qm);
+      var mk = _acctInvMakeFiles_({ cat: String(cur['Category'] || ''), site: String(cur['Site'] || ''), num: num, q: q, qo: qo, poNum: String(cur['PO #'] || ''), invDate: invDate, due: due, terms: terms, amount: amount, notes: note, billTo: billTo, billEmail: billEmail });
+      _acctInvTrash_(docUrl); _acctInvTrash_(pdfUrl);
+      docUrl = mk.docFile.getUrl(); pdfUrl = mk.pdfFile.getUrl(); rebuilt = true; usedTpl = mk.usedTpl;
+    }
+    _acctSet(I, r, im, { 'Invoice Date': invDate, 'Due Date': due, 'Terms': terms, 'Amount': amount, 'Amount Paid': paid, 'Balance': balance, 'Status': status,
+      'Bill To': billTo, 'Bill To Email': billEmail, 'PDF Link': pdfUrl, 'Notes': (docUrl ? 'Doc: ' + docUrl + (note ? ' | ' + note : '') : note) });
+    try { logActivity(p.actor || '', 'edited invoice', num, 'invoice', ''); } catch (eL) {}
+    SpreadsheetApp.flush();
+    return { ok: true, invoice: num, status: status, balance: balance, rebuilt: rebuilt, usedTemplate: usedTpl, pdf: pdfUrl };
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { lock.releaseLock(); }
+}
+// Delete an invoice: its row goes, its Doc and PDF go to the Drive trash (recoverable for 30 days), and the purchase order is freed so a new invoice can be made.
+function handleAcctInvDelete(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var num = String(p.id || '').trim();
+    var I = _acctSheet('Invoices'), im = _acctHdr(I), r = num ? _acctFind(I, im, 'Invoice #', num) : 0;
+    if (!r) return { ok: false, error: 'That invoice was not found (it may already be deleted).' };
+    var cur = _acctRowObj(I, r, im), pn = _acctInvParseNotes_(cur['Notes']), freed = '';
+    try {
+      var P = _acctSheet('Purchase Orders and Approvals'), pm = _acctHdr(P), pr = _acctFind(P, pm, 'Invoice #', num);
+      if (pr) { _acctSet(P, pr, pm, { 'Invoice #': '', 'Status': 'Open' }); freed = String(_acctRowObj(P, pr, pm)['PO #'] || ''); }
+    } catch (eP) {}
+    I.deleteRow(r);
+    _acctInvTrash_(pn.doc); _acctInvTrash_(cur['PDF Link']);
+    try { logActivity(p.actor || '', 'deleted invoice', num, 'invoice', ''); } catch (eL) {}
+    SpreadsheetApp.flush();
+    return { ok: true, invoice: num, freedPo: freed };
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { lock.releaseLock(); }
+}
+function handleAcctPoInvoice(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var rid = String(p.id || '').trim();
+    var P = _acctSheet('Purchase Orders and Approvals'), pm = _acctHdr(P), pr = rid ? _acctFind(P, pm, 'Record ID', rid) : 0;
+    if (!pr) return { ok: false, error: 'That purchase order was not found.' };
+    var po = _acctRowObj(P, pr, pm);
+    if (String(po['Invoice #'] || '').trim()) return { ok: false, error: 'Invoice ' + po['Invoice #'] + ' was already created for this purchase order.' };
+    var q = String(po['Quote #'] || '').trim(), site = String(po['Site'] || ''), cat = String(po['Category'] || '');
+    var amount = Number(String(p.amount != null && p.amount !== '' ? p.amount : po['Amount']).replace(new RegExp('[^0-9.\\-]', 'g'), ''));
+    if (!isFinite(amount) || amount <= 0) return { ok: false, error: 'Enter an invoice amount above zero.' };
+    var qo = {}, Q = _acctSheet('Quotes'), qm = _acctHdr(Q), qr = q ? _acctFind(Q, qm, 'Quote #', q) : 0;
+    if (qr) qo = _acctRowObj(Q, qr, qm);
+    var tz = Session.getScriptTimeZone(), d0 = new Date(), md = new RegExp('^(\\d{4})-(\\d{2})-(\\d{2})$').exec(String(p.invoiceDate || ''));
+    var invDate = md ? new Date(Number(md[1]), Number(md[2]) - 1, Number(md[3])) : new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
+    var terms = String(p.terms || 'Net 30').substring(0, 40), tm = new RegExp('(\\d+)').exec(terms), days = tm ? Math.min(Number(tm[1]), 365) : 30;
+    var due = new Date(invDate.getTime()); due.setDate(due.getDate() + days);
+    var I = _acctSheet('Invoices'), im = _acctHdr(I);
+    var num = String(p.number || '').trim() || _acctNext('INV', I, im, 'Invoice #');
+    if (_acctFind(I, im, 'Invoice #', num)) return { ok: false, error: 'Invoice number ' + num + ' is already used.' };
+    var mkf = _acctInvMakeFiles_({ cat: cat, site: site, num: num, q: q, qo: qo, poNum: String(po['PO #'] || ''), invDate: invDate, due: due, terms: terms, amount: amount, notes: String(p.notes || ''), billTo: site, billEmail: String(qo['Contact Email'] || '') });
+    var docFile = mkf.docFile, pdfFile = mkf.pdfFile, usedTpl = mkf.usedTpl, folder = mkf.folder, billTo = site, billEmail = String(qo['Contact Email'] || '');
     try {
     _acctPut(I, _acctNextRow(I), im, {
       'Invoice #': num, 'Invoice Date': invDate, 'Due Date': due, 'Quote #': q, 'PO #': String(po['PO #'] || ''), 'Site': site, 'Category': cat,
