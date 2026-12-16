@@ -10441,12 +10441,20 @@ function _acctDerivedDesc(it, u) {
   return (String(it.desc || '').trim() + (ex ? ' ' + ex : '')).trim();
 }
 function _acctProgramLines(p, ids, byId) {
-  if (ids.length !== 1) return { error: 'A Program quote takes exactly one Program item.' };
-  var it = byId[ids[0]];
-  if (!it || !it.isProgram) return { error: 'Choose one of the Program items (Type 2 = Program).' };
-  var u = Math.round(Number(p.programUnits !== undefined && p.programUnits !== '' ? p.programUnits : (p.itemQty ? p.itemQty[ids[0]] : 1)));
+  // v12.131: exactly one Program item, plus optional extra Quote Items (unpriced, shown with a quantity). The Program line is always first.
+  var progIds = ids.filter(function (id) { return byId[id] && byId[id].isProgram; });
+  var extraIds = ids.filter(function (id) { return byId[id] && !byId[id].isProgram; });
+  if (progIds.length !== 1) return { error: 'A Program quote takes exactly one Program item (Type 2 = Program).' };
+  if (extraIds.length > 20) return { error: 'Too many extra items (20 max).' };
+  var pid = progIds[0], it = byId[pid];
+  var u = Math.round(Number(p.programUnits !== undefined && p.programUnits !== '' ? p.programUnits : (p.itemQty ? p.itemQty[pid] : 1)));
   if (!(u >= 1 && u <= 100000)) return { error: 'Enter the number of units (1 or more).' };
-  return { lines: [{ itemId: it.id, desc: it.name + ' ' + u + ' unit' + (u === 1 ? '' : 's'), qty: u, unit: 'Program', price: 0 }], units: u, item: it, derived: _acctDerivedAmount(it, u) };
+  var lines = [{ itemId: it.id, desc: it.name + ' ' + u + ' unit' + (u === 1 ? '' : 's'), qty: u, unit: 'Program', price: 0 }];
+  extraIds.forEach(function (id) {
+    var x = byId[id], q = _acctQty(p, id);
+    lines.push({ itemId: x.id, desc: x.name, qty: q.qty, unit: q.unit, price: 0 });
+  });
+  return { lines: lines, units: u, item: it, derived: _acctDerivedAmount(it, u) };
 }
 function _acctQtyText(l) { return String(l.unit) === 'N/A' ? 'N/A' : String(l.qty || 1); }
 function _acctLineName(l) { return String(l.unit) === 'Program' ? l.desc : String(l.unit) !== 'N/A' && Number(l.qty) > 1 ? l.desc + ' (x' + l.qty + ')' : l.desc; }
@@ -10638,16 +10646,17 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
     fillRow(rw, 'ITEM LINE', list[m2].name + ((priced && String(lines[m2].unit) !== 'N/A' && Number(lines[m2].qty) > 1) ? ' (x' + lines[m2].qty + ')' : ''));
     fillRow(rw, 'ITEM DESCRIPTION', String(list[m2].desc || '').trim());
     fillRow(rw, 'ITEM QTY', _acctQtyText(lines[m2]));
-    fillRow(rw, 'ITEM AMOUNT', list.length === 1 ? _acctMoney((Number(o['Adjustment']) || 0) ? Math.round((Number(total) - Number(o['Adjustment'])) * 100) / 100 : total) : 'Included');
+    var amtTxt = (list.length === 1 || (isProgramQ && m2 === 0)) ? _acctMoney((Number(o['Adjustment']) || 0) ? Math.round((Number(total) - Number(o['Adjustment'])) * 100) / 100 : total) : (isProgramQ ? (String(lines[m2].unit) === 'N/A' ? 'Included' : 'Qty ' + (lines[m2].qty || 1)) : 'Included');
+    fillRow(rw, 'ITEM AMOUNT', amtTxt);
     try { if (rw.getNumCells() > 1) fillRaw(rw.getCell(1), 'Included', priced ? _acctMoney(lineAmt(lines[m2])) : _acctQtyText(lines[m2])); } catch (eQ) { _acctBuildNote += ' Quantity cell: ' + eQ.message + '.'; }
   }
   try { if (!priced && ri > 0 && tbl.getRow(ri - 1).getNumCells() > 1) fillRaw(tbl.getRow(ri - 1).getCell(1), 'AMOUNT', 'QUANTITY'); } catch (eH2) {}
   // Any other {{ITEM LINE}} (e.g. the Memorandum of Understanding heading on Program forms) shows the item name(s) instead of the raw token
   try {
-    var allNames = list.map(function (x) { return x.name; }).join('; ');
+    var allNames = (isProgramQ ? [list[0]] : list).map(function (x) { return x.name; }).join('; ');
     fillTok(body, 'ITEM LINE', allNames);
     fillTok(body, 'ITEM DESCRIPTION', String(list[0].desc || '').trim());
-    fillTok(body, 'ITEM AMOUNT', list.length === 1 ? _acctMoney(total) : 'Included');
+    fillTok(body, 'ITEM AMOUNT', (list.length === 1 || isProgramQ) ? _acctMoney(total) : 'Included');
     fillTok(body, 'ITEM QTY', _acctQtyText(lines[0]));
   } catch (eLeft) { _acctBuildNote += ' Leftover item tokens: ' + eLeft.message + '.'; }
 
