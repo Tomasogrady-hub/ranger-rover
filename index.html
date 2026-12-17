@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.138 -->
+<!-- v12.139 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2815,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.138';
+const APP_VERSION='v12.139';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-16 6:15 PM PT - Fix new devices bouncing back to sign-in right after first login (Force Sign-Out token check)';
+const BUILD_STAMP='2026-12-17 10:30 AM PT - Quote form: Use item pricing toggle, Clean up message on the scope paragraph, custom line under each item on page 1 of the quote';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4848,7 +4848,7 @@ async function qtDuplicate(id){
   if(ln===undefined){
     try{const r=await _qtCall('acctGetQuote',{id:id});ln=(r&&r.ok&&Array.isArray(r.lines))?r.lines:[];_qtLines[id]=ln;}catch(e){showSaveToast('Connection error');return;}
   }
-  qtNewToggle(true,Object.assign({},x,{dup:true,location:'',itemIds:ln.map(l=>l.itemId).filter(Boolean),itemQty:Object.fromEntries(ln.filter(l=>l.itemId).map(l=>[l.itemId,l.unit==='N/A'?'N/A':(l.qty||1)])),itemPrice:Object.fromEntries(ln.filter(l=>l.itemId&&Number(l.price)>0).map(l=>[l.itemId,Number(l.price)]))}));
+  qtNewToggle(true,Object.assign({},x,{dup:true,location:'',itemIds:ln.map(l=>l.itemId).filter(Boolean),itemQty:Object.fromEntries(ln.filter(l=>l.itemId).map(l=>[l.itemId,l.unit==='N/A'?'N/A':(l.qty||1)])),itemPrice:Object.fromEntries(ln.filter(l=>l.itemId&&Number(l.price)>0).map(l=>[l.itemId,Number(l.price)])),itemCustom:Object.fromEntries(ln.filter(l=>l.itemId&&l.custom).map(l=>[l.itemId,l.custom]))}));
   const b=document.getElementById('qtAddBox');if(b)b.scrollIntoView({block:'start',behavior:'smooth'});
 }
 async function qtDelete(id){
@@ -5106,17 +5106,19 @@ function _qtSetQty(sel,val){
 }
 function _qtQItemsHtml(){
   if(!_qtQItems.filter(i=>!i.isProgram).length)return '<div class="sub-meta" style="padding:8px 0">No Quote Items yet. In Bulk Data > Items, set Type 1 to "Quote Item".</div>';
-  return _qtQItems.filter(i=>!i.isProgram).map(i=>`<label class="qt-qi" data-n="${ea((i.name+' '+i.desc).toLowerCase())}" style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><input type="checkbox" value="${ea(i.id)}" onchange="_qtItemCount()" style="margin-top:3px"><span style="flex:1;min-width:0"><b>${escHtml(i.name)}</b>${i.hasImg?' <span title="has photo">🖼</span>':''}<span style="display:block;font-size:12px;color:var(--stone);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(i.desc.split('\n')[0]||'')}</span></span><span class="qt-prw" style="display:none;flex-direction:column;align-items:center;font-size:10px;color:var(--silver);letter-spacing:.04em;text-transform:uppercase">Price $<input class="qt-pr" data-id="${ea(i.id)}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="${i.amount>0?ea(String(i.amount)):''}" onclick="event.stopPropagation()" oninput="var c=this.closest('label').querySelector('input[type=checkbox]');if(c&&!c.checked&&this.value!==''){c.checked=true;_qtItemCount();}else{_qtItemsSum();}" style="width:76px;padding:6px 4px;font-size:15px;text-align:center;border:1px solid var(--mist);border-radius:8px;background:#fff;color:var(--ink)"></span><span style="display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--silver);letter-spacing:.04em;text-transform:uppercase">Qty<select class="qt-qty" data-id="${ea(i.id)}" onclick="event.stopPropagation()" onchange="var c=this.closest('label').querySelector('input[type=checkbox]');if(c&&!c.checked){c.checked=true;_qtItemCount();}else{_qtItemsSum();}" style="width:68px;padding:6px 2px;font-size:15px;text-align:center;border:1px solid var(--mist);border-radius:8px;background:#fff;color:var(--ink)">${_qtQtyOpts('1')}</select></span></label>`).join('');
+  return _qtQItems.filter(i=>!i.isProgram).map(i=>`<label class="qt-qi" data-n="${ea((i.name+' '+i.desc).toLowerCase())}" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--mist);font-size:14px;color:var(--ink)"><input type="checkbox" value="${ea(i.id)}" onchange="_qtItemCount()" style="margin-top:3px"><span style="flex:1;min-width:0"><b>${escHtml(i.name)}</b>${i.hasImg?' <span title="has photo">🖼</span>':''}<span style="display:block;font-size:12px;color:var(--stone);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(i.desc.split('\n')[0]||'')}</span></span><span class="qt-prw" style="display:none;flex-direction:column;align-items:center;font-size:10px;color:var(--silver);letter-spacing:.04em;text-transform:uppercase">Price $<input class="qt-pr" data-id="${ea(i.id)}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" value="${i.amount>0?ea(String(i.amount)):''}" onclick="event.stopPropagation()" oninput="var c=this.closest('label').querySelector('input[type=checkbox]');if(c&&!c.checked&&this.value!==''){c.checked=true;_qtItemCount();}else{_qtItemsSum();}" style="width:76px;padding:6px 4px;font-size:15px;text-align:center;border:1px solid var(--mist);border-radius:8px;background:#fff;color:var(--ink)"></span><span style="display:flex;flex-direction:column;align-items:center;font-size:10px;color:var(--silver);letter-spacing:.04em;text-transform:uppercase">Qty<select class="qt-qty" data-id="${ea(i.id)}" onclick="event.stopPropagation()" onchange="var c=this.closest('label').querySelector('input[type=checkbox]');if(c&&!c.checked){c.checked=true;_qtItemCount();}else{_qtItemsSum();}" style="width:68px;padding:6px 2px;font-size:15px;text-align:center;border:1px solid var(--mist);border-radius:8px;background:#fff;color:var(--ink)">${_qtQtyOpts('1')}</select></span><input class="qt-cl" data-id="${ea(i.id)}" type="text" maxlength="200" placeholder="Custom line under this item on the quote (optional)" onclick="event.stopPropagation()" style="display:none;flex:1 1 100%;margin:0 0 2px 24px;padding:6px 8px;font-size:14px;border:1px solid var(--mist);border-radius:8px;background:#fff;color:var(--ink)"></label>`).join('');
 }
 function _qtRefreshQItems(){
   if(_qtMulti)_qtMultiRefreshProg();
   const ps=document.getElementById('qtNProgItem');if(ps){const cur=ps.value;ps.innerHTML=_qtProgOpts(cur);ps.value=cur;}
   const l=document.getElementById('qtNItemList');if(!l)return;
-  const keep=new Set([...l.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value)),kq={},kp={};
+  const keep=new Set([...l.querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value)),kq={},kp={},kc={};
+  l.querySelectorAll('.qt-cl').forEach(q=>{kc[q.dataset.id]=q.value;});
   l.querySelectorAll('.qt-qty').forEach(q=>{kq[q.dataset.id]=q.value;});
   l.querySelectorAll('.qt-pr').forEach(q=>{kp[q.dataset.id]=q.value;});
   l.innerHTML=_qtQItemsHtml();
   l.querySelectorAll('.qt-pr').forEach(q=>{if(kp[q.dataset.id]!==undefined)q.value=kp[q.dataset.id];});
+  l.querySelectorAll('.qt-cl').forEach(q=>{if(kc[q.dataset.id]!==undefined)q.value=kc[q.dataset.id];});
   l.querySelectorAll('input[type=checkbox]').forEach(c=>{if(keep.has(c.value))c.checked=true;});
   l.querySelectorAll('.qt-qty').forEach(q=>{if(kq[q.dataset.id])_qtSetQty(q,kq[q.dataset.id]);});
   _qtItemCount();_qtPriceMode();
@@ -5154,6 +5156,7 @@ function _qtItemFilter(){
 function _qtItemCount(){
   const n=document.querySelectorAll('#qtNItemList input[type=checkbox]:checked').length,c=document.getElementById('qtNItemCount');
   if(c)c.textContent=n+' item'+(n===1?'':'s')+' chosen';
+  document.querySelectorAll('#qtNItemList .qt-qi').forEach(l=>{const cb=l.querySelector('input[type=checkbox]'),cl=l.querySelector('.qt-cl');if(cl)cl.style.display=(cb&&cb.checked)?'block':'none';});
   _qtItemsSum();
 }
 // v12.128: Maker / Misc quotes can either use one typed total or add up a price for each chosen item
@@ -5161,12 +5164,12 @@ function _qtPriceModeVal(){const e=document.getElementById('qtNPMode');return(e&
 function _qtPMSet(v){const e=document.getElementById('qtNPMode');if(e)e.value=v;_qtPriceMode();}
 function _qtPriceMode(){
   const items=_qtPriceModeVal()==='items';
-  [['qtNPMt',!items],['qtNPMi',items]].forEach(x=>{const b=document.getElementById(x[0]);if(b){b.style.background=x[1]?'var(--grove,#2e5d34)':'#fff';b.style.color=x[1]?'#fff':'var(--grove,#2e5d34)';}});
+  const pmb=document.getElementById('qtNPMb');if(pmb){pmb.textContent=items?"Don't use item pricing":'Use item pricing?';pmb.style.background=items?'var(--grove,#2e5d34)':'#fff';pmb.style.color=items?'#fff':'var(--grove,#2e5d34)';}
   document.querySelectorAll('#qtNItemList .qt-prw').forEach(w=>{w.style.display=(items||_qtXOn())?'flex':'none';});
   const b=document.getElementById('qtNBulk');
   if(b){b.readOnly=items;b.style.background=items?'var(--mist)':'';}
   const h=document.getElementById('qtNPModeHint');
-  if(h)h.textContent=items?'Type a price for each chosen item (prefilled from Items when it has one). The quote shows each item with its price, and the total adds them up.':'The quote shows one total price for the whole quote, with each item marked Included.';
+  if(h)h.textContent=items?'Type a price for each chosen item (prefilled from Items when it has one). The quote shows each item with its price, and the total adds them up.':'Off: the quote shows one total price for the whole quote, with each item marked Included.';
   _qtItemsSum();
 }
 function _qtXSum(){
@@ -5225,6 +5228,7 @@ function qtNewToggle(show,edit){
       <div id="qtNHint" class="sub-meta" style="margin:-4px 0 8px"></div>`}
       <label ${lab}>Paragraph about scope of work and/or additional description</label>
       <textarea id="qtNScope" ${inp} rows="3" maxlength="2000" placeholder="A short paragraph describing the scope of work and/or any additional description (optional)">${escHtml(e.scope||'')}</textarea>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 8px"><button type="button" class="settings-btn" style="margin:0;width:auto;padding:6px 12px;font-size:13px" onclick="_qtEmClean(this,document.getElementById('qtNScope'))">✨ Clean up message</button><button type="button" class="settings-btn" style="margin:0;width:auto;padding:6px 12px;font-size:13px;background:var(--mist);color:var(--ink);display:none" onclick="_qtEmCleanUndo(this,document.getElementById('qtNScope'))">↩ Undo clean-up</button></div>
       <div id="qtNProg" style="display:none">
         ${_qtMulti?'':progItemHtml}
         <div id="qtMUnitsRow" style="display:flex;gap:8px"><div style="flex:1;min-width:0"><label ${lab}># of units</label><input id="qtNUnits" ${inp} type="number" inputmode="numeric" min="1" step="1" placeholder="e.g. 1" oninput="_qtProgCalc()"></div>
@@ -5237,7 +5241,7 @@ function qtNewToggle(show,edit){
         ${_qtMulti?'':`<div id="qtNXWrap" style="margin:4px 0 8px;padding:10px 12px;border:1px solid var(--mist);border-radius:10px;background:#fff"><label style="display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer"><input type="checkbox" id="qtNXOn" onchange="_qtXTog()" style="width:20px;height:20px;margin:0"><span>Also add Quote Items to this Program quote</span></label><div id="qtNXHint" class="sub-meta" style="margin:4px 0 0 30px">Off. The quote is just the Program item.</div></div>`}
       </div>
       <div id="qtNMaker">
-      ${_qtMulti?'':`<div id="qtNPMWrap"><input type="hidden" id="qtNPMode" value="total"><div style="display:flex;gap:0;margin:0 0 4px"><button type="button" id="qtNPMt" onclick="_qtPMSet('total')" style="flex:1;padding:10px 6px;font-size:15px;font-weight:600;border:1px solid var(--grove,#2e5d34);border-radius:10px 0 0 10px;cursor:pointer">Total price</button><button type="button" id="qtNPMi" onclick="_qtPMSet('items')" style="flex:1;padding:10px 6px;font-size:15px;font-weight:600;border:1px solid var(--grove,#2e5d34);border-left:0;border-radius:0 10px 10px 0;cursor:pointer">Item pricing</button></div><div id="qtNPModeHint" class="sub-meta" style="margin:0 0 8px"></div></div>`}
+      ${_qtMulti?'':`<div id="qtNPMWrap"><input type="hidden" id="qtNPMode" value="total"><button type="button" id="qtNPMb" onclick="_qtPMSet(_qtPriceModeVal()==='items'?'total':'items')" style="display:block;width:100%;margin:0 0 4px;padding:10px 6px;font-size:15px;font-weight:600;border:1px solid var(--grove,#2e5d34);border-radius:10px;cursor:pointer">Use item pricing?</button><div id="qtNPModeHint" class="sub-meta" style="margin:0 0 8px"></div></div>`}
       <label ${lab}>Quote Items</label>
       <input id="qtNItemSearch" ${inp} type="search" placeholder="Search quote items" oninput="_qtItemFilter()">
       <div id="qtNItemList" style="max-height:260px;overflow:auto;border:1px solid var(--mist);border-radius:10px;padding:4px 10px;margin-bottom:8px">${_qtQItemsHtml()}</div>
@@ -5270,6 +5274,8 @@ function qtNewToggle(show,edit){
       const qm=edit.itemQty||{};
       document.querySelectorAll('#qtNItemList input[type=checkbox]').forEach(c=>{if(ids.has(c.value))c.checked=true;});
       document.querySelectorAll('#qtNItemList .qt-qty').forEach(q=>{if(qm[q.dataset.id])_qtSetQty(q,qm[q.dataset.id]);});
+      const icm=edit.itemCustom||{};
+      document.querySelectorAll('#qtNItemList .qt-cl').forEach(q=>{if(icm[q.dataset.id])q.value=String(icm[q.dataset.id]);});
       const ipm=edit.itemPrice||{};
       if(Object.keys(ipm).length&&document.getElementById('qtNPMode')){
         document.querySelectorAll('#qtNItemList .qt-pr').forEach(q=>{q.value=ipm[q.dataset.id]!==undefined?String(ipm[q.dataset.id]):'';});
@@ -5300,7 +5306,7 @@ async function qtEdit(id){
       const r=await _qtCall('acctGetQuote',{id:id});ln=(r&&r.ok&&Array.isArray(r.lines))?r.lines:[];_qtLines[id]=ln;
     }
     await new Promise(r=>setTimeout(r,60));
-    qtNewToggle(true,Object.assign({},x,{itemIds:ln.map(l=>l.itemId).filter(Boolean),itemQty:Object.fromEntries(ln.filter(l=>l.itemId).map(l=>[l.itemId,l.unit==='N/A'?'N/A':(l.qty||1)])),itemPrice:Object.fromEntries(ln.filter(l=>l.itemId&&Number(l.price)>0).map(l=>[l.itemId,Number(l.price)]))}));
+    qtNewToggle(true,Object.assign({},x,{itemIds:ln.map(l=>l.itemId).filter(Boolean),itemQty:Object.fromEntries(ln.filter(l=>l.itemId).map(l=>[l.itemId,l.unit==='N/A'?'N/A':(l.qty||1)])),itemPrice:Object.fromEntries(ln.filter(l=>l.itemId&&Number(l.price)>0).map(l=>[l.itemId,Number(l.price)])),itemCustom:Object.fromEntries(ln.filter(l=>l.itemId&&l.custom).map(l=>[l.itemId,l.custom]))}));
   }catch(e){_hideLoadOv();showSaveToast('Connection error');return;}
   _hideLoadOv();
   const b=document.getElementById('qtAddBox');if(b)b.scrollIntoView({block:'start',behavior:'smooth'});
@@ -6102,10 +6108,11 @@ async function _qtSubmitMultiRun(){
   }else{
     const itemIds=[...document.querySelectorAll('#qtNItemList input[type=checkbox]:checked')].map(c=>c.value);
     const itemQty={};document.querySelectorAll('#qtNItemList .qt-qty').forEach(q=>{if(itemIds.indexOf(q.dataset.id)>-1)itemQty[q.dataset.id]=/^n\/?a$/i.test(String(q.value).trim())?'N/A':Math.max(1,Math.round(Number(q.value)||1));});
+    const itemCustom={};document.querySelectorAll('#qtNItemList .qt-cl').forEach(q=>{const t=q.value.trim();if(t&&itemIds.indexOf(q.dataset.id)>-1)itemCustom[q.dataset.id]=t;});
     if(!itemIds.length){_qtMErr('Choose at least one item');return;}
     if(v('qtNBulk')===''||!(Number(v('qtNBulk'))>=0)){_qtMErr('Enter the total price for the quote');return;}
     const tot=Number(v('qtNBulk'))+(Number(v('qtNAdj'))||0);
-    rows.forEach(r=>{const c=r.querySelector('input[type=checkbox]'),rs=r.querySelector('.qt-ms-start').value,rf=r.querySelector('.qt-ms-fin').value,x={itemIds:itemIds,itemQty:itemQty,programUnits:'',bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0};if(rs){x.startDate=rs;x.buildDate=rs;}if(rf)x.finishDate=rf;const sc=(r.querySelector('.qt-ms-scope')||{}).value;if(sc&&sc.trim())x.scope=sc.trim();picks.push({site:c.value,email:c.dataset.e||'',extra:x,tot:tot});});
+    rows.forEach(r=>{const c=r.querySelector('input[type=checkbox]'),rs=r.querySelector('.qt-ms-start').value,rf=r.querySelector('.qt-ms-fin').value,x={itemIds:itemIds,itemQty:itemQty,itemCustom:itemCustom,programUnits:'',bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0};if(rs){x.startDate=rs;x.buildDate=rs;}if(rf)x.finishDate=rf;const sc=(r.querySelector('.qt-ms-scope')||{}).value;if(sc&&sc.trim())x.scope=sc.trim();picks.push({site:c.value,email:c.dataset.e||'',extra:x,tot:tot});});
   }
   const grand=picks.reduce((n,x)=>n+x.tot,0);
   if(!(await rrAsk('Create '+picks.length+' quote'+(picks.length===1?'':'s')+'?','Create '+picks.length+' quote'+(picks.length===1?'':'s')+(picks.length>1?', '+_qtMoney(grand)+' in total':' at '+_qtMoney(grand))+'? Each one is saved as Not Sent with its own PDF. Nothing is emailed yet.','Create')))return;
@@ -6192,6 +6199,7 @@ async function qtSubmit(sendNow){
   if(!v('qtNCat')){showSaveToast('Choose a quote type: Program, Maker or Miscellaneous');return;}
   if(!v('qtNSite')){showSaveToast('Choose a school');return;}
   if(!itemIds.length){showSaveToast('Choose at least one item');return;}
+  const itemCustom={};document.querySelectorAll('#qtNItemList .qt-cl').forEach(q=>{const t=q.value.trim();if(t&&itemIds.indexOf(q.dataset.id)>-1)itemCustom[q.dataset.id]=t;});
   const priceMode=_qtPriceModeVal(),itemPrice={};
   if(priceMode==='items'||(isProg&&_qtXOn())){
     document.querySelectorAll('#qtNItemList .qt-pr').forEach(q=>{if(itemIds.indexOf(q.dataset.id)>-1)itemPrice[q.dataset.id]=Math.max(0,Number(q.value)||0);});
@@ -6202,7 +6210,7 @@ async function qtSubmit(sendNow){
   if(_qtJobGuard())return;
   const b1=document.getElementById('qtSaveBtn'),b2=document.getElementById('qtSendBtn'),box=document.getElementById('qtAddBox');
   const editing=_qtEditId,site=v('qtNSite');
-  const payload={locationImage:_qtLoc.img||'',locationClear:!!(_qtLoc.clear&&!_qtLoc.img),summary:v('qtNSummary'),form:v('qtNForm'),category:v('qtNCat'),site:site,contactName:v('qtNName'),contactEmail:v('qtNEmail'),scope:v('qtNScope'),itemIds:itemIds,itemQty:itemQty,programUnits:programUnits,priceMode:priceMode,itemPrice:itemPrice,bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0,startDate:v('qtNBuild'),buildDate:v('qtNBuild'),finishDate:v('qtNFinish'),notes:v('qtNNotes'),internalComments:v('qtNNotes')};
+  const payload={locationImage:_qtLoc.img||'',locationClear:!!(_qtLoc.clear&&!_qtLoc.img),summary:v('qtNSummary'),form:v('qtNForm'),category:v('qtNCat'),site:site,contactName:v('qtNName'),contactEmail:v('qtNEmail'),scope:v('qtNScope'),itemIds:itemIds,itemQty:itemQty,programUnits:programUnits,priceMode:priceMode,itemPrice:itemPrice,itemCustom:itemCustom,bulkTotal:v('qtNBulk'),adjustment:v('qtNAdj')||0,startDate:v('qtNBuild'),buildDate:v('qtNBuild'),finishDate:v('qtNFinish'),notes:v('qtNNotes'),internalComments:v('qtNNotes')};
   // The form folds away and the job runs in the corner, so the app stays usable. If it fails the form comes back with everything still filled in.
   _qtJobBusy=true;[b1,b2].forEach(b=>{if(b)b.disabled=true;});
   if(box)box.style.display='none';

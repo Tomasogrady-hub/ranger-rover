@@ -9904,11 +9904,19 @@ function _acctLines(q) {
     var qty = Number(v[i][m['Qty'] - 1]) || 0, price = Number(v[i][m['Unit Price'] - 1]) || 0;
     out.push({
       itemId: String(v[i][m['Item ID'] - 1] || ''), desc: String(v[i][m['Description'] - 1] || ''),
-      qty: qty, unit: String(v[i][m['Unit'] - 1] || ''), price: price, amount: Math.round(qty * price * 100) / 100
+      qty: qty, unit: String(v[i][m['Unit'] - 1] || ''), price: price, amount: Math.round(qty * price * 100) / 100,
+      custom: m['Custom Line'] ? String(v[i][m['Custom Line'] - 1] || '') : ''
     });
   }
   return out;
 }
+// v12.139: each quote line can carry one optional custom sentence shown under the item on page 1. Stored in a "Custom Line" column on Quote Lines (added automatically).
+function _acctLinesSheet() {
+  var L = _acctSheet('Quote Lines'), m = _acctHdr(L);
+  if (!m['Custom Line']) { L.getRange(1, Math.max(1, L.getLastColumn()) + 1).setValue('Custom Line'); SpreadsheetApp.flush(); }
+  return L;
+}
+function _acctCustomOf(p, id) { return _acctText(p && p.itemCustom ? String(p.itemCustom[id] || '').trim() : '', 200); }
 function _acctSum(lines) {
   var t = 0; lines.forEach(function (l) { t += l.amount; });
   return Math.round(t * 100) / 100;
@@ -10026,7 +10034,7 @@ function handleAcctCreateQuote(p) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   var q, shape;
   try {
-    var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), L = _acctSheet('Quote Lines'), lm = _acctHdr(L);
+    var Q = _acctSheet('Quotes'), qm = _acctHdr(Q), L = _acctLinesSheet(), lm = _acctHdr(L);
     var qYear = _acctYearFrom(_acctItemsText(lines));
     if (!qYear) { var sd0 = _acctParseDate(p.startDate !== undefined ? p.startDate : p.buildDate); if (sd0 && sd0.getFullYear) qYear = sd0.getFullYear(); }
     q = _acctNextQuote(Q, qm, cat, qYear || new Date().getFullYear());
@@ -10036,7 +10044,7 @@ function handleAcctCreateQuote(p) {
       var r = lr + i;
       _acctPut(L, r, lm, {
         'Quote #': q, 'Item ID': _acctText(ln.itemId, 40), 'Description': _acctText(ln.desc, 300),
-        'Qty': Number(ln.qty), 'Unit': _acctText(ln.unit, 30), 'Unit Price': Number(ln.price),
+        'Qty': Number(ln.qty), 'Unit': _acctText(ln.unit, 30), 'Unit Price': Number(ln.price), 'Custom Line': _acctText(ln.custom || '', 200),
         'Amount': (String(ln.unit) === 'N/A' && Number(ln.price) > 0) ? Number(ln.price) : '=' + _acctLetter(lm['Qty']) + r + '*' + _acctLetter(lm['Unit Price']) + r
       });
     });
@@ -10413,7 +10421,7 @@ function _acctMakerLines(p, ids, byId) {
       price = Math.round(price * 100) / 100;
       bulk += (q.unit === 'N/A' ? 1 : q.qty) * price;
     }
-    return { itemId: id, desc: byId[id].name, qty: q.qty, unit: q.unit, price: price };
+    return { itemId: id, desc: byId[id].name, qty: q.qty, unit: q.unit, price: price, custom: _acctCustomOf(p, id) };
   });
   return { lines: lines, items: items, bulk: Math.round(bulk * 100) / 100 };
 }
@@ -10455,7 +10463,7 @@ function _acctProgramLines(p, ids, byId) {
   extraIds.forEach(function (id) {
     var x = byId[id], q = _acctQty(p, id);
     var pr = Number(p.itemPrice && p.itemPrice[id]); if (!isFinite(pr) || pr < 0 || pr > 10000000) pr = 0;
-    lines.push({ itemId: x.id, desc: x.name, qty: q.qty, unit: q.unit, price: Math.round(pr * 100) / 100 });
+    lines.push({ itemId: x.id, desc: x.name, qty: q.qty, unit: q.unit, price: Math.round(pr * 100) / 100, custom: _acctCustomOf(p, id) });
   });
   return { lines: lines, units: u, item: it, derived: _acctDerivedAmount(it, u) };
 }
@@ -10648,8 +10656,18 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
   var lineAmt = function (l) { return Math.round((String(l.unit) === 'N/A' ? 1 : (Number(l.qty) || 1)) * (Number(l.price) || 0) * 100) / 100; };
   for (var m2 = 0; m2 < list.length; m2++) {
     var rw = tbl.getRow(ri + m2);
+    var custTxt = String(lines[m2].custom || '').trim(), custPara = null;
+    if (custTxt) { try { for (var cc = 0; cc < rw.getNumCells() && !custPara; cc++) { var cf = rw.getCell(cc).findText(pat('ITEM LINE')); if (cf) custPara = cf.getElement().getParent().asParagraph(); } } catch (eCf) {} }
     fillRow(rw, 'ITEM LINE', list[m2].name + ((priced && String(lines[m2].unit) !== 'N/A' && Number(lines[m2].qty) > 1) ? ' (x' + lines[m2].qty + ')' : ''));
     fillRow(rw, 'ITEM DESCRIPTION', String(list[m2].desc || '').trim());
+    if (custPara) {
+      try {
+        var cCell = custPara.getParent().asTableCell(), cNp = cCell.insertParagraph(cCell.getChildIndex(custPara) + 1, custTxt);
+        try { cNp.setAttributes(custPara.getAttributes()); } catch (eAt) {}
+        cNp.setSpacingBefore(0).setSpacingAfter(2);
+        var cTx = cNp.editAsText(); cTx.setBold(false); cTx.setItalic(true); cTx.setFontSize(9); cTx.setForegroundColor('#555555');
+      } catch (eCust) { _acctBuildNote += ' Custom line: ' + eCust.message + '.'; }
+    }
     fillRow(rw, 'ITEM QTY', _acctQtyText(lines[m2]));
     var xSum = 0; if (isProgramQ) { for (var xi = 1; xi < lines.length; xi++) xSum += lineAmt(lines[xi]); }
     var amtTxt = (list.length === 1 || (isProgramQ && m2 === 0)) ? _acctMoney(Math.round((Number(total) - (Number(o['Adjustment']) || 0) - xSum) * 100) / 100) : (isProgramQ ? (Number(lines[m2].price) > 0 ? _acctMoney(lineAmt(lines[m2])) : (String(lines[m2].unit) === 'N/A' ? 'Included' : 'Qty ' + (lines[m2].qty || 1))) : 'Included');
@@ -10997,12 +11015,12 @@ function handleAcctUpdateQuote(p) {
     var cur = _acctRowObj(Q, r, qm);
     status = String(cur['Status'] || '');
     if (status === 'Approved') return { ok: false, error: q + ' is approved and cannot be edited.' };
-    var L = _acctSheet('Quote Lines'), lm = _acctHdr(L), lv = L.getDataRange().getValues();
+    var L = _acctLinesSheet(), lm = _acctHdr(L), lv = L.getDataRange().getValues();
     for (var i = lv.length - 1; i >= 1; i--) { if (String(lv[i][lm['Quote #'] - 1]) === q) L.deleteRow(i + 1); }
     var lr = _acctNextRow(L);
     lines.forEach(function (ln, k) {
       var row = lr + k;
-      _acctPut(L, row, lm, { 'Quote #': q, 'Item ID': ln.itemId, 'Description': _acctText(ln.desc, 300), 'Qty': ln.qty, 'Unit': ln.unit || '', 'Unit Price': Number(ln.price) || 0, 'Amount': Math.round((ln.unit === 'N/A' ? 1 : Number(ln.qty) || 0) * (Number(ln.price) || 0) * 100) / 100 });
+      _acctPut(L, row, lm, { 'Quote #': q, 'Item ID': ln.itemId, 'Description': _acctText(ln.desc, 300), 'Qty': ln.qty, 'Unit': ln.unit || '', 'Unit Price': Number(ln.price) || 0, 'Custom Line': _acctText(ln.custom || '', 200), 'Amount': Math.round((ln.unit === 'N/A' ? 1 : Number(ln.qty) || 0) * (Number(ln.price) || 0) * 100) / 100 });
     });
     var set = {
       'Category': cat, 'Site': _acctText(site, 200), 'Contact Name': _acctText(p.contactName, 120), 'Contact Email': email,
