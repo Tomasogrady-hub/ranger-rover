@@ -10657,16 +10657,23 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
   for (var m2 = 0; m2 < list.length; m2++) {
     var rw = tbl.getRow(ri + m2);
     var custTxt = String(lines[m2].custom || '').trim(), custPara = null;
-    if (custTxt) { try { for (var cc = 0; cc < rw.getNumCells() && !custPara; cc++) { var cf = rw.getCell(cc).findText(pat('ITEM LINE')); if (cf) custPara = cf.getElement().getParent().asParagraph(); } } catch (eCf) {} }
+    // v12.140: under each item show its original (first) description line AND the optional custom line
+    var origTxt = String(lines[m2].unit) === 'Program' ? '' : String((list[m2] && list[m2].desc) || '').split(new RegExp('\\r?\\n'))[0].trim();
+    if (origTxt.length > 180) origTxt = origTxt.substring(0, 177) + '...';
+    var subLines = []; if (origTxt) subLines.push(origTxt); if (custTxt) subLines.push(custTxt);
+    if (subLines.length) { try { for (var cc = 0; cc < rw.getNumCells() && !custPara; cc++) { var cf = rw.getCell(cc).findText(pat('ITEM LINE')); if (cf) custPara = cf.getElement().getParent().asParagraph(); } } catch (eCf) {} }
     fillRow(rw, 'ITEM LINE', list[m2].name + ((priced && String(lines[m2].unit) !== 'N/A' && Number(lines[m2].qty) > 1) ? ' (x' + lines[m2].qty + ')' : ''));
     fillRow(rw, 'ITEM DESCRIPTION', String(list[m2].desc || '').trim());
     if (custPara) {
       try {
-        var cCell = custPara.getParent().asTableCell(), cNp = cCell.insertParagraph(cCell.getChildIndex(custPara) + 1, custTxt);
-        try { cNp.setAttributes(custPara.getAttributes()); } catch (eAt) {}
-        cNp.setSpacingBefore(0).setSpacingAfter(2);
-        var cTx = cNp.editAsText(); cTx.setBold(false); cTx.setItalic(true); cTx.setFontSize(9); cTx.setForegroundColor('#555555');
-      } catch (eCust) { _acctBuildNote += ' Custom line: ' + eCust.message + '.'; }
+        var cCell = custPara.getParent().asTableCell(), cAt = cCell.getChildIndex(custPara) + 1;
+        subLines.forEach(function (st, si) {
+          var cNp = cCell.insertParagraph(cAt + si, st);
+          try { cNp.setAttributes(custPara.getAttributes()); } catch (eAt) {}
+          cNp.setSpacingBefore(0).setSpacingAfter(2);
+          var cTx = cNp.editAsText(); cTx.setBold(false); cTx.setItalic(true); cTx.setFontSize(9); cTx.setForegroundColor(si === 0 && origTxt ? '#555555' : '#333333');
+        });
+      } catch (eCust) { _acctBuildNote += ' Item lines: ' + eCust.message + '.'; }
     }
     fillRow(rw, 'ITEM QTY', _acctQtyText(lines[m2]));
     var xSum = 0; if (isProgramQ) { for (var xi = 1; xi < lines.length; xi++) xSum += lineAmt(lines[xi]); }

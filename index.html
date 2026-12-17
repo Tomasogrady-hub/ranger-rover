@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.139 -->
+<!-- v12.140 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2815,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.139';
+const APP_VERSION='v12.140';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-17 10:30 AM PT - Quote form: Use item pricing toggle, Clean up message on the scope paragraph, custom line under each item on page 1 of the quote';
+const BUILD_STAMP='2026-12-17 10:45 AM PT - Garden Ranger Day near the top of school cards and the school sheet; quotes show the item original line plus the custom line';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -8082,6 +8082,9 @@ function _dataSchoolSimpleCardHtml(s){
 // "Smart" clicks: the Ranger name jumps straight to their own person card
 // instead of the school; the Day pill jumps straight to the Schedule section
 // of the school detail sheet when a schedule is actually on file.
+// v12.140: a school's Garden Ranger Day(s) from Ranger Day Of Week 1-3, shown near the top of school cards
+function _rangerDaysTxt(s){return [sf(s,'Ranger Day Of Week 1','RangerDayOfWeek1'),sf(s,'Ranger Day Of Week 2','RangerDayOfWeek2'),sf(s,'Ranger Day Of Week 3','RangerDayOfWeek3')].map(x=>String(x==null?'':x).trim()).filter(Boolean).join(', ');}
+function _dayTopHtml(s){const d=_rangerDaysTxt(s);return d?`<div style="font-size:14px;font-weight:600;color:var(--ink);margin-top:3px">📅 Garden Ranger Day: <span style="color:var(--grove,#2e5d34)">${escHtml(d)}</span></div>`:'';}
 function _dataSchoolSummaryCardHtml(s){
   const name=sf(s,'Name','name');
   const siteKey=sf(s,'Key','key')||'';
@@ -8097,6 +8100,7 @@ function _dataSchoolSummaryCardHtml(s){
     <div class="school-info">
       <div class="school-name-row"><span class="school-name">${escHtml(name)}</span></div>
       ${type?`<div style="font-size:12px;color:var(--stone);margin-top:2px">${escHtml(type)}</div>`:''}
+      ${_dayTopHtml(s)}
       ${_aiCardLine(s)}
       ${_summaryLineHtml(s)}
       ${r1n?`<div class="ranger-link-line"><div class="rdot"></div><span style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--stone);margin-right:4px">Ranger</span><button class="contact-tap" style="font-size:15px;font-weight:500" onclick="event.stopPropagation();showPersonDetail('${esc(r1e)}')">${escHtml(r1n)}</button></div>`:''}
@@ -8137,6 +8141,7 @@ function _dataSchoolDetailedCardHtml(s){
     <div class="school-info">
       <div class="school-name-row"><span class="school-name">${escHtml(name)}</span></div>
       <div style="font-size:12px;color:var(--stone);margin-top:2px">${escHtml(type)}${district?' · '+escHtml(district):''}</div>
+      ${_dayTopHtml(s)}
       ${addr?`<div style="font-size:13px;color:var(--stone);margin-top:4px">${escHtml(addr)}</div>`:''}
       ${phone?`<div style="font-size:13px"><a class="dlink" href="tel:${ea(phone.replace(/[^0-9+]/g,''))}" onclick="event.stopPropagation()">${escHtml(phone)}</a></div>`:''}
       ${r1n?`<div class="ranger-link-line"><div class="rdot"></div><span style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--stone);margin-right:4px">Ranger 1</span><button class="contact-tap" style="font-size:15px;font-weight:500" onclick="event.stopPropagation();showPersonDetail('${esc(r1e)}')">${escHtml(r1n)}</button></div>`:''}
@@ -8747,6 +8752,7 @@ function _schoolSummaryCardHtml(s){
     <div class="school-info">
       <div class="school-name-row"><span class="school-name">${escHtml(name)}</span></div>
       ${type?`<div style="font-size:12px;color:var(--stone);margin-top:2px">${escHtml(type)}</div>`:''}
+      ${_dayTopHtml(s)}
       ${_summaryLineHtml(s)}
       ${_otherNotesLineHtml(s)}
       ${r1n?`<div class="ranger-link-line"><div class="rdot"></div><span style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--stone);margin-right:4px">Ranger</span>${canLink?`<button class="contact-tap" style="font-size:15px;font-weight:500" onclick="event.stopPropagation();showPersonDetail('${esc(r1e)}')">${escHtml(r1n)}</button>`:`<span style="font-size:15px">${escHtml(r1n)}</span>`}</div>`:''}
@@ -10927,6 +10933,7 @@ function renderSchoolDetail(site,editMode,opsMode){
       ?`<button class="ops-card-btn" style="margin-right:8px" onclick="event.stopPropagation();closeDetailBtnChime();goToOperationsForSite('${esc(_detailSiteKey)}')">🧭 OPERATIONS</button>`:'';
     document.getElementById('detail-content').innerHTML=`
       <div class="sheet-head"><div class="sheet-title">${name}</div>${_detailOpsBtn}<button class="sheet-x" onclick="closeDetailBtnChime()">✕</button></div>
+      ${_rangerDaysTxt(site)?`<div class="ds" style="padding-bottom:0"><div class="dl">Garden Ranger Day</div><div class="dv" style="font-weight:600">📅 ${escHtml(_rangerDaysTxt(site))}</div></div>`:''}
       ${mainImg?`<div style="padding:14px 20px 0"><img data-lazy="${mainImg}" class="site-img-full" style="opacity:0;transition:opacity .3s;cursor:zoom-in" onclick="openImgLightbox(this.src||this.dataset.lazy)" onerror="this.parentElement.style.display='none'"><div class="img-thumb-label" style="margin-top:4px">Main Image</div>${mainImgMeta?`<div class="img-thumb-meta">${mainImgMeta}</div>`:''}</div>`:''}
       ${(img2||img3||helpImg1||helpImg2||helpBeforeImg)?`<div style="padding:8px 20px 0"><div class="img-gallery">${siteGalleryThumb(img2,'Image 2',img2Meta)}${siteGalleryThumb(img3,'Image 3',img3Meta)}${siteGalleryThumb(helpImg1,'Helpful Image 1',helpImg1Meta)}${siteGalleryThumb(helpImg2,'Helpful Image 2',helpImg2Meta)}${siteGalleryThumb(helpBeforeImg,'Helpful Before Image',helpBeforeImgMeta)}</div></div>`:''}
       ${addr?`<div class="ds"><div class="dl">Address</div><div class="dv"><a class="dlink" href="${maps}" target="_blank">↗ ${addr.replace(/, USA$/,'')}</a></div></div>`:''}
@@ -20415,6 +20422,7 @@ function _reachSchoolSummaryCardHtml(s){
     <div class="school-info">
       <div class="school-name-row"><span class="school-name">${escHtml(name)}</span></div>
       ${type?`<div style="font-size:12px;color:var(--stone);margin-top:2px">${escHtml(type)}</div>`:''}
+      ${_dayTopHtml(s)}
       ${r1n?`<div class="ranger-link-line"><div class="rdot"></div><span style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--stone);margin-right:4px">Ranger</span><button class="contact-tap" style="font-size:15px;font-weight:500" onclick="event.stopPropagation();showPersonDetail('${esc(r1e)}')">${escHtml(r1n)}</button></div>`:''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
         ${day?`<button class="chore-pill" style="background:var(--mist);color:var(--stone);border:none;cursor:${hasSched?'pointer':'default'}"${hasSched?` onclick="event.stopPropagation();showSchoolDetailByKey('${esc(siteKey)}','schedule')"`:''}>📅 ${escHtml(day)}</button>`:''}
@@ -20449,6 +20457,7 @@ function _reachSchoolDetailedCardHtml(s){
     <div class="school-info">
       <div class="school-name-row"><span class="school-name">${escHtml(name)}</span></div>
       <div style="font-size:12px;color:var(--stone);margin-top:2px">${escHtml(type)}${district?' · '+escHtml(district):''}</div>
+      ${_dayTopHtml(s)}
       ${addr?`<div style="font-size:13px;color:var(--stone);margin-top:4px">${escHtml(addr)}</div>`:''}
       ${phone?`<div style="font-size:13px"><a class="dlink" href="tel:${ea(phone.replace(/[^0-9+]/g,''))}" onclick="event.stopPropagation()">${escHtml(phone)}</a></div>`:''}
       ${r1n?`<div class="ranger-link-line"><div class="rdot"></div><span style="font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--stone);margin-right:4px">Ranger 1</span><button class="contact-tap" style="font-size:15px;font-weight:500" onclick="event.stopPropagation();showPersonDetail('${esc(r1e)}')">${escHtml(r1n)}</button></div>`:''}
