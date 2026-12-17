@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.141 -->
+<!-- v12.142 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2815,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.141';
+const APP_VERSION='v12.142';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-17 11:10 AM PT - Items: 5 photo slots (Image 4 and 5 added); quotes show the quantity in brackets after each item name';
+const BUILD_STAMP='2026-12-17 11:30 AM PT - Duplicate button on the quote saved card (Duplicate also stays on every quote row)';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -6232,6 +6232,7 @@ async function qtSubmit(sendNow){
       if(_activeTab==='quotes')renderQuotes();
       const qid=editing||r.id,acts=[];
       if(!r.buildError){acts.push({label:'Email quote',fn:()=>{_qtJobClose();qtSend(qid);}});if(r.quote&&r.quote.pdf)acts.push({label:'View PDF',quiet:true,fn:()=>window.open(r.quote.pdf,'_blank')});}
+      acts.push({label:'Duplicate',quiet:true,fn:()=>{_qtJobClose();qtDuplicate(qid);}});
       acts.push({label:'Close',quiet:true,fn:_qtJobClose});
       _qtJobShow({state:r.buildError?'err':'done',title:qid+(editing?' updated':' saved'),sub:msg,actions:acts});
       if(sendNow&&!r.buildError)qtSend(qid);
