@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.142 -->
+<!-- v12.143 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2815,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.142';
+const APP_VERSION='v12.143';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-17 11:30 AM PT - Duplicate button on the quote saved card (Duplicate also stays on every quote row)';
+const BUILD_STAMP='2026-12-17 2:40 PM PT - Schools added by hand now get map coordinates (on add, on address edit, and on demand in the quote location map)';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4892,6 +4892,16 @@ function qtLocOpen(){
   if(!s){showSaveToast('Choose the school first');return;}
   const ll=String(sf(s,'Siteslatlong','siteslatlong')||'').split(',').map(v=>parseFloat(v));
   const has=ll.length>=2&&isFinite(ll[0])&&isFinite(ll[1]);
+  // v12.143: a school added by hand may have no coordinates yet - look the address up once, then open the map there
+  if(!has&&!s.__llTried){
+    s.__llTried=true;showSaveToast('Finding the school on the map\u2026');
+    gasPost({action:'geocodeSite',key:String(sf(s,'Key','key')||''),name:String(sf(s,'Name','name')||'')}).then(r=>{
+      if(r&&r.ok&&r.latlng){const k=Object.keys(s).find(x=>x.toLowerCase()==='siteslatlong')||'Siteslatlong';s[k]=r.latlng;}
+      else showSaveToast('\u26a0 '+((r&&r.error)||'Could not find the school address on the map'));
+      qtLocOpen();
+    }).catch(()=>qtLocOpen());
+    return;
+  }
   let m=document.getElementById('qtLocBox');if(m)m.remove();
   m=document.createElement('div');m.id='qtLocBox';
   m.style.cssText='position:fixed;inset:0;background:#000;z-index:10000;display:flex;flex-direction:column';

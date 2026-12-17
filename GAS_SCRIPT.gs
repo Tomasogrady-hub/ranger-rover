@@ -846,6 +846,7 @@ function _doPostRoute(e) {
       // ── ADD NEW SITE (search master schools DB + create row) ─────────────────
       case 'searchMasterSchools': return respond(handleSearchMasterSchools(p));
       case 'createSite':          return respond(handleCreateSite(p));
+      case 'geocodeSite':         return respond(handleGeocodeSite(p));
       case 'deleteSite':          return respond(handleDeleteSite(p));
       case 'getSchoolDistricts':  return respond(handleGetSchoolDistricts());
       case 'getSiteTypes':        return respond(handleGetSiteTypes());
@@ -2717,6 +2718,57 @@ function handleSearchMasterSchools(p) {
 // database school (data pre-mapped by the client) or a bare Name for a manual
 // "can't find your school" entry. Generates a fresh 7-char Key (col A), the
 // same reliable ID scheme every other Sites row lookup depends on.
+// ── v12.143: school map coordinates (Sites "Siteslatlong") ───────────────────
+// Rows written by this script (Add New School, Edit Site) do not fire the sheet's onEdit geocoder, so a school added by hand had no coordinates
+// and the quote location map opened on the wrong place. These helpers geocode the address when a school is created or its address changes.
+function _siteHdr_(headers, nm) { var l = String(nm).toLowerCase(); for (var i = 0; i < headers.length; i++) { if (String(headers[i]).trim().toLowerCase() === l) return i; } return -1; }
+function _siteAddrOf_(headers, row) {
+  function v(nm) { var i = _siteHdr_(headers, nm); return i > -1 ? String(row[i] === null || row[i] === undefined ? '' : row[i]).trim() : ''; }
+  var full = v('Full Address');
+  if (full) return full;
+  var street = v('Street Address'), tail = [v('City'), v('State'), v('Zip Code')].filter(String).join(' ');
+  return [street, tail].filter(String).join(', ');
+}
+function _siteGeocode_(addr) {
+  addr = String(addr || '').trim(); if (!addr) return '';
+  try {
+    var res = Maps.newGeocoder().setRegion('us').geocode(addr);
+    if (res && res.status === 'OK' && res.results && res.results.length) { var l = res.results[0].geometry.location; return l.lat + ',' + l.lng; }
+  } catch (e) { Logger.log('_siteGeocode_: ' + e.message); }
+  return '';
+}
+// Geocode on demand for one school (quote location map): by Key or Name. Writes Siteslatlong when it was empty.
+function handleGeocodeSite(p) {
+  try {
+    var sheet = SpreadsheetApp.openById(SITES_ID).getSheetByName('Sites'), data = sheet.getDataRange().getValues(), h = data[0];
+    var ki = _siteHdr_(h, 'Key'), ni = _siteHdr_(h, 'Name'), li = _siteHdr_(h, 'Siteslatlong');
+    if (li === -1) return { ok: false, error: 'Siteslatlong column not found.' };
+    var key = String(p.key || '').trim(), nm = String(p.name || '').trim().toLowerCase();
+    for (var r = 1; r < data.length; r++) {
+      var hit = (key && ki > -1 && String(data[r][ki] || '').trim() === key) || (nm && ni > -1 && String(data[r][ni] || '').trim().toLowerCase() === nm);
+      if (!hit) continue;
+      var cur = String(data[r][li] || '').trim();
+      if (cur) return { ok: true, latlng: cur };
+      var ll = _siteGeocode_(_siteAddrOf_(h, data[r]));
+      if (!ll) return { ok: false, error: 'Could not find this address on the map. Check the school address.' };
+      sheet.getRange(r + 1, li + 1).setValue(ll);
+      return { ok: true, latlng: ll };
+    }
+    return { ok: false, error: 'School not found.' };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+// Run once from the Apps Script editor to fill Siteslatlong for every school that has an address but no coordinates.
+function backfillSiteLatLng() {
+  var sheet = SpreadsheetApp.openById(SITES_ID).getSheetByName('Sites'), data = sheet.getDataRange().getValues(), h = data[0], li = _siteHdr_(h, 'Siteslatlong'), n = 0, miss = 0;
+  if (li === -1) { Logger.log('No Siteslatlong column'); return; }
+  for (var r = 1; r < data.length; r++) {
+    if (String(data[r][li] || '').trim()) continue;
+    var ll = _siteGeocode_(_siteAddrOf_(h, data[r]));
+    if (ll) { sheet.getRange(r + 1, li + 1).setValue(ll); n++; } else if (_siteAddrOf_(h, data[r])) miss++;
+    if (n % 20 === 0) Utilities.sleep(200);
+  }
+  Logger.log('backfillSiteLatLng: filled ' + n + ', could not find ' + miss);
+}
 function handleCreateSite(p) {
   var sheet = SpreadsheetApp.openById(SITES_ID).getSheetByName('Sites');
   var data    = sheet.getDataRange().getValues();
@@ -2759,6 +2811,13 @@ function handleCreateSite(p) {
     rowObj['Principal'] = principalEmail;
   }
 
+  // v12.143: a school added by hand has no coordinates, so geocode its address now (the map data had them already)
+  var llIdx = _siteHdr_(headers, 'Siteslatlong');
+  if (llIdx > -1 && !String(rowObj[headers[llIdx]] || '').trim()) {
+    var addrForGeo = String(rowObj['Full Address'] || '').trim() || [String(rowObj['Street Address'] || '').trim(), [rowObj['City'], rowObj['State'], rowObj['Zip Code']].map(function (x) { return String(x || '').trim(); }).filter(String).join(' ')].filter(String).join(', ');
+    var newLL = _siteGeocode_(addrForGeo);
+    if (newLL) rowObj[headers[llIdx]] = newLL;
+  }
   var row = headers.map(function (h) { return h ? rowObj[h] : ''; });
   sheet.appendRow(row);
 
@@ -2944,6 +3003,19 @@ function handleSaveEdit(p) {
       var ci = headers.indexOf(col);
       if (ci > -1) sheet.getRange(r + 1, ci + 1).setValue(p.updates[col]);
     });
+
+    // v12.143: script writes do not fire the sheet's onEdit geocoder, so refresh Siteslatlong when a school's address changed (or it never had one)
+    if (p.sheet !== 'Humans') {
+      try {
+        var gLi = _siteHdr_(headers, 'Siteslatlong');
+        var gTouchedAddr = ['Street Address', 'City', 'State', 'Zip Code', 'Full Address'].some(function (c) { return Object.prototype.hasOwnProperty.call(p.updates, c); });
+        if (gLi > -1 && !Object.prototype.hasOwnProperty.call(p.updates, 'Siteslatlong') && (gTouchedAddr || !String(data[r][gLi] || '').trim())) {
+          var gRow = sheet.getRange(r + 1, 1, 1, headers.length).getValues()[0];
+          var gLL = _siteGeocode_(_siteAddrOf_(headers, gRow));
+          if (gLL) sheet.getRange(r + 1, gLi + 1).setValue(gLL);
+        }
+      } catch (eGeo) { Logger.log('save-edit geocode: ' + eGeo.message); }
+    }
 
     // Recalculate Program Cost / Total Cost / Amount Owed if a relevant field just changed
     var recalcResult = null;
