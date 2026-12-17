@@ -3828,7 +3828,21 @@ function _itemsInfoIdx(headers) { return _itemsInfoIdxs(headers)[0]; }
 // Items All "Image 1" / "Image 2" / "Image 3" columns ("Image" is accepted as slot 1).
 function _itemsImgIdxs(headers) {
   var a = headers.indexOf('Image 1'); if (a === -1) a = headers.indexOf('Image');
-  return [a, headers.indexOf('Image 2'), headers.indexOf('Image 3')];
+  return [a, headers.indexOf('Image 2'), headers.indexOf('Image 3'), headers.indexOf('Image 4'), headers.indexOf('Image 5')];
+}
+// v12.141: Items All now has five photo slots. Adds the "Image 4" / "Image 5" columns (at the far right, so nothing shifts) the first time they are needed.
+function _itemsEnsureImgCols(sheet) {
+  var lc = Math.max(1, sheet.getLastColumn()), h = sheet.getRange(1, 1, 1, lc).getValues()[0].map(function (x) { return String(x).trim(); }), added = false;
+  ['Image 4', 'Image 5'].forEach(function (nm) {
+    if (h.indexOf(nm) === -1) { lc++; sheet.getRange(1, lc).setValue(nm); h.push(nm); added = true; }
+  });
+  if (added) SpreadsheetApp.flush();
+}
+// Drive folder for photo slot n: slots 1-3 use the fixed folders, slots 4-5 get "Item Images 4" / "Item Images 5" under the Item Images parent (created on first use).
+function _itemImgFolder(slot) {
+  if (slot <= 3) return DriveApp.getFolderById(ITEM_IMG_FOLDERS[slot - 1]);
+  var parent = DriveApp.getFolderById(ITEM_IMG_FOLDER), nm = 'Item Images ' + slot, it = parent.getFoldersByName(nm);
+  return it.hasNext() ? it.next() : parent.createFolder(nm);
 }
 
 // 8-char unique ID generator for Items All rows (same pattern as Chores' ID column).
@@ -4215,6 +4229,7 @@ function handleDeleteRoleRow(p) {
 function handleGetItems() {
   var sheet = SpreadsheetApp.openById(SITES_ID).getSheetByName('Items All');
   if (!sheet) return { ok: false, error: '"Items All" tab not found.' };
+  try { _itemsEnsureImgCols(sheet); } catch (eEnsure) {}
   var data    = sheet.getDataRange().getValues();
   var headers = data[0];
   var idi = headers.indexOf('ID');
@@ -4247,7 +4262,7 @@ function handleGetItems() {
       description: cell(r, di),
       info1: cell(r, lki[0]), info2: cell(r, lki[1]), info3: cell(r, lki[2]),
       infoLink: cell(r, lki[0]),
-      img1: cell(r, imi[0]), img2: cell(r, imi[1]), img3: cell(r, imi[2]),
+      img1: cell(r, imi[0]), img2: cell(r, imi[1]), img3: cell(r, imi[2]), img4: cell(r, imi[3]), img5: cell(r, imi[4]),
       dateStamp: dti > -1 ? data[r][dti] : '',
       qty: _itemsQtyRead(headers, data[r])
     });
@@ -4489,9 +4504,10 @@ function handleUpdateInfoFileTypes(p) {
 function handleUploadItemImage(p) {
   try {
     if (!p.base64) return { ok: false, error: 'Missing photo' };
-    var slot = Math.min(3, Math.max(1, Number(p.slot) || 1));
+    var slot = Math.min(5, Math.max(1, Number(p.slot) || 1));
     var sheet = SpreadsheetApp.openById(SITES_ID).getSheetByName('Items All');
     if (!sheet) return { ok: false, error: '"Items All" tab not found.' };
+    _itemsEnsureImgCols(sheet);
     var data = sheet.getDataRange().getValues(), h = data[0];
     var idi = h.indexOf('ID'), ni = h.indexOf('Name'), ci = _itemsImgIdxs(h)[slot - 1];
     if (ci === -1) return { ok: false, error: 'Image ' + slot + ' column not found in Items All.' };
@@ -4503,7 +4519,7 @@ function handleUploadItemImage(p) {
     var safeMime = (p.mimeType && !/heic|heif/i.test(p.mimeType) && p.mimeType !== 'application/octet-stream') ? p.mimeType : 'image/jpeg';
     var ext = /png/i.test(safeMime) ? '.png' : '.jpg';
     var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'America/Los_Angeles', 'yyyyMMdd_HHmmss');
-    var file = DriveApp.getFolderById(ITEM_IMG_FOLDERS[slot - 1]).createFile(Utilities.newBlob(Utilities.base64Decode(p.base64), safeMime, (itemName || 'Item') + '.Image ' + slot + '.' + stamp + ext));
+    var file = _itemImgFolder(slot).createFile(Utilities.newBlob(Utilities.base64Decode(p.base64), safeMime, (itemName || 'Item') + '.Image ' + slot + '.' + stamp + ext));
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     var url = 'https://lh3.googleusercontent.com/d/' + file.getId();
     sheet.getRange(target, ci + 1).setValue(url);
@@ -10342,7 +10358,7 @@ function _acctQuoteItems() {
     if (String(v[r][t1] || '').trim().toLowerCase() !== 'quote item' && !isProg) continue;
     var id = String(v[r][ii] || '').trim(), name = String(v[r][ni] || '').trim();
     if (!id || !name) continue;
-    var imgs = im.map(function (ix) { return ix > -1 ? String(v[r][ix] || '').trim() : ''; }).filter(String).slice(0, 3);
+    var imgs = im.map(function (ix) { return ix > -1 ? String(v[r][ix] || '').trim() : ''; }).filter(String).slice(0, 5);
     out.push({ id: id, name: name, isProgram: isProg, amount: ai > -1 ? (Number(String(v[r][ai] || '').replace(/[^0-9.\-]/g, '')) || 0) : 0, desc: String(v[r][di] || '').trim(), img: imgs[0] || '', imgs: imgs, hasImg: imgs.length > 0,
       adjuster: adji > -1 ? (Number(String(v[r][adji] || '').replace(/[^0-9.\-]/g, '')) || 1) : 1,
       exp: exi.map(function (ix) { return ix > -1 ? String(v[r][ix] || '').trim() : ''; }),
@@ -10586,11 +10602,11 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
     fillTok(pi, 'ITEM IMAGE', '');
     var usableW = 468;
     try { usableW = Math.floor(body.getPageWidth() - body.getMarginLeft() - body.getMarginRight()); } catch (eUW) {}
-    var nImg = Math.max(1, (it.imgs || []).length);
+    var nImg = Math.min(3, Math.max(1, (it.imgs || []).length));  // v12.141: up to 5 photos, shown 3 per row
     var wantPx = Math.max(300, Math.round((nImg === 1 ? Math.min(360, usableW) : Math.floor((usableW - 7 * (nImg - 1)) / nImg)) * 2.2));
     var blobs = (it.imgs || []).map(function (u) { return _acctImageBlob(u, wantPx); }).filter(function (b) { return b; });
     if (blobs.length) {
-      var maxW = blobs.length === 1 ? Math.min(360, usableW) : Math.floor((usableW - 7 * (blobs.length - 1)) / blobs.length);
+      var perRow = Math.min(3, blobs.length), maxW = perRow === 1 ? Math.min(360, usableW) : Math.floor((usableW - 7 * (perRow - 1)) / perRow);
       blobs.forEach(function (blob, bi) {
         try {
           var im = pi.appendInlineImage(blob), w = im.getWidth(), h = im.getHeight();
@@ -10662,7 +10678,7 @@ function _acctBuildItemsDoc_(q, o, lines, total, valid, folderId) {
     if (origTxt.length > 180) origTxt = origTxt.substring(0, 177) + '...';
     var subLines = []; if (origTxt) subLines.push(origTxt); if (custTxt) subLines.push(custTxt);
     if (subLines.length) { try { for (var cc = 0; cc < rw.getNumCells() && !custPara; cc++) { var cf = rw.getCell(cc).findText(pat('ITEM LINE')); if (cf) custPara = cf.getElement().getParent().asParagraph(); } } catch (eCf) {} }
-    fillRow(rw, 'ITEM LINE', list[m2].name + ((priced && String(lines[m2].unit) !== 'N/A' && Number(lines[m2].qty) > 1) ? ' (x' + lines[m2].qty + ')' : ''));
+    fillRow(rw, 'ITEM LINE', list[m2].name + ((String(lines[m2].unit) !== 'N/A' && String(lines[m2].unit) !== 'Program' && Number(lines[m2].qty) >= 1) ? ' (' + lines[m2].qty + ')' : ''));
     fillRow(rw, 'ITEM DESCRIPTION', String(list[m2].desc || '').trim());
     if (custPara) {
       try {
