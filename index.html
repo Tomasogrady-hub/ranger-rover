@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.145 -->
+<!-- v12.146 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2815,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.145';
+const APP_VERSION='v12.146';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-17 7:30 PM PT - Approval dialog: search team email for the PO attachment (school contacts, name, amount, PO number) and file it';
+const BUILD_STAMP='2026-12-18 8:25 AM PT - Approval dialog: preview email attachments and chosen files before filing; email results newest first';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -5016,7 +5016,8 @@ function qtApprove(id){
     <label style="font-size:12px;font-weight:700;color:var(--stone)">CUSTOMER PO NUMBER (leave blank if approved without a PO)</label>
     <input id="qtApvPo" type="text" style="width:100%;margin:4px 0 12px;padding:10px;font-size:16px;border:1px solid var(--mist);border-radius:8px;box-sizing:border-box">
     <label style="font-size:12px;font-weight:700;color:var(--stone)">PURCHASE ORDER DOCUMENT (optional)</label>
-    <input id="qtApvFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.heic,.doc,.docx,.xls,.xlsx,.txt,image/*,application/pdf" style="width:100%;margin:4px 0 4px;font-size:14px">
+    <input id="qtApvFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.heic,.doc,.docx,.xls,.xlsx,.txt,image/*,application/pdf" style="width:100%;margin:4px 0 4px;font-size:14px" onchange="document.getElementById('qtApvFPv').style.display=this.files&&this.files[0]?'inline-block':'none'">
+    <button type="button" id="qtApvFPv" class="settings-btn" style="display:none;margin:2px 0 6px;width:auto;padding:5px 10px;font-size:13px;background:var(--mist);color:var(--ink)" onclick="_qtApvFilePreview()">&#128065; Preview chosen file</button>
     <div id="qtApvMailSel" style="display:none;margin:6px 0;padding:8px 10px;background:var(--mist);border-radius:8px;font-size:13px"></div>
     <button type="button" class="settings-btn" style="margin:6px 0 4px;width:auto;background:var(--mist);color:var(--ink)" onclick="_qtApvMailToggle()">&#128269; Search email for the PO</button>
     <div id="qtApvMail" style="display:none;margin-bottom:8px">
@@ -5075,12 +5076,71 @@ async function _qtApvMailSearch(){
     if(!r||!r.ok){res.innerHTML='<div style="color:var(--danger);font-size:13px">'+escHtml((r&&r.error)||'Search failed')+'</div>';return;}
     window._qtApvHits=r.results||[];
     if(!window._qtApvHits.length){res.innerHTML='<div class="sub-meta">No emails with attachments found. Try removing a term, or use + amount / + PO number.</div>';return;}
-    res.innerHTML=window._qtApvHits.map((m,i)=>`<div style="padding:8px 0;border-bottom:1px solid var(--mist)">
+    const hits=window._qtApvHits;hits.sort((a,b)=>(b.ts||0)-(a.ts||0));
+    const ago=ts=>{if(!ts)return '';const d=Math.floor((Date.now()-ts)/86400000);return d<=0?'today':d===1?'yesterday':d+' days ago';};
+    res.innerHTML='<div class="sub-meta" style="margin:2px 0">Newest first</div>'+hits.map((m,i)=>`<div style="padding:8px 0;border-bottom:1px solid var(--mist)">
       <div style="font-size:14px;font-weight:600;color:var(--ink)">${escHtml(m.subject)}</div>
-      <div class="sub-meta">${escHtml(m.from)} · ${escHtml((m.date||'').replace(/ [+-]\d{4}.*$/,''))} · ${escHtml(m.mailbox)}</div>
-      ${m.atts.map((a,j)=>`<button type="button" class="settings-btn" style="margin:4px 6px 0 0;width:auto;padding:5px 10px;font-size:13px;background:var(--mist);color:var(--ink)" onclick="_qtApvPick(${i},${j})">&#128206; ${escHtml(a.name)}${a.size?' ('+Math.max(1,Math.round(a.size/1024))+' KB)':''}</button>`).join('')}
+      <div class="sub-meta">${m.ts?escHtml(new Date(m.ts).toLocaleString([], {month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}))+' ('+ago(m.ts)+')':escHtml(m.date||'')} · ${escHtml(m.from)} · ${escHtml(m.mailbox)}</div>
+      ${m.atts.map((a,j)=>`<div style="display:flex;gap:6px;align-items:center;margin-top:5px;flex-wrap:wrap"><span style="flex:1 1 180px;font-size:13px;word-break:break-all">&#128206; ${escHtml(a.name)}${a.size?' ('+Math.max(1,Math.round(a.size/1024))+' KB)':''}</span><button type="button" class="settings-btn" style="margin:0;width:auto;padding:5px 10px;font-size:13px;background:var(--mist);color:var(--ink)" onclick="_qtApvPreview(${i},${j})">&#128065; Preview</button><button type="button" class="settings-btn" style="margin:0;width:auto;padding:5px 10px;font-size:13px" onclick="_qtApvPick(${i},${j})">Use this</button></div>`).join('')}
     </div>`).join('');
   }catch(e){res.innerHTML='<div style="color:var(--danger);font-size:13px">Connection error</div>';}
+}
+function _qtApvPvClose(){const b=document.getElementById('qtApvPv');if(b)b.remove();}
+let _pdfjsP=null;
+function _loadPdfJs(){
+  if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+  if(_pdfjsP)return _pdfjsP;
+  _pdfjsP=new Promise((res,rej)=>{
+    const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload=()=>{try{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(window.pdfjsLib);}catch(e){rej(e);}};
+    sc.onerror=()=>{_pdfjsP=null;rej(new Error('viewer'));};document.head.appendChild(sc);
+  });
+  return _pdfjsP;
+}
+// Shows a document (PDF or image) full screen so it can be checked before it is filed. b64 is plain base64.
+async function _qtPoShow(b64,mime,name,useFn){
+  _qtApvPvClose();
+  const pv=document.createElement('div');pv.id='qtApvPv';
+  pv.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:10001;display:flex;flex-direction:column;padding:10px;box-sizing:border-box';
+  pv.innerHTML=`<div style="display:flex;gap:8px;align-items:center;background:#fff;border-radius:10px 10px 0 0;padding:8px 10px"><div style="flex:1;font-size:14px;font-weight:600;word-break:break-all">${escHtml(name)}</div>${useFn?'<button type="button" class="settings-btn" style="margin:0;width:auto;padding:6px 12px;font-size:13px" id="qtApvPvUse">Use this one</button>':''}<button type="button" class="settings-btn" style="margin:0;width:auto;padding:6px 12px;font-size:13px;background:var(--mist);color:var(--ink)" onclick="_qtApvPvClose()">Close</button></div><div id="qtApvPvBody" style="flex:1;overflow:auto;background:#777;border-radius:0 0 10px 10px;padding:8px;text-align:center"><div style="color:#fff;padding:20px">Loading...</div></div>`;
+  document.body.appendChild(pv);
+  if(useFn)document.getElementById('qtApvPvUse').onclick=()=>{_qtApvPvClose();useFn();};
+  const body=document.getElementById('qtApvPvBody');
+  try{
+    if(/^image\//i.test(mime)||/\.(png|jpe?g|gif|webp)$/i.test(name)){
+      body.innerHTML='';const im=document.createElement('img');im.src='data:'+(mime||'image/jpeg')+';base64,'+b64;im.style.cssText='max-width:100%;background:#fff';body.appendChild(im);return;
+    }
+    if(/pdf/i.test(mime)||/\.pdf$/i.test(name)){
+      const lib=await _loadPdfJs();
+      const bin=atob(b64),arr=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k);
+      const doc=await lib.getDocument({data:arr}).promise;
+      body.innerHTML='';
+      const w=Math.max(280,Math.min(body.clientWidth-16,900));
+      for(let n=1;n<=doc.numPages&&n<=15;n++){
+        const page=await doc.getPage(n),vp0=page.getViewport({scale:1}),sc=w/vp0.width,vp=page.getViewport({scale:sc*(window.devicePixelRatio>1?1.5:1)});
+        const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;cv.style.cssText='width:'+w+'px;max-width:100%;background:#fff;margin:0 auto 8px;display:block';
+        body.appendChild(cv);await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+        if(!document.getElementById('qtApvPv'))return;
+      }
+      if(doc.numPages>15){const t=document.createElement('div');t.style.cssText='color:#fff;padding:6px';t.textContent='Showing the first 15 of '+doc.numPages+' pages';body.appendChild(t);}
+      return;
+    }
+    body.innerHTML='<div style="color:#fff;padding:20px">No preview is available for this file type ('+escHtml(mime||name)+'). You can still file it.</div>';
+  }catch(e){body.innerHTML='<div style="color:#fff;padding:20px">Could not show a preview. You can still file the document.</div>';}
+}
+async function _qtApvPreview(i,j){
+  const m=(window._qtApvHits||[])[i];if(!m)return;const a=m.atts[j];
+  showSaveToast('Opening preview...');
+  try{
+    const ref={mailbox:m.mailbox,msgId:m.msgId,attId:a.id,name:a.name,mime:a.mime};
+    const r=await gasPost({action:'acctPoEmailPreview',mailRef:ref,accessLevel:SESSION.accessLevel,actor:SESSION.email,email:SESSION.email});
+    if(!r||!r.ok){showSaveToast((r&&r.error)||'Could not open that attachment');return;}
+    _qtPoShow(r.data,r.mime||a.mime,r.name||a.name,()=>_qtApvPick(i,j));
+  }catch(e){showSaveToast('Connection error');}
+}
+function _qtApvFilePreview(){
+  const fi=document.getElementById('qtApvFile'),f=fi&&fi.files&&fi.files[0];if(!f)return;
+  const rd=new FileReader();rd.onload=()=>_qtPoShow(String(rd.result).split(',')[1]||'',f.type||'',f.name,null);rd.readAsDataURL(f);
 }
 function _qtApvPick(i,j){
   const m=(window._qtApvHits||[])[i];if(!m)return;const a=m.atts[j];

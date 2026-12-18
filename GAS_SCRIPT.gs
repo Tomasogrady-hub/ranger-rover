@@ -904,6 +904,7 @@ function _doPostRoute(e) {
       case 'acctDraftEmail':   return respond(handleAcctDraftEmail(p));
       case 'acctApproveQuote': return respond(handleAcctApproveQuote(p));
       case 'acctSearchPoEmail': return respond(handleAcctSearchPoEmail(p));
+      case 'acctPoEmailPreview': return respond(handleAcctPoEmailPreview(p));
       case 'acctSetStatus':    return respond(handleAcctSetStatus(p));
       case 'getRolesAdmin': return respond(handleGetRolesAdmin());
       case 'saveRoleRow':   return respond(handleSaveRoleRow(p));
@@ -11502,6 +11503,12 @@ function _poMailFetch(ref) {
   var ad = JSON.parse(ar.getContentText());
   if (!ad.data) throw new Error('Could not read the attachment.');
   return { name: hit.name, mime: hit.mime, data: String(ad.data).split('-').join('+').split('_').join('/') };
+}
+
+function handleAcctPoEmailPreview(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try { var f = _poMailFetch(p.mailRef || {}); return { ok: true, name: f.name, mime: f.mime, data: f.data }; }
+  catch (e) { return { ok: false, error: e.message }; }
 }
 
 function handleAcctApproveQuote(p) {
