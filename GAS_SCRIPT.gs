@@ -905,6 +905,7 @@ function _doPostRoute(e) {
       case 'acctApproveQuote': return respond(handleAcctApproveQuote(p));
       case 'acctSearchPoEmail': return respond(handleAcctSearchPoEmail(p));
       case 'acctPoEmailPreview': return respond(handleAcctPoEmailPreview(p));
+      case 'acctPoDocPreview': return respond(handleAcctPoDocPreview(p));
       case 'acctSetStatus':    return respond(handleAcctSetStatus(p));
       case 'getRolesAdmin': return respond(handleGetRolesAdmin());
       case 'saveRoleRow':   return respond(handleSaveRoleRow(p));
@@ -11503,6 +11504,20 @@ function _poMailFetch(ref) {
   var ad = JSON.parse(ar.getContentText());
   if (!ad.data) throw new Error('Could not read the attachment.');
   return { name: hit.name, mime: hit.mime, data: String(ad.data).split('-').join('+').split('_').join('/') };
+}
+
+function handleAcctPoDocPreview(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  try {
+    var P = _acctSheet('Purchase Orders and Approvals'), pm = _acctHdr(P), pr = _acctFind(P, pm, 'Record ID', String(p.rid || ''));
+    if (!pr) return { ok: false, error: 'Purchase order record not found.' };
+    var link = String(_acctRowObj(P, pr, pm)['Document Link'] || ''), mt = link.match(new RegExp('/d/([-\\w]{20,})')) || link.match(new RegExp('[?&]id=([-\\w]{20,})')) || link.match(new RegExp('/folders/([-\\w]{20,})'));
+    if (!mt) return { ok: false, error: 'This record has no Drive document to preview.' };
+    var file = DriveApp.getFileById(mt[1]);
+    if (file.getSize() > 20 * 1024 * 1024) return { ok: false, error: 'That file is too large to preview. Use Open in Drive.' };
+    var blob = file.getBlob();
+    return { ok: true, name: file.getName(), mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) };
+  } catch (e) { return { ok: false, error: e.message }; }
 }
 
 function handleAcctPoEmailPreview(p) {
