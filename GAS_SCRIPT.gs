@@ -9849,6 +9849,17 @@ const ACCT_FOLDERS = {
   Maker:   '1bjWzDcdxc1mND9eUw8prrOWM5WUtcuy8', // Accounting > Quotes > Maker Quotes
   Miscellaneous: '1AQgw_Ui6r2pAsi5JOwNmmln3o7t1Sz0A' // Accounting > Quotes > Miscellaneous Quotes
 };
+// v12.144: Accounting > Purchase Orders and Approvals. The uploaded PO document is filed in the Maker / Program / Miscellaneous subfolder for the quote's category.
+const ACCT_PO_PARENT = '1Z380q1rBSyVQ_MdTRDKLsvRWr5Qi1JBR';
+function _acctSavePoFile(cat, q, po, f) {
+  var parent = DriveApp.getFolderById(ACCT_PO_PARENT);
+  var label = String(cat) === 'Maker' ? 'Maker' : (String(cat) === 'Program' ? 'Program' : 'Miscellaneous');
+  var nm = label + ' Purchase Orders and Approvals', it = parent.getFoldersByName(nm), folder = it.hasNext() ? it.next() : parent.createFolder(nm);
+  var orig = String(f.name || 'PO').replace(new RegExp('[\\\\/:*?"<>|]+', 'g'), ' ').replace(new RegExp('\\s+', 'g'), ' ').trim();
+  var fname = (q + ' - PO' + (po ? ' ' + po : '') + ' - ' + orig).substring(0, 180);
+  var blob = Utilities.newBlob(Utilities.base64Decode(String(f.data || '')), f.mime || 'application/octet-stream', fname);
+  return folder.createFile(blob).getUrl();
+}
 // Quote form templates (Google Docs in the Actual Forms folder; also listed on the Rover Forms > Actual Forms tab).
 // The first form of each type is the default. A form whose Doc has no {{ITEM LINE}} token yet falls back to Quote Maker Form 1.
 const ACCT_QUOTE_FORMS = {
@@ -11430,15 +11441,18 @@ function _acctApprove(q, info) {
     var o = _acctRowObj(Q, r, qm);
     if (o['Status'] === 'Approved') throw new Error(q + ' is already approved.');
     var total = String(o['Format'] || '') === 'Items' ? (Number(o['Total']) || 0) : _acctSum(_acctLines(q)), now = new Date(), po = _acctText(info.po, 60);
+    var docLink = '', fileErr = '';
+    if (info.file && info.file.data) { try { docLink = _acctSavePoFile(o['Category'], q, po, info.file); } catch (eF) { fileErr = 'The PO document could not be saved: ' + eF.message; } }
     _acctSet(Q, r, qm, { 'Status': 'Approved', 'Approved Date': now, 'PO #': po });
     var P = _acctSheet('Purchase Orders and Approvals'), pm = _acctHdr(P);
     _acctPut(P, _acctNextRow(P), pm, {
       'Record ID': _acctNext('PA', P, pm, 'Record ID'), 'Quote #': q, 'Site': o['Site'], 'Category': o['Category'], 'PO #': po,
       'Approval Date': now, 'Approved By': _acctText(info.by, 120), 'Method': info.method || '', 'Amount': total,
-      'Document Link': '', 'Status': 'Open', 'Invoice #': '', 'Notes': ''
+      'Document Link': docLink, 'Status': 'Open', 'Invoice #': '', 'Notes': ''
     });
     SpreadsheetApp.flush();
-    return _acctQuoteShape(_acctRowObj(Q, r, qm));
+    var shapeOut = _acctQuoteShape(_acctRowObj(Q, r, qm)); if (fileErr) shapeOut.fileError = fileErr; if (docLink) shapeOut.poDocLink = docLink;
+    return shapeOut;
   } finally { lock.releaseLock(); }
 }
 
@@ -11446,7 +11460,7 @@ function handleAcctApproveQuote(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   try {
     var by = String(p.by || '').trim() || String(p.actor || '');
-    var shape = _acctApprove(String(p.id || ''), { po: p.po, by: by, method: String(p.po || '').trim() ? 'PO received' : 'Written approval' });
+    var shape = _acctApprove(String(p.id || ''), { po: p.po, by: by, method: (String(p.po || '').trim() || p.fileData) ? 'PO received' : 'Written approval', file: p.fileData ? { name: p.fileName, mime: p.fileMime, data: p.fileData } : null });
     return { ok: true, quote: shape };
   } catch (e) { return { ok: false, error: e.message }; }
 }
