@@ -903,6 +903,7 @@ function _doPostRoute(e) {
       case 'acctMarkSent':     return respond(handleAcctMarkSent(p));
       case 'acctDraftEmail':   return respond(handleAcctDraftEmail(p));
       case 'acctApproveQuote': return respond(handleAcctApproveQuote(p));
+      case 'acctSearchPoEmail': return respond(handleAcctSearchPoEmail(p));
       case 'acctSetStatus':    return respond(handleAcctSetStatus(p));
       case 'getRolesAdmin': return respond(handleGetRolesAdmin());
       case 'saveRoleRow':   return respond(handleSaveRoleRow(p));
@@ -11456,11 +11457,61 @@ function _acctApprove(q, info) {
   } finally { lock.releaseLock(); }
 }
 
+// v12.144: search the team mailboxes for emails WITH attachments (a PO sent by the school), so one can be filed without downloading it first.
+function _poMailAtts(parts, out) {
+  (parts || []).forEach(function(pt) {
+    if (pt.filename && pt.body && pt.body.attachmentId) out.push({ name: pt.filename, mime: pt.mimeType || '', size: Number(pt.body.size) || 0, id: pt.body.attachmentId });
+    if (pt.parts) _poMailAtts(pt.parts, out);
+  });
+  return out;
+}
+function handleAcctSearchPoEmail(p) {
+  if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
+  var query = String(p.query || '').trim();
+  if (!query) return { ok: false, error: 'Type something to search for.' };
+  if (!/has:attachment/i.test(query)) query += ' has:attachment';
+  var results = [], errors = [];
+  GMAIL_SEARCH_TEAM_EMAILS.forEach(function(mailbox) {
+    try {
+      var token = _gmailImpersonatedToken(mailbox);
+      var lr = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=8&q=' + encodeURIComponent(query), { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+      var ld = JSON.parse(lr.getContentText());
+      (ld.messages || []).forEach(function(m) {
+        var mr = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + m.id + '?format=full', { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+        var msg = JSON.parse(mr.getContentText()), hd = {};
+        ((msg.payload && msg.payload.headers) || []).forEach(function(h) { hd[h.name] = h.value; });
+        var atts = _poMailAtts(msg.payload && msg.payload.parts, []).filter(function(a) { return !/^image\/(png|gif)$/i.test(a.mime) || a.size > 60000; });
+        if (!atts.length) return;
+        results.push({ mailbox: mailbox, msgId: m.id, subject: _decodeHtmlEntities(hd.Subject || '(no subject)'), from: _decodeHtmlEntities(hd.From || ''), date: hd.Date || '', ts: Number(msg.internalDate) || 0, atts: atts });
+      });
+    } catch (e) { errors.push(mailbox + ': ' + e.message); }
+  });
+  results.sort(function(a, b) { return b.ts - a.ts; });
+  return { ok: true, results: results.slice(0, 20), query: query, errors: errors };
+}
+function _poMailFetch(ref) {
+  var mailbox = String(ref.mailbox || '').toLowerCase();
+  if (GMAIL_SEARCH_TEAM_EMAILS.map(function(x) { return String(x).toLowerCase(); }).indexOf(mailbox) < 0) throw new Error('Unknown mailbox.');
+  var token = _gmailImpersonatedToken(mailbox);
+  var mr = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + encodeURIComponent(ref.msgId) + '?format=full', { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  var msg = JSON.parse(mr.getContentText());
+  var atts = _poMailAtts(msg.payload && msg.payload.parts, []);
+  var hit = atts.filter(function(a) { return a.id === ref.attId; })[0] || atts.filter(function(a) { return a.name === ref.name; })[0];
+  if (!hit) throw new Error('That attachment is no longer in the email.');
+  var ar = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/' + encodeURIComponent(ref.msgId) + '/attachments/' + encodeURIComponent(hit.id), { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  var ad = JSON.parse(ar.getContentText());
+  if (!ad.data) throw new Error('Could not read the attachment.');
+  return { name: hit.name, mime: hit.mime, data: String(ad.data).split('-').join('+').split('_').join('/') };
+}
+
 function handleAcctApproveQuote(p) {
   if (!_acctLevelOk(p)) return { ok: false, error: 'Not authorized.' };
   try {
     var by = String(p.by || '').trim() || String(p.actor || '');
-    var shape = _acctApprove(String(p.id || ''), { po: p.po, by: by, method: (String(p.po || '').trim() || p.fileData) ? 'PO received' : 'Written approval', file: p.fileData ? { name: p.fileName, mime: p.fileMime, data: p.fileData } : null });
+    var mailFile = null, mailErr = '';
+    if (p.mailRef && !p.fileData) { try { mailFile = _poMailFetch(p.mailRef); } catch (eM) { mailErr = 'The email attachment could not be saved: ' + eM.message; } }
+    var shape = _acctApprove(String(p.id || ''), { po: p.po, by: by, method: (String(p.po || '').trim() || p.fileData || mailFile) ? 'PO received' : 'Written approval', file: p.fileData ? { name: p.fileName, mime: p.fileMime, data: p.fileData } : mailFile });
+    if (mailErr && !shape.fileError) shape.fileError = mailErr;
     return { ok: true, quote: shape };
   } catch (e) { return { ok: false, error: e.message }; }
 }
