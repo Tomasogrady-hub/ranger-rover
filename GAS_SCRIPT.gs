@@ -8215,7 +8215,8 @@ const HR_APPLICANT_ROLE = 'Ranger Applicant';
 const HR_POS_COLS = ['ID', 'Name of Position Internal', 'Date', 'Public Title', 'Public Description',
                      'Status', 'Location', 'Schedule', 'Pay', 'Requirements', 'Notify Email',
                      'Applications', 'Apply Link', 'FAQ', 'Position Description', 'When', 'Form Location', 'Photos',
-                     'Media Top 1', 'Media Top 2', 'Media Bottom 1', 'Media Bottom 2'];
+                     'Media Top 1', 'Media Top 2', 'Media Bottom 1', 'Media Bottom 2',
+                     'Additional Public Heading'];
 // Columns the app never lets people type into (system-maintained).
 const HR_POS_SYSTEM = ['Applications', 'Apply Link'];
 const HR_MAX_RESUME_BYTES = 6 * 1024 * 1024;
@@ -8272,6 +8273,7 @@ function _hrPublicPos(o) {
   return {
     id:           id,
     title:        String(o['Public Title'] || o['Name of Position Internal'] || '').trim(),
+    heading:      String(o['Additional Public Heading'] || '').trim(),
     description:  String(o['Public Description'] || ''),
     positionDescription: String(o['Position Description'] || ''),
     faq:          String(o['FAQ'] || ''),
@@ -8307,8 +8309,8 @@ function _hrPublicPhotos(v) {
 function _hrClearPosCache() {
   try {
     var c = CacheService.getScriptCache();
-    var keys = ['hr_pos_v2__all'];
-    _hrReadPositions().rows.forEach(function(o) { keys.push('hr_pos_v2_' + String(o['ID']).trim().toLowerCase()); });
+    var keys = ['hr_pos_v3__all'];
+    _hrReadPositions().rows.forEach(function(o) { keys.push('hr_pos_v3_' + String(o['ID']).trim().toLowerCase()); });
     c.removeAll(keys);
   } catch (e) {}
 }
@@ -8318,7 +8320,7 @@ function _hrClearPosCache() {
 function handlePublicGetPositions(p) {
   var id = String(p.id || '').trim().toLowerCase();
   var cache = CacheService.getScriptCache();
-  var ck = 'hr_pos_v2_' + (id || '_all');
+  var ck = 'hr_pos_v3_' + (id || '_all');
   var hit = cache.get(ck);
   if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   var all = _hrReadPositions().rows.map(_hrPublicPos);
@@ -8327,6 +8329,10 @@ function handlePublicGetPositions(p) {
     var one = all.filter(function(x) { return x.id.toLowerCase() === id; })[0];
     if (one) out.position = one; else out.notFound = true;
   }
+  // Big headline for the public pages. With nothing open, the newest posting that
+  // has one still supplies it ("no openings right now, but...").
+  var pool = out.positions.length ? out.positions : all.slice().reverse();
+  out.heading = (pool.filter(function(x) { return x.heading; })[0] || {}).heading || '';
   try { cache.put(ck, JSON.stringify(out), 300); } catch (e) {}
   return out;
 }

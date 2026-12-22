@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.147 -->
+<!-- v12.148 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2815,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.147';
+const APP_VERSION='v12.148';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-18 8:45 AM PT - Purchase Orders: View PO document opens the filed PO in the app; Drive link labelled correctly';
+const BUILD_STAMP='2026-12-21 5:56 PM PT - Job postings: large public heading at the top of the job and application pages';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -13583,6 +13583,7 @@ const HR_JOBS_URL='https://tomasogrady-hub.github.io/ranger-rover/job.html';
 const _hr={loaded:false,loading:false,headers:[],system:[],positions:[],filter:'open',openApps:{},editId:null};
 const _HR_LONG=['Public Description','Position Description','Requirements','FAQ'];
 const _HR_HINTS={
+  'Additional Public Heading':'Optional. Shows in large bold type at the top of the public job and application pages, even when no posting is Open. One or two sentences. Leave blank to hide it.',
   'Public Title':'The job title applicants see. Filled in from the Role (Role Name Public); changes are saved back to the Role.',
   'Public Description':'Filled in from the Role. Start a line with "- " for a bullet point; a short line right before bullets becomes a heading. Changes here are saved back to the Role.',
   'Position Description':'Day-to-day duties. Shown under "About the position".',
@@ -13766,6 +13767,10 @@ function _hrEdit(id,copyFrom){
   const heads=_hr.headers.length?_hr.headers:['ID','Name of Position Internal','Date','Public Title','Public Description','Status','Location','Schedule','When','Pay','Requirements','Position Description','FAQ','Notify Email','Form Location','Applications','Apply Link'];
   if(!heads.includes('Photos'))heads.push('Photos');
   _HR_MEDIA.forEach(c=>{if(!heads.includes(c))heads.push(c);});
+  // The public headline sits right under Public Title in the form.
+  const _ah='Additional Public Heading',_ahAt=heads.indexOf(_ah);
+  if(_ahAt>-1)heads.splice(_ahAt,1);
+  heads.splice(heads.indexOf('Public Title')+1,0,_ah);
   _hr.media=_HR_MEDIA.map(c=>String(v[c]||'').trim());
   _hr.photos=String(v['Photos']||'').split(/[\n,\s]+/).filter(u=>/^https?:/i.test(u)).slice(0,2);
   heads.forEach(c=>{
@@ -13821,7 +13826,8 @@ function _hrEdit(id,copyFrom){
       h+='<select id="'+fid+'" data-col="Status">'+opts.map(o=>'<option'+((val||'Open').toLowerCase()===o.toLowerCase()?' selected':'')+'>'+escHtml(o)+'</option>').join('')+'</select>'+
         '<div class="hr-hint">Only Open postings take applications.</div>';return;
     }
-    if(_HR_LONG.includes(c)||/description|faq|notes/i.test(c))h+='<textarea id="'+fid+'" data-col="'+ea(c)+'" rows="'+(c==='Public Description'?9:5)+'">'+escHtml(val)+'</textarea>';
+    if(c==='Additional Public Heading')h+='<textarea id="'+fid+'" data-col="'+ea(c)+'" rows="2" placeholder="e.g. We are always looking for Garden Rangers, especially in the South LA area." style="font-weight:700;font-size:18px">'+escHtml(val)+'</textarea>';
+    else if(_HR_LONG.includes(c)||/description|faq|notes/i.test(c))h+='<textarea id="'+fid+'" data-col="'+ea(c)+'" rows="'+(c==='Public Description'?9:5)+'">'+escHtml(val)+'</textarea>';
     else h+='<input id="'+fid+'" data-col="'+ea(c)+'" type="'+(c==='Notify Email'?'email':'text')+'" value="'+ea(escHtml(val))+'"'+(c==='Public Title'?' oninput="this.dataset.auto=\'\'"':'')+'>';
     if(_HR_HINTS[c])h+='<div class="hr-hint">'+escHtml(_HR_HINTS[c])+'</div>';
   });

@@ -11,7 +11,7 @@
 <meta name="description" content="Apply to join Enrich LA - teach and grow school gardens across Los Angeles.">
 <meta property="og:title" content="Apply to Enrich LA">
 <meta property="og:image" content="https://tomasogrady-hub.github.io/ranger-rover/icon-512.png">
-<!-- apply.html v2.3 - 2026-11-16 - optional SMS consent box, app fonts, white fluid page, larger logo, new caption. v2.2 - 2026-11-15 - plain logo header; photo + resume required. v2.1 - 2026-11-10 - pitch + experience merged into one box; ONE application form for every posting; ?p=ID pre-selects the position. Writes to Humans via GAS publicApply. -->
+<!-- apply.html v2.4 - 2026-12-21 - large public heading from Additional Public Heading. v2.3 - 2026-11-16 - optional SMS consent box, app fonts, white fluid page, larger logo, new caption. v2.2 - 2026-11-15 - plain logo header; photo + resume required. v2.1 - 2026-11-10 - pitch + experience merged into one box; ONE application form for every posting; ?p=ID pre-selects the position. Writes to Humans via GAS publicApply. -->
 <style>
   :root{--grove:#1e3a1e;--leaf:#2f6b35;--orange:#E07A3F;--sun:#F2B33D;--fog:#f6f5f0;--ink:#25281f;--muted:#6b6f63;--line:#dedbd0;--err:#a3332b}
   *{box-sizing:border-box}
@@ -67,6 +67,7 @@
   .consent{display:flex;align-items:flex-start;gap:10px;margin-top:14px}
   .consent input{width:20px;height:20px;margin-top:3px;flex-shrink:0}
   .consent label{margin:0;font-weight:400;font-size:14px;color:var(--muted);line-height:1.5}
+  .bighead{display:none;margin:4px auto 18px;max-width:900px;text-align:center;font-family:'Cormorant Garamond',Georgia,serif;font-weight:700;font-size:clamp(26px,4.5vw,40px);line-height:1.25;color:var(--grove);white-space:pre-line}
 </style>
 </head>
 <body>
@@ -76,6 +77,7 @@
 </div></header>
 
 <div class="wrap">
+  <div class="bighead" id="bigHead" role="heading" aria-level="2"></div>
   <div class="card" id="formCard">
     <form id="f" novalidate autocomplete="on">
       <label for="position" style="margin-top:0">Position you are applying for <span class="req">*</span></label>
@@ -152,7 +154,7 @@
   var GAS_URL = FALLBACK_URL;
   /* built-in address first: a saved address can be an old, deleted deployment */
   var posId = (new URLSearchParams(location.search).get('p') || '').trim();
-  var positions = [];
+  var positions = [], siteHead = '';
   var $ = function(id){ return document.getElementById(id); };
 
   function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -179,6 +181,7 @@
   }
   function showPos(){
     var id = $('position').value, p = positions.filter(function(x){ return x.id === id; })[0], box = $('posInfo');
+    bigHead(p ? p.heading : siteHead);
     if (!p) { box.style.display = 'none'; $('hTitle').textContent = 'Apply to join our team'; return; }
     $('hTitle').textContent = p.title;
     document.title = 'Apply: ' + p.title + ' | Enrich LA';
@@ -188,9 +191,11 @@
     if (p.open === false) $('err').textContent = 'This posting is no longer accepting applications.';
   }
   $('position').addEventListener('change', function(){ $('err').textContent = ''; showPos(); });
+  function bigHead(t){ var h = $('bigHead'); h.textContent = t || ''; h.style.display = t ? 'block' : 'none'; }
   function load(retried){
     return raw(GAS_URL, 'publicGetPositions', posId ? {id: posId} : {}).then(function(r){
       if (!r || r.hr !== 2) throw new Error('stale');
+      siteHead = r.heading || '';
       fillPositions(r.positions || [], r.position || null);
     }).catch(function(){
       if (retried) { fillPositions([], null); return; }
