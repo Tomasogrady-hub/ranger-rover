@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.148 -->
+<!-- v12.149 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2815,10 +2815,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.148';
+const APP_VERSION='v12.149';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-21 5:56 PM PT - Job postings: large public heading at the top of the job and application pages';
+const BUILD_STAMP='2026-12-21 6:11 PM PT - Job listings: Clean up button on writing fields; redesigned public job page';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -13829,6 +13829,9 @@ function _hrEdit(id,copyFrom){
     if(c==='Additional Public Heading')h+='<textarea id="'+fid+'" data-col="'+ea(c)+'" rows="2" placeholder="e.g. We are always looking for Garden Rangers, especially in the South LA area." style="font-weight:700;font-size:18px">'+escHtml(val)+'</textarea>';
     else if(_HR_LONG.includes(c)||/description|faq|notes/i.test(c))h+='<textarea id="'+fid+'" data-col="'+ea(c)+'" rows="'+(c==='Public Description'?9:5)+'">'+escHtml(val)+'</textarea>';
     else h+='<input id="'+fid+'" data-col="'+ea(c)+'" type="'+(c==='Notify Email'?'email':'text')+'" value="'+ea(escHtml(val))+'"'+(c==='Public Title'?' oninput="this.dataset.auto=\'\'"':'')+'>';
+    if(c==='Additional Public Heading'||_HR_LONG.includes(c)||/description|faq|notes/i.test(c))h+=
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button type="button" class="settings-btn" style="margin:0;width:auto;padding:7px 12px;font-size:13px" onclick="_qtEmClean(this,document.getElementById(\''+fid+'\'))">✨ Clean up</button>'+
+      '<button type="button" class="settings-btn" style="margin:0;width:auto;padding:7px 12px;font-size:13px;display:none" onclick="_qtEmCleanUndo(this,document.getElementById(\''+fid+'\'))">↶ Undo</button></div>';
     if(_HR_HINTS[c])h+='<div class="hr-hint">'+escHtml(_HR_HINTS[c])+'</div>';
   });
   h+='<button class="btn-save" id="hrSaveBtn" style="width:100%;margin-top:20px" onclick="_hrSave()">'+(isNew?'Create posting':'Save changes')+'</button>'+
