@@ -506,7 +506,7 @@ var LIVE_ACTION_SCOPES = {
   addHuman: ['humans'], addRole: ['humans'], saveRoleRow: ['humans'], addRoleRow: ['humans'], deleteRoleRow: ['humans'], deleteHuman: ['humans', 'sites'], savePosition: ['humans'],
   uploadHumanImage: ['humans'], uploadHumanDoc: ['humans'], removeHumanFile: ['humans'],
   saveComments: ['humans'], publicSmsOptIn: ['humans'], publicApply: ['humans'],
-  cascadeEmail: ['humans', 'sites', 'chores'], clearRangerFromSites: ['sites'],
+  emailChangeApply: ['humans', 'sites', 'chores', 'subs'], clearRangerFromSites: ['sites'],
   reassignChore: ['chores'], closeChore: ['chores'], updateChore: ['chores'],
   addChore: ['chores'], uploadChoreImage: ['chores'], saveChore: ['chores'], deleteChore: ['chores'],
   uploadSiteImage: ['sites'], uploadSiteSchedule: ['sites'], removeSiteSchedule: ['sites'],
@@ -934,6 +934,8 @@ function _doPostRoute(e) {
 
       // ── CASCADE EMAIL CHANGE ─────────────────────────────────────────────────
       case 'cascadeEmail': return respond(handleCascadeEmail(p));
+      case 'emailChangePreview': return respond(handleEmailChangePreview(p));
+      case 'emailChangeApply':   return respond(handleEmailChangeApply(p));
 
       // ── CLEAR RANGER/GARDEN KEEPER ASSIGNMENTS (role changed away from active Ranger) ──
       case 'clearRangerFromSites': return respond(handleClearRangerFromSites(p));
@@ -2603,47 +2605,160 @@ var SITE_EMAIL_COLS  = ['Ranger 1','Ranger 2','Principal','School Administrative
 var CHORE_EMAIL_COLS = ['Asked by','Asked of','Assigned to'];
 
 function handleCascadeEmail(p) {
-  var oldE = String(p.oldEmail || '').trim().toLowerCase();
-  var newE = String(p.newEmail || '').trim();
-  if (!oldE) return { ok: false, error: 'oldEmail required' };
-
-  var sitesSheet  = SpreadsheetApp.openById(SITES_ID).getSheetByName('Sites');
-  var sitesData   = sitesSheet.getDataRange().getValues();
-  var sh          = sitesData[0];
-  var choresSheet = SpreadsheetApp.openById(CHORES_ID).getSheetByName('Chores');
-  var choresData  = choresSheet.getDataRange().getValues();
-  var ch          = choresData[0];
-
-  var siteChanges = 0, choreChanges = 0;
-
-  SITE_EMAIL_COLS.forEach(function(col) {
-    var ci = sh.indexOf(col);
-    if (ci === -1) return;
-    for (var r = 1; r < sitesData.length; r++) {
-      var cell = String(sitesData[r][ci] || '');
-      if (!cell.toLowerCase().includes(oldE)) continue;
-      var parts   = cell.split(new RegExp('[,\\n]+')).map(function(x){ return x.trim(); });
-      var updated = parts.map(function(x){
-        return x.toLowerCase() === oldE ? newE : x;
-      }).filter(Boolean).join(', ');
-      sitesSheet.getRange(r + 1, ci + 1).setValue(updated);
-      siteChanges++;
-    }
-  });
-
-  CHORE_EMAIL_COLS.forEach(function(col) {
-    var ci = ch.indexOf(col);
-    if (ci === -1) return;
-    for (var r = 1; r < choresData.length; r++) {
-      var cell = String(choresData[r][ci] || '').trim();
-      if (cell.toLowerCase() !== oldE) continue;
-      choresSheet.getRange(r + 1, ci + 1).setValue(newE);
-      choreChanges++;
-    }
-  });
-
-  return { ok: true, siteChanges: siteChanges, choreChanges: choreChanges };
+  return { ok: false, error: 'Please update the app, then use Change email on the person card' };
 }
+
+// ── CHANGE A PERSON'S EMAIL EVERYWHERE (v12.150) ───────────────────────────
+// Email is the Humans key. Preview lists every place it is recorded; Apply logs each
+// place to the "Email Changes" tab of the Humans sheet first, then rewrites it.
+var EMAIL_LOG_TAB = 'Email Changes';
+var EMAIL_IN_CODE = ['tomasogrady@enrichla.org','alexaleshire@enrichla.org','catrinaestrada@enrichla.org',
+  'hillarywilliams@enrichla.org','invoices@enrichla.org','johannarecalde@enrichla.org',
+  'mauravelasco@enrichla.org','recruit@enrichla.org','team@enrichla.org'];
+function _emailBooks_() {
+  return [['Ranger Rover (Sites)', SITES_ID], ['Humans', HUMANS_ID], ['Chores', CHORES_ID],
+    ['Memos', MEMOS_ID], ['Threads', THREADS_ID], ['Forms', FORMS_ID], ['Information Files', INFO_SHEET_ID],
+    ['Projects', PROJECTS_ID], ['Sub and Interviews', SUB_BOOK_ID], ['Human Resources', HR_ID],
+    ['Public Media', PUBMEDIA_SHEET_ID], ['Accounting', ACCT_ID],
+    ['Rover Operations', '1YuklT3wHwxZ7PISqCPJeqNQaqQgiOew0bGtimYfz0qk']];
+}
+// Whole addresses only. File paths like Humans_Images/<email>.Main Image.jpg are left alone so photos keep working.
+function _emailSwap_(text, oldE, newE) {
+  var esc = oldE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  var re = new RegExp('(^|[^A-Za-z0-9._%+\\-/])' + esc + '(?![A-Za-z0-9_\\-]|\\.[A-Za-z0-9])', 'gi');
+  return String(text).replace(re, function(m, before) { return before + newE; });
+}
+function _emailScan_(oldE, newE) {
+  var hits = [], failed = [], newSeen = 0;
+  var labelCols = ['Name','Site Name','Task','RANGER NAME','Applicant Name','Form Name','Title','Site','First Name','ID'];
+  _emailBooks_().forEach(function(b) {
+    try {
+      SpreadsheetApp.openById(b[1]).getSheets().forEach(function(sh) {
+        var tab = sh.getName();
+        if (tab === EMAIL_LOG_TAB || sh.getLastRow() < 1) return;
+        var data = sh.getDataRange().getValues(), head = data[0], formulas = null;
+        for (var r = 0; r < data.length; r++) {
+          for (var c = 0; c < data[r].length; c++) {
+            var v = data[r][c];
+            if (typeof v !== 'string' || v.indexOf('@') === -1) continue;
+            if (v.toLowerCase().indexOf(newE) > -1) newSeen++;
+            var after = _emailSwap_(v, oldE, newE);
+            if (after === v) continue;
+            if (!formulas) formulas = sh.getDataRange().getFormulas();
+            var label = '';
+            for (var i = 0; i < labelCols.length && !label; i++) {
+              var li = head.indexOf(labelCols[i]);
+              if (li > -1) label = String(data[r][li] || '');
+            }
+            hits.push({ book: b[0], id: b[1], tab: tab, row: r + 1, col: c + 1,
+              column: String(head[c] || ('Column ' + (c + 1))), label: label.slice(0, 80),
+              before: v, after: after, formula: !!formulas[r][c] });
+          }
+        }
+      });
+    } catch (e) { failed.push(b[0] + ': ' + e.message); }
+  });
+  return { hits: hits, failed: failed, newSeen: newSeen };
+}
+function _emailCheck_(p) {
+  var oldE = String(p.oldEmail || '').trim().toLowerCase();
+  var newE = String(p.newEmail || '').trim().toLowerCase();
+  var actor = String(p.actor || '').trim().toLowerCase();
+  if (!oldE || !newE || !actor) return { error: 'Missing email' };
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(newE)) return { error: 'That new email is not a valid address' };
+  if (oldE === newE) return { error: 'The new email is the same as the old one' };
+  var d = humansData();
+  var ei = d.h.indexOf('Email'), ai = d.h.indexOf('Access Level'), pi = d.h.indexOf('Password');
+  var me = null, target = null, taken = false;
+  for (var r = 1; r < d.data.length; r++) {
+    var e = String(d.data[r][ei] || '').trim().toLowerCase();
+    if (e === actor) me = d.data[r];
+    if (e === oldE) target = d.data[r];
+    if (e === newE) taken = true;
+  }
+  if (taken && target) return { error: 'Another person already uses ' + newE + '. Two people cannot share an email.' };
+  if (!me) return { error: 'Your own record was not found. Sign out and in again.' };
+  var myLvl = parseFloat(me[ai]) || 99;
+  if (actor !== oldE) {
+    if (myLvl > 2) return { error: 'You can only change your own email' };
+    var theirLvl = target ? (parseFloat(target[ai]) || 99) : 99;
+    if (theirLvl < myLvl) return { error: 'Only someone at their access level or higher can change this email' };
+  }
+  return { oldE: oldE, newE: newE, actor: actor, password: String(me[pi] || '') };
+}
+function handleEmailChangePreview(p) {
+  var c = _emailCheck_(p);
+  if (c.error) return { ok: false, error: c.error };
+  var s = _emailScan_(c.oldE, c.newE);
+  return { ok: true, failed: s.failed, newSeen: s.newSeen, inCode: EMAIL_IN_CODE.indexOf(c.oldE) > -1,
+    places: s.hits.map(function(x) { return { book: x.book, tab: x.tab, column: x.column, label: x.label, formula: x.formula }; }) };
+}
+function handleEmailChangeApply(p) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'Busy, try again in a minute' };
+  try {
+    var c = _emailCheck_(p);
+    if (c.error) return { ok: false, error: c.error };
+    if (!c.password || String(p.passwordHash || '') !== c.password) return { ok: false, error: 'Your password is not correct' };
+    var s = _emailScan_(c.oldE, c.newE);
+    if (s.failed.length) return { ok: false, error: 'Nothing was changed. Could not open: ' + s.failed.join('; ') };
+
+    // 1. Write the record BEFORE changing anything
+    var ss = SpreadsheetApp.openById(HUMANS_ID);
+    var log = ss.getSheetByName(EMAIL_LOG_TAB);
+    if (!log) {
+      log = ss.insertSheet(EMAIL_LOG_TAB);
+      log.appendRow(['When','Change ID','Changed By','Old Email','New Email','Spreadsheet','Tab','Cell','Column','Row','Value Before','Value After','Result']);
+    }
+    var when = new Date(), changeId = Utilities.getUuid().slice(0, 8);
+    function clip(v) { v = String(v).slice(0, 45000); return /^[=+\-]/.test(v) ? "'" + v : v; }
+    var rows = s.hits.map(function(x) {
+      return [when, changeId, c.actor, c.oldE, c.newE, x.book, x.tab, _colLetter_(x.col) + x.row, x.column, clip(x.label), clip(x.before), clip(x.after), 'pending'];
+    });
+    var start = log.getLastRow() + 1;
+    if (rows.length) log.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+    SpreadsheetApp.flush();
+
+    // 2. The Humans key goes first. If it fails, nothing else is touched.
+    var order = s.hits.map(function(x, i) { return i; });
+    function isKey(i) { var x = s.hits[i]; return x.id === HUMANS_ID && x.tab === 'Humans' && x.column === 'Email'; }
+    order.sort(function(a, b) { return (isKey(b) ? 1 : 0) - (isKey(a) ? 1 : 0); });
+    var results = s.hits.map(function() { return ['not changed']; });
+    var sheets = {}, changed = 0, problems = [], stop = false;
+    order.forEach(function(i) {
+      if (stop) return;
+      var x = s.hits[i], where = x.book + ' > ' + x.tab + ' > ' + x.column + (x.label ? ' (' + x.label + ')' : '');
+      if (x.formula) { results[i] = ['formula, not changed']; problems.push(where + ' is a formula'); return; }
+      try {
+        var k = x.id + '|' + x.tab;
+        if (!sheets[k]) sheets[k] = SpreadsheetApp.openById(x.id).getSheetByName(x.tab);
+        sheets[k].getRange(x.row, x.col).setValue(x.after);
+        SpreadsheetApp.flush();
+        results[i] = ['changed']; changed++;
+      } catch (e) {
+        results[i] = ['FAILED: ' + e.message]; problems.push(where + ': ' + e.message);
+        if (isKey(i)) stop = true;
+      }
+    });
+    if (rows.length) log.getRange(start, 13, rows.length, 1).setValues(results);
+    if (stop) return { ok: false, error: 'Nothing was changed. The Humans sheet refused the new email: ' + problems.join('; ') };
+
+    // 3. Saved script settings that mention the old address
+    try {
+      var props = PropertiesService.getScriptProperties(), all = props.getProperties();
+      Object.keys(all).forEach(function(k) {
+        var nk = _emailSwap_(k, c.oldE, c.newE), nv = _emailSwap_(all[k], c.oldE, c.newE);
+        if (nk === k && nv === all[k]) return;
+        props.setProperty(nk, nv);
+        if (nk !== k) props.deleteProperty(k);
+      });
+    } catch (e2) { problems.push('Script settings: ' + e2.message); }
+
+    try { logActivity(c.actor === c.oldE ? c.newE : c.actor, 'changed email', c.newE, 'person', changed + ' places updated'); } catch (e3) {}
+    return { ok: true, changed: changed, problems: problems, changeId: changeId };
+  } finally { lock.releaseLock(); }
+}
+function _colLetter_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
 
 // ── CLEAR RANGER / GARDEN KEEPER ASSIGNMENTS ────────────────────────────────
 // Called when a person's Role is changed away from active Ranger duty (e.g. to
@@ -2988,6 +3103,12 @@ function handleSaveEdit(p) {
     var _rate = _lookupRangerRateByNumber(p.updates['Ranger Number']);
     p.updates['1 Unit ( Half Day ) Cost'] = _rate.amount;
     p.updates['2 Unit ( Full Day ) Cost'] = _rate.fullDayAmount;
+  }
+
+  // v12.150: the email is the key, so it can only change through Change email (which updates every record)
+  if (p.sheet === 'Humans' && p.updates && p.updates.Email !== undefined &&
+      String(p.updates.Email).trim().toLowerCase() !== pKey.toLowerCase()) {
+    return { ok: false, error: 'To change an email, update the app and use Change email on the person card' };
   }
 
   function rowMatches(r) {

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.149 -->
+<!-- v12.150 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1031,6 +1031,16 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 #arSend{flex:0 0 46px;border:none;border-radius:12px;background:#6b4fbb;color:#fff;font-size:19px;cursor:pointer}
 #arSend:disabled{opacity:.5}
 .ai-badge{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:none}
+.acta-row{padding:6px 16px 8px}
+#smartMapColumns{pointer-events:auto}
+#ecBox{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10050;display:flex;align-items:center;justify-content:center;padding:14px}
+#ecBox .ec-card{background:var(--paper,#fff);border-radius:14px;width:100%;max-width:480px;max-height:92vh;overflow:auto;padding:16px;font-family:var(--font-b);color:var(--ink)}
+.ec-warn{border:2px solid #D1A054;background:#fff3d6;color:#4a3400;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:15px;line-height:1.45}
+.ec-m{margin:10px 0;font-size:15px;line-height:1.45;word-break:break-word}
+.ec-err{color:var(--danger);font-size:14px;min-height:18px;margin-top:6px}
+.ec-list{max-height:32vh;overflow:auto}
+.ec-pl{border-bottom:1px solid var(--mist);padding:6px 0;font-size:14px}
+.ec-pl div{padding:4px 0 0 14px;color:var(--stone)}
 </style>
 
 </head>
@@ -2815,10 +2825,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.149';
+const APP_VERSION='v12.150';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-21 6:11 PM PT - Job listings: Clean up button on writing fields; redesigned public job page';
+const BUILD_STAMP='2026-12-22 5:52 PM PT - ACTA on list pages; change an email everywhere with warnings and a record';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -11521,7 +11531,7 @@ function renderPD(h,edit){
       <div class="edit-wrap"><div class="edit-label">Last Name</div><input class="edit-input" id="ef-LastName" value="${ea(h['Last Name']||h.LastName||'')}"></div>
       <div class="edit-wrap"><div class="edit-label">Mobile</div><input class="edit-input" id="ef-Mobile" type="tel" value="${ea(mobile)}"></div>
       <div class="edit-wrap"><div class="edit-label">Resume</div><input class="edit-input" id="ef-Resume" value="${ea(resume)}" placeholder="Paste Google Drive or resume URL…"></div>
-      <div class="edit-wrap"><div class="edit-label">Email</div>${SESSION&&SESSION.accessLevel<=2?`<input class="edit-input" id="ef-Email" type="email" value="${ea(email)}">`:`<div style="padding:10px 0;color:var(--stone);font-size:15px">${email}<input type="hidden" id="ef-Email" value="${ea(email)}"></div>`}</div>
+      <div class="edit-wrap"><div class="edit-label">Email</div><div style="padding:8px 0;color:var(--stone);font-size:16px;word-break:break-all">${escHtml(email)}</div>${_emailBtn(email)}</div>
       <div class="edit-wrap" style="position:relative;z-index:50">
         <div class="edit-label">Role</div>
         ${SESSION&&SESSION.accessLevel<=2?`<div class="custom-select">
@@ -11737,7 +11747,6 @@ async function savePerson(orig){
     'Last Name':(document.getElementById('ef-LastName')||{value:''}).value.trim(),
     'Mobile':(document.getElementById('ef-Mobile')||{value:''}).value.trim(),
     'Resume':(document.getElementById('ef-Resume')||{value:''}).value.trim(),
-    'Email':(document.getElementById('ef-Email')||{value:''}).value.trim(),
     'Role':roleBtn?roleBtn.dataset.value||roleBtn.textContent:'',
     'Role Additional':(document.getElementById('ef-RoleAdditional')||{value:''}).value.trim(),
   };
@@ -11756,13 +11765,11 @@ async function savePerson(orig){
   const rangerNumBtn=document.getElementById('ef-rangerNum-btn');if(rangerNumBtn)updates['Ranger Number']=rangerNumBtn.dataset.value||'';
   const halfDayEl=document.getElementById('ef-HalfDayCost');if(halfDayEl)updates['1 Unit ( Half Day ) Cost']=halfDayEl.value;
   const fullDayEl=document.getElementById('ef-FullDayCost');if(fullDayEl)updates['2 Unit ( Full Day ) Cost']=fullDayEl.value;
-  const newEmail=updates['Email']||orig;
-  const emailChanged=orig&&newEmail&&orig.toLowerCase()!==newEmail.toLowerCase();
+  const newEmail=orig; // v12.150: email only changes through Change email
   // Update local DATA immediately
   const hRec=DATA.humans.find(h=>(h.Email||h.email||'')===orig);
   const origRole=hRec?(hRec.Role||hRec.role||''):'';
-  if(hRec){Object.keys(updates).forEach(k=>{hRec[k]=updates[k];});if(emailChanged)hRec.Email=newEmail;}
-  if(emailChanged)cascadeEmailInData(orig,newEmail);
+  if(hRec){Object.keys(updates).forEach(k=>{hRec[k]=updates[k];});}
   const _personDisplayName=((updates['First Name']||'')+' '+(updates['Last Name']||'')).trim()||newEmail||orig;
   // Did the Role change to Ranger Applicant, Ranger Past, or Ranger Applicant
   // Did Not Work Out? If so, this person should no longer be assigned as
@@ -11791,12 +11798,8 @@ async function savePerson(orig){
       // linked "Candi Diaz" to Johanna's own profile.
       updates['_logDetail']  = newEmail||orig||'';
       await saveToSheet('Humans',orig,updates);
-      if(emailChanged){
-        // Ask GAS to cascade the email change in Sites + Chores sheets
-        await gasPost({action:'cascadeEmail',oldEmail:orig,newEmail:newEmail,actor:SESSION?SESSION.email:''});
-      }
       const displayName=_personDisplayName;
-      showSaveToast('✓ '+displayName+' saved'+(emailChanged?' (email updated everywhere)':''));
+      showSaveToast('✓ '+displayName+' saved');
       if(roleChangedAwayFromActive){
         // Use the pre-change email — that's what's actually stored in the Sites
         // sheet's Ranger 1 / Ranger 2 / Garden Keeper columns right now.
@@ -13621,7 +13624,7 @@ function _hrRender(){
   const list=all.filter(p=>f==='all'?true:f==='open'?p.open:!p.open).slice().reverse();
   const cnt=document.getElementById('hrCount');if(cnt)cnt.textContent=all.filter(p=>p.open).length+' open';
   const chip=(k,l,n)=>'<button class="reach-token-chip'+(f===k?' on':'')+'" style="'+(f===k?'background:var(--ink);color:#fff;':'')+'padding:7px 13px;border-radius:99px;border:1px solid var(--mist);font-size:13px;font-weight:600;cursor:pointer" onclick="_hrSetFilter(\''+k+'\')">'+l+' ('+n+')</button>';
-  let h='<div style="display:flex;gap:8px;flex-wrap:wrap">'+
+  const ctl='<div style="display:flex;gap:8px;flex-wrap:wrap">'+
     '<button class="settings-btn" style="flex:1;width:auto;margin-top:0" onclick="_hrEdit(\'\')">➕ New Job Posting</button>'+
     '<a class="settings-btn" style="flex:0 0 auto;width:auto;margin-top:0;text-decoration:none;text-align:center;background:var(--fog);color:var(--ink);border:1px solid var(--mist) target="_blank" href="'+HR_SHEET_URL+'">Sheet ↗</a>'+
     '<a class="settings-btn" style="flex:0 0 auto;width:auto;margin-top:0;text-decoration:none;text-align:center;background:var(--fog);color:var(--ink);border:1px solid var(--mist)" target="_blank" href="'+HR_RESUMES_URL+'">Resumes ↗</a>'+
@@ -13632,6 +13635,7 @@ function _hrRender(){
       '<div class="hr-m">All Open postings on one page - share this link.</div></div>'+
       '<div class="hr-btns" style="margin-top:0;flex-direction:column"><a target="_blank" href="'+HR_JOBS_URL+'">Open ↗</a><button onclick="_hrCopy(\''+HR_JOBS_URL+'\',\'Job page link copied\')">🔗 Copy</button></div></div>'+
     '<div style="display:flex;gap:6px;margin:12px 0 2px;flex-wrap:wrap">'+chip('open','Open',all.filter(p=>p.open).length)+chip('closed','Closed / paused',all.filter(p=>!p.open).length)+chip('all','All',all.length)+'</div>';
+  let h=_acctActaHtml('hr',ctl);
   if(!list.length)h+='<div class="settings-note" style="padding:16px 0">'+(all.length?'Nothing here.':'No job postings yet - tap ➕ New Job Posting.')+'</div>';
   const humansReady=(DATA.humans||[]).length>0;
   list.forEach(p=>{
@@ -14262,7 +14266,7 @@ function _apPageRender(){
   const cnt={all:all.length,new:0,process:0,done:0};all.forEach(a=>{cnt[stOf(a)]++;});
   const f=_apPg.f,list=all.filter(a=>f==='all'||stOf(a)===f).sort((a,b)=>String(sf(b,'Applied Date','AppliedDate')||'').localeCompare(String(sf(a,'Applied Date','AppliedDate')||'')));
   const chip=(k,l)=>'<button style="padding:7px 13px;border-radius:99px;border:1px solid var(--mist);font-size:13px;font-weight:600;cursor:pointer;'+(f===k?'background:var(--ink);color:#fff;':'background:var(--fog);color:var(--ink);')+'" onclick="_apPg.f=\''+k+'\';_apPageRender()">'+l+' ('+cnt[k]+')</button>';
-  box.innerHTML='<div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px">'+chip('all','All')+chip('new','To schedule')+chip('process','In interview process')+chip('done','Interviewed')+'</div>'+
+  box.innerHTML=_acctActaHtml('ap','<div style="display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px">'+chip('all','All')+chip('new','To schedule')+chip('process','In interview process')+chip('done','Interviewed')+'</div>')+
     (_iv.loaded?'':'<div class="hr-m" style="margin:6px 0">Checking interview status…</div>')+
     (list.length?_hrAppsHtml(list):(_humansLoaded?'<div class="settings-note" style="padding:16px 0">Nobody here.</div>':'<div class="settings-note" style="padding:16px 0">Loading people…</div>'));
   const c=document.getElementById('apPageCount');if(c)c.textContent=(_humansLoaded||all.length)?all.length+' total':'';
@@ -14661,8 +14665,8 @@ function _poRecCard(o,detailed,coll){
       '<button style="color:var(--danger)" onclick="_poDelete(\''+ea(rid)+'\')">🗑 Delete</button>'+(coll?'<button onclick="_poTog(\''+ea(coll)+'\')">▴ Collapse</button>':'')+'</div></div>';
 }
 /* ── ACTA (v12.130): the Quotes, Purchase Orders and Invoices pages share one tucked-away control panel (search, sort, filters, detail) ── */
-const _acctActaOpen={po:false,inv:false};
-const _acctActaOn={po:()=>!!(String(_poUi.q||'').trim()||_poUi.st||_poUi.cat||(_poUi.sort&&_poUi.sort!=='new')),inv:()=>!!(String(_invUi.q||'').trim()||_invUi.st||_invUi.cat||(_invUi.sort&&_invUi.sort!=='new'))};
+const _acctActaOpen={po:false,inv:false,hr:false,ap:false};
+const _acctActaOn={hr:()=>_hr.filter!=='open',ap:()=>_apPg.f!=='all',po:()=>!!(String(_poUi.q||'').trim()||_poUi.st||_poUi.cat||(_poUi.sort&&_poUi.sort!=='new')),inv:()=>!!(String(_invUi.q||'').trim()||_invUi.st||_invUi.cat||(_invUi.sort&&_invUi.sort!=='new'))};
 function _acctActaHtml(k,inner){
   return '<div style="padding:0 0 8px"><button type="button" id="'+k+'Acta" class="settings-btn" style="margin:0;width:auto;padding:8px 18px;letter-spacing:.14em" onclick="_acctActaTog(\''+k+'\')">ACTA '+(_acctActaOpen[k]?'▴':'▾')+(_acctActaOn[k]()?' <span style="color:#f0b84a">●</span>':'')+'</button></div><div id="'+k+'ActaBox" style="display:'+(_acctActaOpen[k]?'block':'none')+'">'+inner+'</div>';
 }
@@ -15972,6 +15976,7 @@ function switchTab(tab,initMapFlag=false){
   // Render this tab if it has pending data changes
   if(_tabDirty[tab])_renderDirtyTab(tab);
   _updateNavUtilBar();
+  setTimeout(_actaPaintAll,80);
 }
 function setSchoolProgramFilter(v){csProgF=v;renderSchools();}
 let csPlaceVacF=false;
@@ -16492,7 +16497,7 @@ async function showSelfProfile(){
       </div>
       <div class="ds"><div class="dl">First Name</div><div class="dv">${escHtml(p['First Name']||'—')}</div></div>
       <div class="ds"><div class="dl">Last Name</div><div class="dv">${escHtml(p['Last Name']||'—')}</div></div>
-      <div class="ds"><div class="dl">Email</div><div class="dv">${p['Email']?`<a class="dlink" href="${gmailUrl(p['Email'])}" target="_blank" rel="noopener">${escHtml(p['Email'])}</a>`:'—'}</div></div>
+      <div class="ds"><div class="dl">Email</div><div class="dv">${p['Email']?`<a class="dlink" href="${gmailUrl(p['Email'])}" target="_blank" rel="noopener">${escHtml(p['Email'])}</a>`:'—'}</div>${p['Email']?_emailBtn(p['Email']):''}</div>
       <div class="ds"><div class="dl">Mobile</div><div class="dv">${p['Mobile']?`<a class="dlink" href="tel:${cleanPhone(p['Mobile'])}">${escHtml(p['Mobile'])}</a>`:'—'}</div></div>
       <div class="ds"><div class="dl">Role</div><div class="dv">${escHtml(p['Role']||'—')}</div></div>
       <div class="ds"><div class="dl">Role Additional</div><div class="dv">${escHtml(p['Role Additional']||'—')}</div></div>
@@ -20193,6 +20198,147 @@ function calOpenEvent(d,i){
   document.body.appendChild(ov);
 }
 
+/* ═══ CHANGE EMAIL (v12.150): warnings, list of every place, password, then update everywhere ═══ */
+function _emailBtn(email){
+  if(!SESSION||!email||String(email).indexOf('@')<0)return '';
+  if(SESSION.accessLevel>2&&_em(email)!==_em(SESSION.email))return '';
+  return '<button type="button" class="settings-btn" style="margin:6px 0 0;width:auto;padding:8px 14px;background:var(--fog);color:var(--ink);border:1px solid var(--mist)" onclick="openEmailChange(\''+ea(email)+'\')">✉ Change email…</button>';
+}
+let _ec=null;
+function openEmailChange(oldEmail){
+  _ec={old:String(oldEmail).trim(),neu:'',res:null,busy:false};
+  _ecShow('<div class="ec-warn"><b>⚠ Warning 1 of 3</b><br>The email is this person’s sign-in and their ID. Changing it rewrites every record that mentions it. Save any other edits on this card first.</div>'+
+    '<div class="ec-m">Current email<br><b>'+escHtml(_ec.old)+'</b></div>'+
+    '<input id="ecNew" class="edit-input" type="email" autocomplete="off" autocapitalize="none" placeholder="New email">'+
+    '<input id="ecNew2" class="edit-input" type="email" autocomplete="off" autocapitalize="none" placeholder="Type the new email again" style="margin-top:8px">'+
+    '<div id="ecMsg" class="ec-err"></div><button class="settings-btn" id="ecGo" onclick="_ecFind()">Find where it is used</button>');
+}
+function _ecShow(inner){
+  let m=document.getElementById('ecBox');
+  if(!m){m=document.createElement('div');m.id='ecBox';document.body.appendChild(m);}
+  m.innerHTML='<div class="ec-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:18px">Change email</b><button class="sheet-x" onclick="_ecClose()">✕</button></div>'+inner+'</div>';
+}
+function _ecClose(){if(_ec&&_ec.busy)return;const m=document.getElementById('ecBox');if(m)m.remove();_ec=null;}
+function _ecMsg(t){const e=document.getElementById('ecMsg');if(e)e.textContent=t;}
+async function _ecCall(payload,waitText){
+  const b=document.getElementById('ecGo'),label=b?b.textContent:'';
+  _ec.busy=true;if(b){b.disabled=true;b.textContent=waitText;}
+  try{return await gasPost(Object.assign({oldEmail:_ec.old,newEmail:_ec.neu,actor:SESSION.email},payload));}
+  catch(e){return {ok:false,error:'Connection problem. Check the Email Changes tab before trying again.'};}
+  finally{_ec.busy=false;if(b){b.disabled=false;b.textContent=label;}}
+}
+async function _ecFind(){
+  if(_ec.busy)return;
+  const a=document.getElementById('ecNew').value.trim().toLowerCase(),b=document.getElementById('ecNew2').value.trim().toLowerCase();
+  if(!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(a))return _ecMsg('Enter a full email address.');
+  if(a!==b)return _ecMsg('The two new emails do not match.');
+  _ec.neu=a;_ecMsg('');
+  const r=await _ecCall({action:'emailChangePreview'},'Searching every sheet (up to a minute)…');
+  if(!r.ok)return _ecMsg(r.error||'Search failed');
+  _ec.res=r;_ecReport();
+}
+function _ecReport(){
+  const r=_ec.res,g={};
+  r.places.forEach(x=>{const k=x.book+' › '+x.tab+' › '+x.column;(g[k]=g[k]||[]).push(x.label||'');});
+  const list=Object.keys(g).map(k=>'<details class="ec-pl"><summary>'+escHtml(k)+' <b>('+g[k].length+')</b></summary><div>'+g[k].map(l=>escHtml(/^[A-Za-z0-9]{7}$/.test(l)?siteNameFromKey(l)||l:l)||'(no name)').join('<br>')+'</div></details>').join('');
+  const mine=_em(_ec.old)===_em(SESSION.email);
+  _ecShow('<div class="ec-warn"><b>⚠ Warning 2 of 3</b><ul style="margin:6px 0 0 18px;padding:0">'+
+    '<li>'+(mine?'You will':'They will')+' sign in with the new email, same password. Other signed-in phones must sign out and in.</li>'+
+    '<li>Links already emailed or texted to the old address may stop working.</li>'+
+    '<li>Google Drive, Calendar and Gmail sharing is not changed.</li>'+
+    (r.inCode?'<li><b>This address is also written into the app’s code. Ask for a code update before changing it.</b></li>':'')+
+    (r.newSeen?'<li><b>The new email already appears in '+r.newSeen+' place(s). The two will be treated as one person.</b></li>':'')+
+    (r.failed.length?'<li><b>Could not open: '+escHtml(r.failed.join('; '))+'. The change will not run until this is fixed.</b></li>':'')+
+    '</ul></div><div class="ec-m"><b>'+r.places.length+'</b> place(s) use '+escHtml(_ec.old)+'. Tap a line to see which.</div>'+
+    '<div class="ec-list">'+(list||'<div class="ec-m">Not found anywhere.</div>')+'</div>'+
+    (r.places.length?'<button class="settings-btn" onclick="_ecFinal()">I have checked this list, continue</button>':'')+
+    '<button class="settings-btn" style="background:var(--fog);color:var(--ink)" onclick="_ecClose()">Cancel</button>');
+}
+function _ecFinal(){
+  _ecShow('<div class="ec-warn" style="border-color:var(--danger)"><b>⚠ Warning 3 of 3</b><br>Replace<br><b>'+escHtml(_ec.old)+'</b><br>with<br><b>'+escHtml(_ec.neu)+'</b><br>in '+_ec.res.places.length+' place(s).</div>'+
+    '<label style="display:flex;gap:10px;margin:10px 0;font-size:15px"><input type="checkbox" id="ecOk" style="width:20px;height:20px;flex-shrink:0"> The new address is spelled right and can receive mail.</label>'+
+    '<input id="ecPw" class="edit-input" type="password" autocomplete="current-password" placeholder="Your own app password">'+
+    '<div id="ecMsg" class="ec-err"></div><button class="settings-btn" id="ecGo" style="background:var(--danger)" onclick="_ecApply()">Change it everywhere</button>'+
+    '<button class="settings-btn" style="background:var(--fog);color:var(--ink)" onclick="_ecClose()">Cancel</button>');
+}
+async function _ecApply(){
+  if(_ec.busy)return;
+  if(!document.getElementById('ecOk').checked)return _ecMsg('Tick the box first.');
+  const pw=document.getElementById('ecPw').value;if(!pw)return _ecMsg('Enter your password.');
+  _ecMsg('');
+  const r=await _ecCall({action:'emailChangeApply',passwordHash:await sha256(pw)},'Changing… keep this open');
+  if(!r.ok)return _ecMsg(r.error||'Change failed');
+  const old=_em(_ec.old),neu=_ec.neu;
+  if(_em(SESSION.email)===old){SESSION.email=neu;localStorage.setItem(CFG.SK,JSON.stringify(SESSION));}
+  const esc=old.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),re=new RegExp('(^|[^A-Za-z0-9._%+\\-/])'+esc+'(?![A-Za-z0-9_\\-]|\\.[A-Za-z0-9])','gi');
+  [DATA.humans,DATA.sites,DATA.chores].forEach(list=>(list||[]).forEach(o=>Object.keys(o).forEach(k=>{if(typeof o[k]==='string')o[k]=o[k].replace(re,(m,p)=>p+neu);})));
+  try{localStorage.setItem(CFG.CK,JSON.stringify(DATA));}catch(e){}
+  closeDetailImmediate();renderAll();
+  _ecShow('<div class="ec-m">✓ Changed in <b>'+r.changed+'</b> place(s). Every change is recorded in the Humans sheet, tab “Email Changes” (ID '+escHtml(r.changeId)+').</div>'+
+    ((r.problems||[]).length?'<div class="ec-warn"><b>Fix these by hand:</b><br>'+r.problems.map(escHtml).join('<br>')+'</div>':'')+
+    '<button class="settings-btn" onclick="_ecClose()">Done</button>');
+  try{loadData(true);}catch(e){}
+}
+
+/* ═══ ACTA (v12.150): tuck the sort, filter and tool rows of every list page behind one button ═══ */
+// A selector ending in "<" means its parent row. "rest" = everything in the page except the listed keepers.
+const _ACTA=[
+  {k:'sc',after:'#tab-schools > .page-header',els:['#scDD','#schoolAddBar']},
+  {k:'rg',els:['#rgDD','#rangerSummarySentence']},
+  {k:'pp',after:'#tab-people > .page-header',els:['#peopleFilters','#addContactBar']},
+  {k:'ch',els:['#chDD','#tab-chores button[onclick="showAddChore()"]<']},
+  {k:'pj',els:['#projSearch<','#projSort<']},
+  {k:'th',els:['#threadSearch<']},
+  {k:'cb',els:['#tab-cabin > .cb-ctl','#cabinNote']},
+  {k:'ac',els:['#actionFilter<']},
+  {k:'op',els:['#ops-home button[onclick="showAddNewSiteModal()"]<','#opsFilterType<','#opsFilterSchedule<','#opsSort<']},
+  {k:'fo',els:['#formsListView > div:nth-child(1)','#formsListView > div:nth-child(2)']},
+  {k:'sm',els:['#smartMapColumns']},
+  {k:'rr',els:['#reachAppUserFilters','#reachRangerFilters','#reachRangerFilters + div','#reach-enrichla input[type="search"]<']},
+  {k:'ra',els:['#reach-peopleall > .page-header + div','#reach-peopleall input[type="search"]<']},
+  {k:'rs',rest:'#reach-schools',keep:'.page-header,#reachSchoolsList,#reachSchoolsActionBar'},
+  {k:'dp',rest:'#data-people',keep:'.page-header,#dataPeopleList'},
+  {k:'ds',rest:'#data-schools',keep:'.page-header,#dataSchoolsList'},
+  {k:'it',rest:'#data-items',keep:'.page-header,#itNewForm,#dataItemsList'},
+  {k:'do',rest:'#data-documents',keep:'.page-header,#dataDocsList'},
+  {k:'ro',rest:'#data-roles',keep:'.page-header,#roleAddBox,#rolesList'},
+  {k:'df',rest:'#data-forms',keep:'.page-header,#dataFormsList'},
+  {k:'pm',els:['#data-pubmedia .settings-note','#data-pubmedia button[onclick="pmUploadOpen()"]','#pmChips']},
+  {k:'pr',els:['#data-prices > .page-header + div']}
+];
+function _actaOn(box){
+  if([...box.querySelectorAll('input[type="search"]')].some(i=>i.value.trim()))return true;
+  if(box.querySelector('.dd-btn.on, .chip.active[data-filter]:not([data-filter="all"]), .chip.active[data-appuser]'))return true;
+  return [...box.querySelectorAll('select')].some(s=>{
+    if(/Bulk|Adjust|ActionMode|BulkSend|ResultsMode/i.test(s.id)||!s.options.length)return false;
+    const d=[...s.options].find(o=>o.defaultSelected)||s.options[0];
+    return s.value!==d.value;
+  });
+}
+function _actaPaint(k){
+  const b=document.getElementById('acta_'+k),box=document.getElementById('actaBox_'+k);if(!b||!box)return;
+  b.innerHTML='ACTA '+(box.style.display==='none'?'▾':'▴')+(_actaOn(box)?' <span style="color:#f0b84a">●</span>':'');
+}
+function _actaPaintAll(){_ACTA.forEach(c=>_actaPaint(c.k));}
+function _actaBuild(){
+  _ACTA.forEach(c=>{
+    if(document.getElementById('actaBox_'+c.k))return;
+    let els;
+    if(c.rest){const p=document.querySelector(c.rest);els=p?[...p.children].filter(e=>!e.matches(c.keep)):[];}
+    else els=c.els.map(s=>{const up=s.endsWith('<'),e=document.querySelector(up?s.slice(0,-1):s);return e&&up?e.parentElement:e;}).filter(Boolean);
+    if(!els.length)return;
+    const row=document.createElement('div');row.className='acta-row';
+    row.innerHTML='<button type="button" id="acta_'+c.k+'" class="settings-btn" style="margin:0;width:auto;padding:8px 18px;letter-spacing:.14em">ACTA ▾</button>';
+    const box=document.createElement('div');box.id='actaBox_'+c.k;box.style.display='none';
+    const after=c.after&&document.querySelector(c.after);
+    if(after)after.after(row);else els[0].before(row);
+    row.after(box);els.forEach(e=>box.appendChild(e));
+    row.firstChild.onclick=()=>{box.style.display=box.style.display==='none'?'block':'none';_actaPaint(c.k);};
+    ['change','input','click'].forEach(ev=>box.addEventListener(ev,()=>setTimeout(()=>_actaPaint(c.k),0)));
+    _actaPaint(c.k);
+  });
+}
+_actaBuild();
 const _saved=localStorage.getItem(CFG.SK);
 if(_saved){try{SESSION=JSON.parse(_saved);showApp();_tryDeepLink(25);}catch(e){localStorage.removeItem(CFG.SK);}}
 
