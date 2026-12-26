@@ -13006,7 +13006,10 @@ function handleAcctPoInvoice(p) {
 var CF_TAB = 'Main Filter';
 var CF_SHEETS_TAB = 'Sheets';
 var CF_HEADERS = ['ID', 'Name', 'Simple Filter', 'Combined Filter', 'Sheet', 'Rules', 'Members',
-  'Member Count', 'Created By', 'Shared', 'Updated', 'Deleted', 'Special Notes 1', 'Special Notes 2', 'Special Notes 3'];
+  'Member Count', 'Created By', 'Shared', 'Updated', 'Deleted', 'Special Notes 1', 'Special Notes 2', 'Special Notes 3', 'Snapshot', 'History Of', 'Data As Of'];
+// A readable record, one row per person, of each historical list
+var CF_HIST_TAB = 'History';
+var CF_HIST_HEADERS = ['List ID', 'List Name', 'Data As Of', 'Email', 'Name', 'Role', 'Ranger Number', 'Schools', 'Other Details'];
 
 function _cfTab(ss, name, headers) {
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
@@ -13049,8 +13052,11 @@ function _cfText(v, max) {
 function _cfOut(me, row) {
   var rules = {};
   try { rules = JSON.parse(String(row['Rules'] || '{}')); } catch (e) {}
-  var u = row['Updated'];
+  var u = row['Updated'], hist = !!String(row['History Of'] || ''), asOf = row['Data As Of'] || u;
+  var snap = [];
+  if (hist) { try { snap = JSON.parse(String(row['Snapshot'] || '[]')); } catch (e) {} }
   return {
+    history: hist, snapshot: snap, asOf: asOf instanceof Date ? asOf.toISOString() : String(asOf || ''),
     id: String(row['ID']), name: String(row['Name'] || ''), sheet: String(row['Sheet'] || 'Humans'),
     simple: String(row['Simple Filter'] || ''), combined: String(row['Combined Filter'] || ''), rules: rules,
     members: String(row['Members'] || '').split(',').map(function(x) { return x.trim().toLowerCase(); }).filter(String),
@@ -13096,6 +13102,7 @@ function handleSaveCustomFilter(p) {
       row = t.rows.filter(function(r) { return String(r['ID']) === String(p.id); })[0];
       if (!row || String(row['Deleted'] || '')) return { ok: false, error: 'That list no longer exists.' };
       if (!_cfCanEdit(me, row)) return { ok: false, error: 'Only the person who made this list can change it. Save it as a new list instead.' };
+      if (String(row['History Of'] || '')) return { ok: false, error: 'A historical list is frozen. Duplicate it instead.' };
     }
     var clash = t.rows.some(function(r) {
       return r !== row && !String(r['Deleted'] || '') && _cfOwner(r) === (row ? _cfOwner(row) : me.email) &&
@@ -13111,6 +13118,10 @@ function handleSaveCustomFilter(p) {
     };
     // An app that has not updated yet sends no notes: leave the stored ones alone
     if (p.notes) [0, 1, 2].forEach(function(i) { values['Special Notes ' + (i + 1)] = _cfText(String(p.notes[i] || '').trim(), 5000); });
+    var snapJson = JSON.stringify(p.snapshot || []);
+    values['Snapshot'] = snapJson.length > 45000 ? '[]' : snapJson;
+    values['Data As Of'] = values['Updated'];
+    var history = (row && p.keepOld) ? _cfKeepOld(me, ss, sh, t, row) : null;
     var out = t.h.map(function(k, i) { return values.hasOwnProperty(k) ? values[k] : (row ? row._raw[i] : ''); });
     var at = row ? row._row : sh.getLastRow() + 1;
     sh.getRange(at, 1, 1, out.length).setValues([out]);
@@ -13118,9 +13129,37 @@ function handleSaveCustomFilter(p) {
     // Sheets hides the apostrophe _cfText adds, so the reply must not show it either
     t.h.forEach(function(k, i) { saved[k] = typeof out[i] === 'string' ? out[i].replace(/^'(?=[=+\-@])/, '') : out[i]; });
     saved['Name'] = name;
-    return { ok: true, filter: _cfOut(me, saved) };
+    return { ok: true, filter: _cfOut(me, saved), history: history };
   } catch (e) { return { ok: false, error: e.message }; }
   finally { lock.releaseLock(); }
+}
+// Copies the list as it stood, with the details saved at that time, before it is overwritten
+function _cfKeepOld(me, ss, sh, t, row) {
+  var when = row['Data As Of'] || row['Updated'] || new Date();
+  var stamp = Utilities.formatDate(new Date(when), 'America/Los_Angeles', 'MMM d, yyyy h:mm a');
+  var id = 'CFH' + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+  var name = String(row['Name']).slice(0, 80) + ' (' + stamp + ')';
+  var changes = { 'ID': id, 'Name': _cfText(name), 'History Of': String(row['ID']), 'Data As Of': when };
+  var out = t.h.map(function(k, i) {
+    if (changes.hasOwnProperty(k)) return changes[k];
+    var v = row._raw[i];
+    return (typeof v === 'string' && k !== 'Rules' && k !== 'Snapshot') ? _cfText(v) : v;
+  });
+  sh.getRange(sh.getLastRow() + 1, 1, 1, out.length).setValues([out]);
+  var snap = [];
+  try { snap = JSON.parse(String(row['Snapshot'] || '[]')); } catch (e) {}
+  if (snap.length) {
+    var hs = _cfTab(ss, CF_HIST_TAB, CF_HIST_HEADERS);
+    var rows = snap.map(function(x) {
+      return [id, _cfText(name), when].concat([0, 1, 2, 3, 4, 5].map(function(i) { return _cfText(x[i], 5000); }));
+    });
+    var start = hs.getLastRow() + 1;
+    if (hs.getMaxRows && hs.getMaxRows() < start + rows.length - 1) hs.insertRowsAfter(hs.getMaxRows(), start + rows.length - 1 - hs.getMaxRows());
+    hs.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
+  }
+  var copy = {};
+  t.h.forEach(function(k, i) { copy[k] = typeof out[i] === 'string' ? out[i].replace(/^'(?=[=+\-@])/, '') : out[i]; });
+  return _cfOut(me, copy);
 }
 function handleDeleteCustomFilter(p) {
   var lock = LockService.getScriptLock();

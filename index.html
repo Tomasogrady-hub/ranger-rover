@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.153 -->
+<!-- v12.154 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1066,7 +1066,9 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 .cf-person small{display:block;font-size:12px;color:var(--stone)}
 .cf-share{display:flex;gap:10px;align-items:center;margin:18px 0 10px;font-size:14px}
 .cf-note{display:block;width:100%;box-sizing:border-box;margin-bottom:8px;resize:vertical;font-family:inherit}
-.cf-notes{margin:8px 14px;padding:10px 12px;border:1px solid var(--mist);border-radius:8px;background:var(--fog);font-size:14px;line-height:1.5;white-space:pre-wrap;color:var(--ink)}
+.cf-notes{margin:8px 14px;box-sizing:border-box;padding:10px 12px;border:1px solid var(--mist);border-radius:8px;background:var(--fog);font-size:14px;line-height:1.5;white-space:pre-wrap;color:var(--ink)}
+.cf-regen{margin:8px 0}
+.cf-snap{padding:6px 0;border-bottom:1px solid var(--mist);white-space:normal}
 .cf-del{background:none;border:none;color:var(--danger);font-size:14px;cursor:pointer;padding:8px 0}
 .cf-save{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--mist);padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 10px)}
 .cf-save button{display:block;width:100%;max-width:612px;margin:0 auto;padding:12px}
@@ -1338,7 +1340,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
           <div id="rangerCustomBox" style="grid-column:1/-1;display:none">
             <label class="dd-lab">Custom list
               <select id="rangerCustomSelect" onchange="setRangerCustom(this.value);closeDD('rgDD')"><option value="">None</option></select></label>
-            <div class="cf-tools" style="margin-top:8px"><button type="button" class="reach-token-chip" onclick="closeDD('rgDD');openCustomFilter()">＋ Create custom filter</button><button type="button" class="reach-token-chip" id="rangerCustomEdit" style="display:none" onclick="closeDD('rgDD');openCustomFilter(crcf)">✎ Edit this list</button><button type="button" class="reach-token-chip" id="rangerCustomDup" style="display:none" onclick="closeDD('rgDD');openCustomFilter(crcf,true)">⧉ Duplicate</button></div>
+            <div class="cf-tools" style="margin-top:8px"><button type="button" class="reach-token-chip" onclick="closeDD('rgDD');openCustomFilter()">＋ Create custom filter</button><button type="button" class="reach-token-chip" id="rangerCustomEdit" style="display:none" onclick="closeDD('rgDD');openCustomFilter(crcf)">✎ Edit this list</button><button type="button" class="reach-token-chip" id="rangerCustomDup" style="display:none" onclick="closeDD('rgDD');openCustomFilter(crcf,true)">⧉ Duplicate</button><button type="button" class="reach-token-chip" id="rangerCustomRegen" style="display:none" onclick="closeDD('rgDD');regenerateCustomFilter(crcf)">🔄 Regenerate</button></div>
           </div>
           <label class="dd-lab">Uses this app
             <select id="rangerAppUserSelect" onchange="crauf=this.value;renderRangers();_initLazyImages();closeDD('rgDD')">
@@ -1990,6 +1992,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
           <button class="reach-token-chip" onclick="openCustomFilter()">＋ Create custom filter</button>
           <button class="reach-token-chip" id="reachCustomEdit" style="display:none" onclick="openCustomFilter(_cfReachId)">✎ Edit this list</button>
           <button class="reach-token-chip" id="reachCustomDup" style="display:none" onclick="openCustomFilter(_cfReachId,true)">⧉ Duplicate</button>
+          <button class="reach-token-chip" id="reachCustomRegen" style="display:none" onclick="regenerateCustomFilter(_cfReachId)">🔄 Regenerate</button>
           <button class="reach-token-chip" onclick="selectAllReach('reachCustomList')">☑ Select All Shown</button>
           <button class="reach-token-chip" onclick="clearReachSelection()">Clear Selection</button>
         </div>
@@ -2888,10 +2891,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.153';
+const APP_VERSION='v12.154';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-26 10:59 AM PT - Custom lists: special notes and duplicate';
+const BUILD_STAMP='2026-12-26 11:04 AM PT - Custom lists: regenerate and keep dated history';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -9274,7 +9277,7 @@ function _cfComboText(rules){
 }
 
 // ── the builder screen ──
-async function openCustomFilter(id,dup){
+async function openCustomFilter(id,dup,regen){
   if(!_cfOk())return;
   _cfSiteIdx=null;_cfFieldCache=null;
   if(!_cf.loaded)_cfEnsure();
@@ -9291,7 +9294,35 @@ async function openCustomFilter(id,dup){
   let ov=document.getElementById('cf-overlay');
   if(!ov){ov=document.createElement('div');ov.id='cf-overlay';document.body.appendChild(ov);}
   ov.style.display='block';ov.scrollTop=0;
+  if(regen&&_cfE.id){
+    const skipped=new Set((r.skipped||[]));
+    _cfE.regen={old:new Set(f.members)};_cfE.keepOld=true;_cfE.dirty=true;
+    _cfE.picked=new Set(_cfMatches(_cfE.rules).map(h=>_em(h.Email||h.email)).filter(e=>!skipped.has(e)));
+  }
   _cfRender();
+}
+// Re-runs a list's conditions on the latest data. Nothing changes until Save.
+let _cfRegenBusy=false;
+async function regenerateCustomFilter(id){
+  const f=_cfGet(id);if(!f||!_cfOk()||_cfRegenBusy)return;
+  const r=f.rules||{};
+  if(!(r.conds||[]).length&&!(r.combine||[]).length){showNotice('Nothing to re-run','This list was picked by hand and has no conditions. Use Edit to change it.','Got it');return;}
+  _cfRegenBusy=true;showToast('Getting the latest data…');
+  try{
+    const get=async t=>(await fetch(_gq(t,true))).json();
+    const [hu,si]=await Promise.all([get('humans'),get('sites')]);
+    if(!hu.humans||!si.sites)throw new Error('no data');
+    DATA.humans=hu.humans;DATA.roles=hu.roles||DATA.roles;DATA.sites=si.sites;
+    await _cfEnsure(true);
+    _cfSiteIdx=null;_cfFieldCache=null;
+    const now=_cfGet(id);if(!now){showToast('That list no longer exists');return;}
+    const nr=now.rules||{};
+    if((nr.conds||[]).some(c=>!_cfField(c.f))||(nr.combine||[]).some(c=>!_cfGet(c.id))){
+      showNotice('Cannot regenerate','A column or a saved list this one depends on is gone. Open Edit, fix the conditions, then save.','Got it');return;
+    }
+    await openCustomFilter(id,false,true);
+  }catch(e){showNotice('Could not regenerate','The latest data did not load. Check your connection and try again.','OK');}
+  finally{_cfRegenBusy=false;}
 }
 function closeCustomFilter(force){
   if(!force&&_cfE&&_cfE.dirty&&!confirm('Close without saving this list?'))return false;
@@ -9301,8 +9332,9 @@ function closeCustomFilter(force){
 function _cfRender(){
   const ov=document.getElementById('cf-overlay');if(!ov||!_cfE)return;
   ov.innerHTML='<div class="cf-wrap">'+
-    '<div class="cf-top"><button type="button" class="cf-x" onclick="closeCustomFilter()" aria-label="Close">✕</button><span class="page-title">'+(_cfE.id?'Edit list':'New custom filter')+'</span></div>'+
-    (_cfE.id?'<button type="button" class="reach-token-chip" onclick="_cfDuplicate()">⧉ Duplicate this list</button>':'')+
+    '<div class="cf-top"><button type="button" class="cf-x" onclick="closeCustomFilter()" aria-label="Close">✕</button><span class="page-title">'+(_cfE.regen?'Regenerate list':_cfE.id?'Edit list':'New custom filter')+'</span></div>'+
+    (_cfE.regen?'<div class="cf-notes cf-regen"><div id="cfDiff"></div><label class="cf-share"><input type="checkbox" checked onchange="_cfE.keepOld=this.checked"> Keep the old list as a dated historical copy</label></div>':'')+
+    (_cfE.id&&!_cfE.regen?'<button type="button" class="reach-token-chip" onclick="_cfDuplicate()">⧉ Duplicate this list</button>':'')+
     '<label class="cf-h">Name of this list</label><input class="edit-input" id="cfName" maxlength="80" placeholder="e.g. Bonus 2026" value="'+ea(_cfE.name)+'" oninput="_cfE.name=this.value;_cfE.dirty=true">'+
     '<div class="cf-h">People who match <select id="cfMatch" onchange="_cfE.rules.match=this.value;_cfChanged()"><option value="all">all</option><option value="any"'+(_cfE.rules.match==='any'?' selected':'')+'>any</option></select> of these</div>'+
     '<div id="cfConds"></div>'+
@@ -9375,7 +9407,7 @@ function _cfShown(){
   const by=(a,b)=>fullName(a).localeCompare(fullName(b));
   const keep=h=>!q||(fullName(h)+' '+(h.Email||h.email||'')).toLowerCase().includes(q);
   return {total:match.length,
-    extra:(DATA.humans||[]).filter(h=>{const e=_em(h.Email||h.email);return e&&_cfE.picked.has(e)&&!ids.has(e);}).filter(keep).sort(by),
+    extra:(DATA.humans||[]).filter(h=>{const e=_em(h.Email||h.email);return e&&(_cfE.picked.has(e)||(_cfE.regen&&_cfE.regen.old.has(e)))&&!ids.has(e);}).filter(keep).sort(by),
     match:match.filter(keep).sort(by)};
 }
 function _cfRow(h){
@@ -9385,7 +9417,7 @@ function _cfRow(h){
 function _cfResults(){
   const box=document.getElementById('cfResults');if(!box||!_cfE)return;
   const s=_cfShown();
-  box.innerHTML=(s.extra.length?'<div class="cf-sub">Already picked, but no longer match</div>'+s.extra.map(_cfRow).join('')+'<div class="cf-sub">Matches</div>':'')+
+  box.innerHTML=(s.extra.length?'<div class="cf-sub">'+(_cfE.regen?'No longer match - tick to keep anyway':'Already picked, but no longer match')+'</div>'+s.extra.map(_cfRow).join('')+'<div class="cf-sub">Matches</div>':'')+
     (s.match.length?s.match.map(_cfRow).join(''):'<div class="sub-empty">No one matches these conditions.</div>');
   _cfCounts(s.total);
 }
@@ -9394,6 +9426,12 @@ function _cfCounts(total){
   const n=_cfE.picked.size;
   const c=document.getElementById('cfCount');if(c)c.textContent=total+' match · '+n+' ticked';
   const b=document.getElementById('cfSaveBtn');if(b&&!_cfE.busy)b.textContent=n?'Save list ('+n+')':'Save list';
+  const d=document.getElementById('cfDiff');
+  if(d&&_cfE.regen){
+    const old=_cfE.regen.old,names=es=>es.map(e=>{const h=(DATA.humans||[]).find(x=>_em(x.Email||x.email)===e);return escHtml(h?fullName(h):e);}).sort().join(', ');
+    const add=[..._cfE.picked].filter(e=>!old.has(e)),drop=[...old].filter(e=>!_cfE.picked.has(e));
+    d.innerHTML='<div><b>Added ('+add.length+'):</b> '+(names(add)||'none')+'</div><div><b>Dropped ('+drop.length+'):</b> '+(names(drop)||'none')+'</div>';
+  }
 }
 function _cfTick(e,on){if(on)_cfE.picked.add(e);else _cfE.picked.delete(e);_cfE.dirty=true;_cfCounts();}
 function _cfSelect(on){
@@ -9406,8 +9444,10 @@ async function _cfSave(){
   if(!E.picked.size){showToast('Tick at least one name');return;}
   E.busy=true;const b=document.getElementById('cfSaveBtn');if(b){b.disabled=true;b.textContent='Saving…';}
   const rules={match:E.rules.match,conds:E.rules.conds.filter(_cfComplete).map(c=>({f:c.f,op:c.op,v:c.v})),combine:E.rules.combine};
+  // Remember who was left unticked, so regenerating does not tick them again
+  rules.skipped=_cfMatches(rules).map(h=>_em(h.Email||h.email)).filter(e=>!E.picked.has(e));
   let r=null;
-  try{r=await gasPost({action:'saveCustomFilter',actor:SESSION.email,id:E.id,name:E.name.trim(),shared:E.shared,rules,
+  try{r=await gasPost({action:'saveCustomFilter',snapshot:_cfSnapshot(E.picked,rules),keepOld:!!(E.regen&&E.keepOld),actor:SESSION.email,id:E.id,name:E.name.trim(),shared:E.shared,rules,
     simple:_cfSimpleText(rules),combined:_cfComboText(rules),members:[...E.picked],notes:E.notes});}catch(e){}
   if(!r||!r.ok){
     E.busy=false;if(b){b.disabled=false;b.textContent='Save list';}
@@ -9416,6 +9456,7 @@ async function _cfSave(){
   _cfVer++;
   const i=_cf.list.findIndex(f=>f.id===r.filter.id);
   if(i>=0)_cf.list[i]=r.filter;else _cf.list.push(r.filter);
+  if(r.history)_cf.list.push(r.history);
   _cfStore();
   if(_cfE===E)closeCustomFilter(true);
   _cfPaint(r.filter.id);
@@ -9434,9 +9475,36 @@ function _cfDuplicate(){
   _cfRender();document.getElementById('cf-overlay').scrollTop=0;
   showToast('This is a copy - change it, then Save');
 }
+// Each person's details as they are now: [email, name, role, ranger number, schools, other condition columns]
+function _cfSnapshot(picked,rules){
+  const extra=[...new Set((rules.conds||[]).map(c=>c.f))].filter(k=>!['role','school','Ranger Number'].includes(k)).map(_cfField).filter(Boolean);
+  const rows=(DATA.humans||[]).filter(h=>picked.has(_em(h.Email||h.email))).map(h=>[
+    _em(h.Email||h.email),fullName(h),[h.Role,h['Role Additional']].filter(Boolean).join(', '),String(h['Ranger Number']||''),
+    _cfAllSites(h).map(s=>sf(s,'Name','name')).join(', '),
+    extra.map(f=>f.label+': '+f.get(h).filter(x=>x!=='').join(', ')).join('; ')]);
+  if(JSON.stringify(rows).length<=45000)return rows;
+  const slim=rows.map(x=>[x[0],x[1],x[2],x[3],'','']);
+  return JSON.stringify(slim).length<=45000?slim:[];
+}
+function _cfHistoryHtml(f){
+  if(!f||!f.history)return '';
+  const d=new Date(f.asOf),when=isNaN(d)?'':d.toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+  return '<div class="cf-notes"><div><b>🕘 Historical list'+(when?', data as of '+when:'')+'</b></div>'+
+    '<details><summary>Details as they were then</summary>'+((f.snapshot||[]).map(x=>'<div class="cf-snap"><b>'+escHtml(x[1])+'</b><br>'+escHtml([x[2],x[3]?'Ranger # '+x[3]:'',x[4],x[5]].filter(Boolean).join(' · '))+'</div>').join('')||'<div>No details were stored.</div>')+'</details>'+
+    (f.canEdit?'<button type="button" class="cf-del" data-id="'+ea(f.id)+'" onclick="_cfDeleteHistory(this.dataset.id)">🗑 Delete this historical list</button>':'')+'</div>';
+}
+async function _cfDeleteHistory(id){
+  const f=_cfGet(id);if(!f||!confirm('Delete the historical list "'+f.name+'"?'))return;
+  let r=null;try{r=await gasPost({action:'deleteCustomFilter',actor:SESSION.email,id});}catch(e){}
+  if(!r||!r.ok){alert((r&&r.error)||'Could not delete - try again.');return;}
+  _cfVer++;_cf.list=_cf.list.filter(x=>x.id!==id);_cfStore();
+  if(crcf===id)setRangerCustom('');
+  if(_cfReachId===id){_cfReachId='';_reachSelected.clear();}
+  _cfPaint();showToast('Historical list deleted');
+}
 function _cfNotesHtml(f){
   const n=((f&&f.notes)||[]).map((t,i)=>t?'<div><b>Note '+(i+1)+':</b> '+escHtml(t)+'</div>':'').join('');
-  return n?'<div class="cf-notes">'+n+'</div>':'';
+  return _cfHistoryHtml(f)+(n?'<div class="cf-notes">'+n+'</div>':'');
 }
 async function _cfDelete(){
   const E=_cfE;if(!E||!E.id||E.busy)return;
@@ -9475,8 +9543,15 @@ function _cfPaint(savedId){
     if(savedId){_cfReachId=savedId;_cfReachPick(savedId);}else renderReachCustom();
   }
 }
+// Historical lists are frozen: no Edit or Regenerate for them
+function _cfButtons(id,editId,regenId){
+  const f=id?_cfGet(id):null,e=document.getElementById(editId),g=document.getElementById(regenId);
+  if(e)e.style.display=f&&!f.history?'':'none';
+  if(g)g.style.display=f&&!f.history&&f.canEdit?'':'none';
+}
 function _cfRangerNotes(){
   const dup=document.getElementById('rangerCustomDup');if(dup)dup.style.display=crcf?'':'none';
+  _cfButtons(crcf,'rangerCustomEdit','rangerCustomRegen');
   let box=document.getElementById('rangerListNotes');
   if(!box){const l=document.getElementById('rangerList');if(!l)return;box=document.createElement('div');box.id='rangerListNotes';l.before(box);}
   box.innerHTML=crcf&&_cfOk()?_cfNotesHtml(_cfGet(crcf)):'';
@@ -9505,6 +9580,7 @@ function renderReachCustom(){
   document.getElementById('reachCustomSelect').innerHTML=_cfOptions(_cfReachId,_cf.list.length?'Choose a list…':_cf.loaded?'No lists yet':(_cf.err||'Loading…'));
   document.getElementById('reachCustomEdit').style.display=f?'':'none';
   document.getElementById('reachCustomDup').style.display=f?'':'none';
+  _cfButtons(_cfReachId,'reachCustomEdit','reachCustomRegen');
   document.getElementById('reachCustomBar').style.display=f?'flex':'none';
   const people=f?_cfPeople(f.id).sort((a,b)=>fullName(a).localeCompare(fullName(b))):[];
   document.getElementById('reachCustomCount').textContent=f?people.length+' people':'';
