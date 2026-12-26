@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.150 -->
+<!-- v12.151 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1041,6 +1041,33 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 .ec-list{max-height:32vh;overflow:auto}
 .ec-pl{border-bottom:1px solid var(--mist);padding:6px 0;font-size:14px}
 .ec-pl div{padding:4px 0 0 14px;color:var(--stone)}
+#cf-overlay{display:none;position:fixed;inset:0;z-index:590;background:var(--paper);overflow-y:auto;overscroll-behavior:contain}
+.cf-wrap{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 24px}
+.cf-top{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.cf-x{background:none;border:none;font-size:18px;cursor:pointer;color:var(--stone);padding:8px;flex:none}
+.cf-h{display:block;font-weight:700;font-size:15px;margin:18px 0 8px;color:var(--ink)}
+.cf-h select{font:inherit;padding:2px 6px;border:1px solid var(--mist);border-radius:6px;background:var(--fog);color:var(--ink)}
+.cf-cond{border:1px solid var(--mist);border-radius:10px;padding:8px;margin-bottom:8px}
+.cf-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.cf-row select{flex:1;min-width:0;margin:0}
+.cf-row .cf-op{flex:0 0 46%}
+.cf-cond .cf-row{flex-wrap:wrap}
+.cf-cond .cf-row select:first-child{flex:1 1 100%}
+.cf-cond .cf-row .cf-op{flex:1}
+.cf-nm{flex:1;min-width:0;font-size:14px}
+.cf-multi summary{cursor:pointer;padding:9px 11px;border:1px solid var(--mist);border-radius:8px;background:var(--fog);font-size:14px}
+.cf-opts{max-height:220px;overflow-y:auto;padding:6px 4px}
+.cf-opts label{display:flex;gap:8px;align-items:center;padding:7px 2px;font-size:15px}
+.cf-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.cf-count{font-size:14px;color:var(--stone);margin-bottom:8px}
+.cf-sub{font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--stone);margin:12px 0 4px}
+.cf-person{display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--mist);cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 52px}
+.cf-person input,.cf-opts input,.cf-share input{width:20px;height:20px;flex:none}
+.cf-person small{display:block;font-size:12px;color:var(--stone)}
+.cf-share{display:flex;gap:10px;align-items:center;margin:18px 0 10px;font-size:14px}
+.cf-del{background:none;border:none;color:var(--danger);font-size:14px;cursor:pointer;padding:8px 0}
+.cf-save{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--mist);padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 10px)}
+.cf-save button{display:block;width:100%;max-width:612px;margin:0 auto;padding:12px}
 </style>
 
 </head>
@@ -1306,6 +1333,11 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
         <div class="dd-grid">
           <label class="dd-lab">Role
             <select id="rangerFilters" onchange="filterRangers(this.value);closeDD('rgDD')"><option value="all" data-label="Rangers">All</option><option value="ranger" data-label="Rangers" selected>Ranger</option><option value="master_ranger" data-label="Master Rangers">Master Ranger</option><option value="garden_keeper" data-label="Garden Keepers">Garden Keeper</option><option value="garden_maker" data-label="Garden Makers">Garden Maker</option><option value="ranger_applicant" data-label="Ranger Applicants">Ranger Applicant</option><option value="ranger_past" data-label="Ranger Past">Ranger Past</option><option value="ranger_applicant_did_not_work_out" data-label="Did Not Work Out">Did Not Work Out</option><option value="ranger_onboarding" data-label="Ranger Onboarding">Ranger Onboarding</option><option value="ranger_offered" data-label="Ranger Offered">Ranger Offered</option></select></label>
+          <div id="rangerCustomBox" style="grid-column:1/-1;display:none">
+            <label class="dd-lab">Custom list
+              <select id="rangerCustomSelect" onchange="setRangerCustom(this.value);closeDD('rgDD')"><option value="">None</option></select></label>
+            <div class="cf-tools" style="margin-top:8px"><button type="button" class="reach-token-chip" onclick="closeDD('rgDD');openCustomFilter()">＋ Create custom filter</button><button type="button" class="reach-token-chip" id="rangerCustomEdit" style="display:none" onclick="closeDD('rgDD');openCustomFilter(crcf)">✎ Edit this list</button></div>
+          </div>
           <label class="dd-lab">Uses this app
             <select id="rangerAppUserSelect" onchange="crauf=this.value;renderRangers();_initLazyImages();closeDD('rgDD')">
               <option value="all">All</option><option value="yes">Yes - has signed in</option><option value="no">No - never signed in</option>
@@ -1938,6 +1970,32 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
         <button class="reach-menu-btn" onclick="showReachPage('enrichla')">🌿 EnrichLA</button>
         <button class="reach-menu-btn" onclick="showReachPage('peopleall','ranger')">🌱 Garden Ranger Schools</button>
         <button class="reach-menu-btn" onclick="showReachPage('peopleall','keeper')">🌻 Garden Keeper Schools</button>
+        <button class="reach-menu-btn" id="reachCustomBtn" onclick="showReachPage('custom')">⭐ Custom Lists</button>
+      </div>
+    </div>
+
+    <!-- Sub-page: Custom Lists -->
+    <div id="reach-custom" style="display:none">
+      <div class="page-header" style="display:flex;align-items:center;gap:10px">
+        <button onclick="showReachPage('people')" style="background:none;border:none;cursor:pointer;font-size:22px;padding:0 4px;color:var(--stone)">&#8249;</button>
+        <span class="page-title">Custom Lists</span>
+        <span class="page-count" id="reachCustomCount"></span>
+      </div>
+      <div style="padding:10px 14px">
+        <select class="edit-input" id="reachCustomSelect" onchange="_cfReachPick(this.value)"></select>
+        <div class="cf-tools" id="reachCustomTools" style="margin-top:8px">
+          <button class="reach-token-chip" onclick="openCustomFilter()">＋ Create custom filter</button>
+          <button class="reach-token-chip" id="reachCustomEdit" style="display:none" onclick="openCustomFilter(_cfReachId)">✎ Edit this list</button>
+          <button class="reach-token-chip" onclick="selectAllReach('reachCustomList')">☑ Select All Shown</button>
+          <button class="reach-token-chip" onclick="clearReachSelection()">Clear Selection</button>
+        </div>
+      </div>
+      <div class="card-list" id="reachCustomList"></div>
+      <div id="reachCustomBar" style="display:none;position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--mist);padding:10px 14px;flex-wrap:wrap;gap:8px;z-index:5">
+        <button class="reach-action-btn" onclick="doReach('email_individual')">&#9993; Email Individually</button>
+        <button class="reach-action-btn" onclick="doReach('email_together')">&#9993; Email Together</button>
+        <button class="reach-action-btn" onclick="doReach('text_individual')">&#128172; Text Individually</button>
+        <button class="reach-action-btn" onclick="doReach('text_together')">&#128172; Text Together</button>
       </div>
     </div>
 
@@ -2340,6 +2398,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
               <option value="4">Level 4</option><option value="5">Level 5</option><option value="6">Level 6</option>
               <option value="7">Level 7</option><option value="8">Level 8</option><option value="9">Level 9</option>
               <optgroup label="Ranger Number" id="dataPeopleAccessFilterRateGroup"></optgroup>
+              <optgroup label="Custom lists" id="dataPeopleCustomGroup"></optgroup>
               <optgroup label="Ranger Live Scan">
                 <option value="livescan:Approved">Ranger Live Scan Approved</option>
                 <option value="livescan:Rejected">Ranger Live Scan Rejected</option>
@@ -2825,10 +2884,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.150';
+const APP_VERSION='v12.151';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-22 5:52 PM PT - ACTA on list pages; change an email everywhere with warnings and a record';
+const BUILD_STAMP='2026-12-26 10:16 AM PT - Custom Filters: build, save and reach your own lists of people';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4202,7 +4261,7 @@ async function handleForgotPassword(){
 function _normAccess(raw){const f=parseFloat(raw);if(f>2&&f<3)return{lvl:3,l25:true};return{lvl:parseInt(raw)||3,l25:false};}
 function _isL25(){return !!(SESSION&&SESSION.l25);}
 function startSession(email,name,accessLevel){const _n=_normAccess(accessLevel);SESSION={email,name,accessLevel:_n.lvl,l25:_n.l25,t:Date.now()};localStorage.setItem(CFG.SK,JSON.stringify(SESSION));showApp();_tryDeepLink(25);}
-function logout(){SESSION=null;localStorage.removeItem(CFG.SK);['header','searchbar','content','nav'].forEach(id=>document.getElementById(id).style.display='none');document.getElementById('authScreen').style.display='flex';goToStep('stepEmail');document.getElementById('authEmail').value='';document.getElementById('emailErr').textContent='';}
+function logout(){try{Object.keys(localStorage).filter(k=>k.indexOf('rr_cf_')===0).forEach(k=>localStorage.removeItem(k));}catch(e){}_cf={list:[],loaded:false,loading:null,err:'',who:''};crcf='';_cfReachId='';if(_cfE)closeCustomFilter(true);SESSION=null;localStorage.removeItem(CFG.SK);['header','searchbar','content','nav'].forEach(id=>document.getElementById(id).style.display='none');document.getElementById('authScreen').style.display='flex';goToStep('stepEmail');document.getElementById('authEmail').value='';document.getElementById('emailErr').textContent='';}
 function _renderHomeAvail(){
   const el=document.getElementById('homeAvail');if(!el)return;
   if(!SESSION||SESSION.accessLevel<3||SESSION.l25||!DATA.sites||!DATA.sites.length){el.style.display='none';return;}
@@ -4489,7 +4548,7 @@ function showApp(){
 
 /* ═══ API ═══ */
 // Background polls that should never pop the garden thread card
-const _BUSY_SILENT=new Set(['getMsgTemplates','publicMediaStart','publicMediaChunk','uploadPublicMedia','getInterviews','logActivity','getActivity','getAppSettings','getThreads','instagramFeed','getAiSummaries','aiSummaryStatus','getMyLocation','acctGetData','acctGetQuote']);
+const _BUSY_SILENT=new Set(['getMsgTemplates','publicMediaStart','publicMediaChunk','uploadPublicMedia','getInterviews','logActivity','getActivity','getAppSettings','getThreads','instagramFeed','getAiSummaries','aiSummaryStatus','getMyLocation','getCustomFilters','acctGetData','acctGetQuote']);
 async function gasPost(payload){
   const quiet=_BUSY_SILENT.has(payload&&payload.action);
   if(!quiet)rrBusyStart();
@@ -9024,6 +9083,7 @@ function toggleDD(wrapId,key){
   const w=document.getElementById(wrapId);if(!w)return;
   const willOpen=!w.querySelector(`.dd-panel[data-dd="${key}"]`).classList.contains('open');
   w.querySelectorAll('.dd-panel').forEach(p=>p.classList.toggle('open',willOpen&&p.dataset.dd===key));
+  if(willOpen&&wrapId==='rgDD'&&key==='filter'){_cfPaint();_cfEnsure(true);}
   w.querySelectorAll('.dd-btn').forEach(b=>b.classList.toggle('open',willOpen&&b.dataset.dd===key));
 }
 function closeDD(wrapId){
@@ -9047,7 +9107,11 @@ function _updateRangerDDLabels(){
   const fb=document.querySelector('#rgDD .dd-btn[data-dd="filter"]');if(fb)fb.classList.toggle('on',extra>0);
   const sb=document.querySelector('#rgDD .dd-btn[data-dd="sort"]');if(sb)sb.classList.toggle('on',crso!=='name-asc');
   if(dv)dv.textContent=_rangerViewMode.charAt(0).toUpperCase()+_rangerViewMode.slice(1);
-  _ddSentence('rgDD',_rangersSentence());
+  if(crcf&&_cfGet(crcf)){
+    if(fv)fv.textContent=_cfGet(crcf).name;
+    if(fb)fb.classList.add('on');
+  }
+  _ddSentence('rgDD',crcf&&_cfGet(crcf)?'Showing your custom list '+_cfGet(crcf).name+'.':_rangersSentence());
 }
 function clearRangerFilters(){
   crauf='all';crnf='all';crdf='all';
@@ -9055,6 +9119,367 @@ function clearRangerFilters(){
   closeDD('rgDD');
   filterRangers('ranger');
 }
+/* ═══ CUSTOM FILTERS — saved name lists built from conditions (Access Level 1-2) ═══
+   Loaded only when first needed, so startup is unaffected. */
+let _cf={list:[],loaded:false,loading:null,err:'',who:''};
+let _cfE=null;          // the builder while it is open
+let _cfVer=0;           // goes up on every save or delete
+let crcf='';            // custom list shown on the Rangers tab ('' = none)
+let _cfReachId='';      // custom list shown on Reach > Custom Lists
+function _cfOk(){return !!SESSION&&SESSION.accessLevel<=2;}
+function _cfKey(){return 'rr_cf_'+_em(SESSION&&SESSION.email);}
+function _cfGet(id){return _cf.list.find(f=>f.id===id);}
+function _cfStore(){try{localStorage.setItem(_cfKey(),JSON.stringify(_cf.list));}catch(e){}}
+// Shows the last saved copy at once, then refreshes in the background
+function _cfEnsure(force){
+  if(!_cfOk())return Promise.resolve();
+  const me=_em(SESSION.email);
+  if(_cf.who!==me){
+    _cf={list:[],loaded:false,loading:null,err:'',who:me};
+    try{const c=JSON.parse(localStorage.getItem(_cfKey())||'null');if(c){_cf.list=c;_cfPaint();}}catch(e){}
+  }
+  if(_cf.loaded&&!force)return Promise.resolve();
+  if(_cf.loading)return _cf.loading;
+  const ver=_cfVer;
+  _cf.loading=gasPost({action:'getCustomFilters',actor:SESSION.email}).then(r=>{
+    if(ver!==_cfVer||_cf.who!==me)return;
+    if(!r||!r.ok)throw new Error((r&&r.error)||'The server is still updating - try again in a few minutes.');
+    _cf.list=r.filters||[];_cf.loaded=true;_cf.err='';_cfStore();
+  }).catch(e=>{_cf.err=String(e.message||e);}).then(()=>{_cf.loading=null;_cfPaint();});
+  return _cf.loading;
+}
+function _cfSorted(){return _cf.list.slice().sort((a,b)=>a.name.localeCompare(b.name));}
+function _cfMembers(id){const f=_cfGet(id);return new Set(f?f.members:[]);}
+function _cfPeople(id){const m=_cfMembers(id);return (DATA.humans||[]).filter(h=>m.has(_em(h.Email||h.email)));}
+function _cfOptions(cur,first){
+  return '<option value="">'+first+'</option>'+_cfSorted().map(f=>'<option value="'+ea(f.id)+'"'+(f.id===cur?' selected':'')+'>'+escHtml(f.name)+' ('+f.members.length+')</option>').join('');
+}
+
+// ── the columns you can filter on ──
+const _CF_SKIP=['Empty','Main Image','Password','Has Password','Home LatLng','Home LatLng Src','Comments','Rating 1','Rating 2','Rating 3',
+  'Role','Role Additional','Access Level','School','Ranger Number','Year','City','Zip Code','W9','TB Test','Ranger Contract',
+  'Mandated Reporter Training','Resume','Street Address','Ranger Live Scan','SMS Consent','Applied Date','TB Expiration Date','TB Date',
+  '1 Unit ( Half Day ) Cost','2 Unit ( Full Day ) Cost','Position Applied','Full Address','_row'];
+let _cfSiteIdx=null,_cfFieldCache=null;
+function _cfSitesFor(h){
+  if(!_cfSiteIdx){
+    _cfSiteIdx={};
+    (DATA.sites||[]).forEach(s=>{
+      [['r',sf(s,'Ranger 1','Ranger1')],['r',sf(s,'Ranger 2','Ranger2')],['k',sf(s,'Garden Keeper','GardenKeeper')]].forEach(([t,v])=>{
+        const e=_em(v);if(!e)return;
+        const x=_cfSiteIdx[e]||(_cfSiteIdx[e]={r:new Set(),k:new Set()});x[t].add(s);
+      });
+    });
+  }
+  return _cfSiteIdx[_em(h.Email||h.email)]||{r:new Set(),k:new Set()};
+}
+function _cfAllSites(h){const x=_cfSitesFor(h);return [...new Set([...x.r,...x.k])];}
+function _cfFields(){
+  if(_cfFieldCache)return _cfFieldCache;
+  const v=(c)=>h=>[String(h[c]==null?'':h[c]).trim()];
+  const list=(k,label,get)=>({k,label,type:'list',get});
+  const col=(k,type,label)=>({k,label:label||k,type,get:v(k)});
+  const has=(k,label)=>({k:'has:'+k,label,type:'yesno',get:h=>[String(h[k]||'').trim()?'yes':'no']});
+  const F=[
+    list('role','Role',h=>[String(h.Role||'').trim(),String(h['Role Additional']||'').trim()]),
+    {k:'nsch',label:'Number of schools (as Ranger)',type:'num',get:h=>[String(_cfSitesFor(h).r.size)]},
+    {k:'nkeep',label:'Number of schools (as Garden Keeper)',type:'num',get:h=>[String(_cfSitesFor(h).k.size)]},
+    list('school','Assigned school',h=>_cfAllSites(h).map(s=>String(sf(s,'Name','name')||'').trim())),
+    list('district','School district',h=>_cfAllSites(h).map(s=>String(sf(s,'District','district')||'').trim())),
+    list('stype','School program type',h=>_cfAllSites(h).map(s=>String(sf(s,'Type','type')||'').trim())),
+    list('Ranger Number','Ranger Number',v('Ranger Number')),
+    list('Year','Year',v('Year')),
+    list('Access Level','Access Level',v('Access Level')),
+    {k:'app',label:'Uses this app',type:'yesno',get:h=>[h['Has Password']?'yes':'no']},
+    has('W9','W-9 on file'),has('TB Test','TB Test on file'),has('Ranger Contract','Ranger Contract on file'),
+    has('Mandated Reporter Training','Mandated Reporter certificate on file'),has('Resume','Resume on file'),
+    has('Street Address','Mailing address on file'),
+    list('Ranger Live Scan','Ranger Live Scan',v('Ranger Live Scan')),
+    list('City','City',v('City')),list('Zip Code','Zip Code',v('Zip Code')),
+    list('SMS Consent','SMS Consent',v('SMS Consent')),
+    list('Position Applied','Position applied',v('Position Applied')),
+    col('Applied Date','date'),col('TB Date','date'),col('TB Expiration Date','date'),
+    col('1 Unit ( Half Day ) Cost','num','Half day cost'),col('2 Unit ( Full Day ) Cost','num','Full day cost')
+  ];
+  // Any other column in the Humans sheet (including ones added later) shows up on its own
+  const keys=new Set();(DATA.humans||[]).forEach(h=>Object.keys(h).forEach(k=>keys.add(k)));
+  keys.forEach(k=>{if(k&&!_CF_SKIP.includes(k)&&k.charAt(0)!=='_')F.push(col(k,'text'));});
+  return _cfFieldCache=F;
+}
+function _cfField(k){return _cfFields().find(f=>f.k===k);}
+const _CF_OPS={
+  list:[['any','is any of'],['none','is not'],['filled','is filled in'],['empty','is blank']],
+  text:[['has','contains'],['hasnot','does not contain'],['filled','is filled in'],['empty','is blank']],
+  num:[['gte','is at least'],['lte','is at most'],['eq','is exactly'],['filled','is filled in'],['empty','is blank']],
+  date:[['after','is on or after'],['before','is on or before'],['filled','is filled in'],['empty','is blank']],
+  yesno:[['yes','Yes'],['no','No']]
+};
+function _cfNeedsValue(op){return !['filled','empty','yes','no'].includes(op);}
+function _cfNum(x){return parseFloat(String(x).replace(/[$,\s]/g,''));}
+// Sheet dates arrive as ISO text or m/d/y; compare them as yyyy-mm-dd
+function _cfDay(x){
+  const s=String(x||'').trim();if(!s)return '';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s;
+  const d=new Date(s);
+  return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function _cfComplete(c){const f=_cfField(c.f);if(!f)return false;if(!_cfNeedsValue(c.op))return true;return Array.isArray(c.v)?c.v.length>0:String(c.v||'').trim()!=='';}
+function _cfTest(h,c){
+  const f=_cfField(c.f);if(!f)return false;
+  const vals=f.get(h).filter(x=>x!=='');
+  switch(c.op){
+    case 'yes': return vals[0]==='yes';
+    case 'no': return vals[0]==='no';
+    case 'filled': return vals.length>0;
+    case 'empty': return !vals.length;
+    case 'any': return vals.some(x=>c.v.includes(x));
+    case 'none': return !vals.some(x=>c.v.includes(x));
+    case 'has': return vals.join(' ').toLowerCase().includes(String(c.v).trim().toLowerCase());
+    case 'hasnot': return !vals.join(' ').toLowerCase().includes(String(c.v).trim().toLowerCase());
+    case 'gte': return vals.some(x=>_cfNum(x)>=_cfNum(c.v));
+    case 'lte': return vals.some(x=>_cfNum(x)<=_cfNum(c.v));
+    case 'eq': return vals.some(x=>_cfNum(x)===_cfNum(c.v));
+    case 'after': return vals.some(x=>{const d=_cfDay(x);return d&&d>=c.v;});
+    case 'before': return vals.some(x=>{const d=_cfDay(x);return d&&d<=c.v;});
+  }
+  return false;
+}
+function _cfMatches(rules){
+  const conds=(rules.conds||[]).filter(_cfComplete),any=rules.match==='any';
+  const combo=rules.combine||[];
+  const of=m=>combo.filter(x=>x.mode===m&&_cfGet(x.id)).map(x=>_cfMembers(x.id));
+  const add=of('add'),drop=of('drop'),only=of('only');
+  return (DATA.humans||[]).filter(h=>{
+    const e=_em(h.Email||h.email);if(!e)return false;
+    let ok=conds.length?(any?conds.some(c=>_cfTest(h,c)):conds.every(c=>_cfTest(h,c))):!add.length;
+    if(!ok)ok=add.some(s=>s.has(e));
+    return ok&&!drop.some(s=>s.has(e))&&only.every(s=>s.has(e));
+  });
+}
+function _cfSimpleText(rules){
+  const parts=(rules.conds||[]).filter(_cfComplete).map(c=>{
+    const f=_cfField(c.f),op=(_CF_OPS[f.type].find(o=>o[0]===c.op)||['',c.op])[1];
+    if(f.type==='yesno')return f.label+': '+op;
+    return f.label+' '+op+(_cfNeedsValue(c.op)?' '+(Array.isArray(c.v)?c.v.join(' or '):c.v):'');
+  });
+  return parts.length?parts.join(rules.match==='any'?' OR ':' AND '):'No conditions';
+}
+function _cfComboText(rules){
+  const w={add:'Plus',drop:'Minus',only:'Only those also on'};
+  return (rules.combine||[]).filter(x=>_cfGet(x.id)).map(x=>w[x.mode]+' '+_cfGet(x.id).name).join('; ');
+}
+
+// ── the builder screen ──
+async function openCustomFilter(id){
+  if(!_cfOk())return;
+  _cfSiteIdx=null;_cfFieldCache=null;
+  if(!_cf.loaded)_cfEnsure();
+  const f=id?_cfGet(id):null;
+  if(id&&!f){showToast('That list could not be found');return;}
+  const r=f?JSON.parse(JSON.stringify(f.rules||{})):{};
+  _cfE={id:f&&f.canEdit?f.id:'',name:f?(f.canEdit?f.name:f.name+' copy'):'',shared:f?f.shared:false,
+    rules:{match:r.match==='any'?'any':'all',conds:(r.conds||[]).filter(c=>_cfField(c.f)),combine:r.combine||[]},
+    picked:new Set(f?f.members:[]),q:'',busy:false,dirty:false};
+  if(!_cfE.rules.conds.length&&!f)_cfE.rules.conds.push({f:'role',op:'any',v:[]});
+  let ov=document.getElementById('cf-overlay');
+  if(!ov){ov=document.createElement('div');ov.id='cf-overlay';document.body.appendChild(ov);}
+  ov.style.display='block';ov.scrollTop=0;
+  _cfRender();
+}
+function closeCustomFilter(force){
+  if(!force&&_cfE&&_cfE.dirty&&!confirm('Close without saving this list?'))return false;
+  const ov=document.getElementById('cf-overlay');if(ov){ov.style.display='none';ov.innerHTML='';}
+  _cfE=null;return true;
+}
+function _cfRender(){
+  const ov=document.getElementById('cf-overlay');if(!ov||!_cfE)return;
+  ov.innerHTML='<div class="cf-wrap">'+
+    '<div class="cf-top"><button type="button" class="cf-x" onclick="closeCustomFilter()" aria-label="Close">✕</button><span class="page-title">'+(_cfE.id?'Edit list':'New custom filter')+'</span></div>'+
+    '<label class="cf-h">Name of this list</label><input class="edit-input" id="cfName" maxlength="80" placeholder="e.g. Bonus 2026" value="'+ea(_cfE.name)+'" oninput="_cfE.name=this.value;_cfE.dirty=true">'+
+    '<div class="cf-h">People who match <select id="cfMatch" onchange="_cfE.rules.match=this.value;_cfChanged()"><option value="all">all</option><option value="any"'+(_cfE.rules.match==='any'?' selected':'')+'>any</option></select> of these</div>'+
+    '<div id="cfConds"></div>'+
+    '<button type="button" class="reach-token-chip" onclick="_cfAddCond()">＋ Add condition</button>'+
+    '<div id="cfCombine"></div>'+
+    '<div class="cf-h">Results — tick the names to keep</div><div id="cfCount" class="cf-count"></div>'+
+    '<div class="cf-tools"><button type="button" class="reach-token-chip" onclick="_cfSelect(true)">☑ Tick all shown</button><button type="button" class="reach-token-chip" onclick="_cfSelect(false)">Untick all shown</button></div>'+
+    '<input type="search" class="edit-input" placeholder="🔍 Find a name…" oninput="_cfE.q=this.value;_cfResults()">'+
+    '<div id="cfResults"></div>'+
+    '<label class="cf-share"><input type="checkbox"'+(_cfE.shared?' checked':'')+' onchange="_cfE.shared=this.checked;_cfE.dirty=true"> Let other Level 1-2 staff see and use this list</label>'+
+    (_cfE.id?'<button type="button" class="cf-del" onclick="_cfDelete()">🗑 Delete this list</button>':'')+
+    '</div><div class="cf-save"><button type="button" class="settings-btn" id="cfSaveBtn" onclick="_cfSave()">Save list</button></div>';
+  _cfConds();_cfCombine();_cfResults();
+}
+function _cfValuesFor(f){
+  const s=new Set();(DATA.humans||[]).forEach(h=>f.get(h).forEach(x=>{if(x!=='')s.add(x);}));
+  return [...s].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+}
+function _cfConds(){
+  const box=document.getElementById('cfConds');if(!box)return;
+  box.innerHTML=_cfE.rules.conds.map((c,i)=>{
+    const f=_cfField(c.f);
+    let val='';
+    if(_cfNeedsValue(c.op)){
+      if(f.type==='list'){
+        const all=_cfValuesFor(f);
+        val='<details class="cf-multi"'+(c.open?' open':'')+' ontoggle="_cfE.rules.conds['+i+'].open=this.open"><summary id="cfSum'+i+'">'+escHtml(c.v.length?c.v.join(', '):'Choose…')+'</summary><div class="cf-opts">'+
+          (all.length?all.map(o=>'<label><input type="checkbox" data-v="'+ea(o)+'"'+(c.v.includes(o)?' checked':'')+' onchange="_cfPickVal('+i+',this.dataset.v,this.checked)"> '+escHtml(o)+'</label>').join(''):'<span class="settings-note">Nothing in this column yet</span>')+'</div></details>';
+      }else{
+        val='<input class="edit-input" type="'+(f.type==='date'?'date':'text')+'"'+(f.type==='num'?' inputmode="decimal"':'')+' placeholder="value" value="'+ea(c.v||'')+'" oninput="_cfE.rules.conds['+i+'].v=this.value;_cfChanged(true)">';
+      }
+    }
+    return '<div class="cf-cond"><div class="cf-row">'+
+      '<select class="edit-input" onchange="_cfSetField('+i+',this.value)">'+_cfFields().map(x=>'<option value="'+ea(x.k)+'"'+(x.k===c.f?' selected':'')+'>'+escHtml(x.label)+'</option>').join('')+'</select>'+
+      '<select class="edit-input cf-op" onchange="_cfSetOp('+i+',this.value)">'+_CF_OPS[f.type].map(o=>'<option value="'+o[0]+'"'+(o[0]===c.op?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
+      '<button type="button" class="cf-x" onclick="_cfDropCond('+i+')" aria-label="Remove condition">✕</button></div>'+val+'</div>';
+  }).join('');
+}
+function _cfBlank(f){return f.type==='list'?[]:'';}
+function _cfAddCond(){_cfE.rules.conds.push({f:'role',op:'any',v:[]});_cfE.dirty=true;_cfConds();_cfResults();}
+function _cfDropCond(i){_cfE.rules.conds.splice(i,1);_cfConds();_cfChanged();}
+function _cfSetField(i,k){const f=_cfField(k);_cfE.rules.conds[i]={f:k,op:_CF_OPS[f.type][0][0],v:_cfBlank(f)};_cfConds();_cfChanged();}
+function _cfSetOp(i,op){const c=_cfE.rules.conds[i];c.op=op;_cfConds();_cfChanged();}
+function _cfPickVal(i,v,on){
+  const c=_cfE.rules.conds[i];c.v=c.v.filter(x=>x!==v);if(on)c.v.push(v);
+  const s=document.getElementById('cfSum'+i);if(s)s.textContent=c.v.length?c.v.join(', '):'Choose…';
+  _cfChanged();
+}
+function _cfCombine(){
+  const box=document.getElementById('cfCombine');if(!box||!_cfE)return;
+  const others=_cfSorted().filter(f=>f.id!==_cfE.id);
+  if(!others.length){box.innerHTML='';return;}
+  box.innerHTML='<div class="cf-h">Combine with saved lists (optional)</div>'+others.map(f=>{
+    const m=(_cfE.rules.combine.find(x=>x.id===f.id)||{}).mode||'';
+    const o=(v,t)=>'<option value="'+v+'"'+(m===v?' selected':'')+'>'+t+'</option>';
+    return '<div class="cf-row"><span class="cf-nm">'+escHtml(f.name)+' ('+f.members.length+')</span><select class="edit-input cf-op" data-id="'+ea(f.id)+'" onchange="_cfSetCombine(this.dataset.id,this.value)">'+o('','Not used')+o('add','Also add them')+o('drop','Leave them out')+o('only','Only people on it')+'</select></div>';
+  }).join('');
+}
+function _cfSetCombine(id,mode){
+  _cfE.rules.combine=_cfE.rules.combine.filter(x=>x.id!==id);
+  if(mode)_cfE.rules.combine.push({id,mode});
+  _cfChanged();
+}
+let _cfT=null;
+function _cfChanged(typing){_cfE.dirty=true;clearTimeout(_cfT);if(typing)_cfT=setTimeout(_cfResults,250);else _cfResults();}
+function _cfShown(){
+  const match=_cfMatches(_cfE.rules),ids=new Set(match.map(h=>_em(h.Email||h.email)));
+  const q=_cfE.q.trim().toLowerCase();
+  const by=(a,b)=>fullName(a).localeCompare(fullName(b));
+  const keep=h=>!q||(fullName(h)+' '+(h.Email||h.email||'')).toLowerCase().includes(q);
+  return {total:match.length,
+    extra:(DATA.humans||[]).filter(h=>{const e=_em(h.Email||h.email);return e&&_cfE.picked.has(e)&&!ids.has(e);}).filter(keep).sort(by),
+    match:match.filter(keep).sort(by)};
+}
+function _cfRow(h){
+  const e=_em(h.Email||h.email),n=_cfSitesFor(h).r.size;
+  return '<label class="cf-person"><input type="checkbox" data-e="'+ea(e)+'"'+(_cfE.picked.has(e)?' checked':'')+' onchange="_cfTick(this.dataset.e,this.checked)"><span><b>'+escHtml(fullName(h)||e)+'</b><small>'+escHtml([h.Role,h['Role Additional'],n?n+' school'+(n>1?'s':''):''].filter(Boolean).join(' · '))+'</small></span></label>';
+}
+function _cfResults(){
+  const box=document.getElementById('cfResults');if(!box||!_cfE)return;
+  const s=_cfShown();
+  box.innerHTML=(s.extra.length?'<div class="cf-sub">Already picked, but no longer match</div>'+s.extra.map(_cfRow).join('')+'<div class="cf-sub">Matches</div>':'')+
+    (s.match.length?s.match.map(_cfRow).join(''):'<div class="sub-empty">No one matches these conditions.</div>');
+  _cfCounts(s.total);
+}
+function _cfCounts(total){
+  if(total==null)total=_cfMatches(_cfE.rules).length;
+  const n=_cfE.picked.size;
+  const c=document.getElementById('cfCount');if(c)c.textContent=total+' match · '+n+' ticked';
+  const b=document.getElementById('cfSaveBtn');if(b&&!_cfE.busy)b.textContent=n?'Save list ('+n+')':'Save list';
+}
+function _cfTick(e,on){if(on)_cfE.picked.add(e);else _cfE.picked.delete(e);_cfE.dirty=true;_cfCounts();}
+function _cfSelect(on){
+  document.querySelectorAll('#cfResults input[data-e]').forEach(x=>{x.checked=on;if(on)_cfE.picked.add(x.dataset.e);else _cfE.picked.delete(x.dataset.e);});
+  _cfE.dirty=true;_cfCounts();
+}
+async function _cfSave(){
+  const E=_cfE;if(!E||E.busy)return;
+  if(!E.name.trim()){showToast('Give the list a name');const i=document.getElementById('cfName');if(i){i.focus();i.scrollIntoView({block:'center'});}return;}
+  if(!E.picked.size){showToast('Tick at least one name');return;}
+  E.busy=true;const b=document.getElementById('cfSaveBtn');if(b){b.disabled=true;b.textContent='Saving…';}
+  const rules={match:E.rules.match,conds:E.rules.conds.filter(_cfComplete).map(c=>({f:c.f,op:c.op,v:c.v})),combine:E.rules.combine};
+  let r=null;
+  try{r=await gasPost({action:'saveCustomFilter',actor:SESSION.email,id:E.id,name:E.name.trim(),shared:E.shared,rules,
+    simple:_cfSimpleText(rules),combined:_cfComboText(rules),members:[...E.picked]});}catch(e){}
+  if(!r||!r.ok){
+    E.busy=false;if(b){b.disabled=false;b.textContent='Save list';}
+    alert((r&&r.error)||'Could not save - check your connection and try again.');return;
+  }
+  _cfVer++;
+  const i=_cf.list.findIndex(f=>f.id===r.filter.id);
+  if(i>=0)_cf.list[i]=r.filter;else _cf.list.push(r.filter);
+  _cfStore();
+  if(_cfE===E)closeCustomFilter(true);
+  _cfPaint(r.filter.id);
+  showToast('✓ Saved '+r.filter.name+' ('+r.filter.members.length+')');
+}
+async function _cfDelete(){
+  const E=_cfE;if(!E||!E.id||E.busy)return;
+  if(!confirm('Delete the list "'+E.name+'"? The people themselves are not touched.'))return;
+  E.busy=true;
+  let r=null;try{r=await gasPost({action:'deleteCustomFilter',actor:SESSION.email,id:E.id});}catch(e){}
+  if(!r||!r.ok){E.busy=false;alert((r&&r.error)||'Could not delete - try again.');return;}
+  _cfVer++;_cf.list=_cf.list.filter(f=>f.id!==E.id);_cfStore();
+  if(crcf===E.id)crcf='';
+  if(_cfReachId===E.id){_cfReachId='';_reachSelected.clear();}
+  closeCustomFilter(true);_cfPaint();showToast('List deleted');
+}
+
+// ── where saved lists are used: Rangers tab, Reach, Bulk Data > People ──
+function _cfPaint(savedId){
+  const ok=_cfOk();
+  const rg=document.getElementById('rangerCustomBox');
+  if(rg){
+    rg.style.display=ok?'':'none';
+    const sel=document.getElementById('rangerCustomSelect');
+    sel.innerHTML=_cfOptions(crcf,_cf.loaded||_cf.list.length?'None':(_cf.err||'Loading…'));
+    document.getElementById('rangerCustomEdit').style.display=crcf?'':'none';
+  }
+  if(crcf&&_cf.loaded&&!_cfGet(crcf)){crcf='';if(_activeTab==='rangers')renderRangers();}
+  if(_cfE)_cfCombine();
+  if(crcf&&_activeTab==='rangers')renderRangers();
+  const dp=document.getElementById('dataPeopleCustomGroup');
+  if(dp){
+    const lv=document.getElementById('dataPeopleAccessFilter'),was=lv.value;
+    dp.innerHTML=ok?_cfSorted().map(f=>'<option value="custom:'+ea(f.id)+'">'+escHtml(f.name)+' ('+f.members.length+')</option>').join(''):'';
+    if([...lv.options].some(o=>o.value===was))lv.value=was;
+    else{lv.value='__all__';}
+    if(was.indexOf('custom:')===0)renderDataPeople();
+  }
+  if(_reachCurrentPage==='custom'){
+    if(savedId){_cfReachId=savedId;_cfReachPick(savedId);}else renderReachCustom();
+  }
+}
+function setRangerCustom(id){
+  crcf=id;
+  if(id){
+    crf='all';crauf='all';crnf='all';crdf='all';
+    const s=document.getElementById('rangerFilters');if(s)s.value='all';
+    ['rangerAppUserSelect','rangerNumberFilterSelect','rangerDocFilterSelect'].forEach(x=>{const e=document.getElementById(x);if(e)e.value='all';});
+  }
+  const t=document.getElementById('rangerPageTitle');if(t)t.textContent=id&&_cfGet(id)?_cfGet(id).name:'Rangers';
+  document.getElementById('rangerCustomEdit').style.display=id?'':'none';
+  renderRangers();_initLazyImages();
+}
+function _cfReachPick(id){
+  _cfReachId=id;_reachSelected.clear();
+  _cfPeople(id).forEach(h=>_reachSelected.add(h.Email||h.email));
+  renderReachCustom();
+}
+function renderReachCustom(){
+  const list=document.getElementById('reachCustomList');if(!list)return;
+  if(!_cfOk()){list.innerHTML=empty('—','Only Access Level 1-2 can use custom lists.','');return;}
+  const f=_cfGet(_cfReachId);
+  if(!f)_cfReachId='';
+  document.getElementById('reachCustomSelect').innerHTML=_cfOptions(_cfReachId,_cf.list.length?'Choose a list…':_cf.loaded?'No lists yet':(_cf.err||'Loading…'));
+  document.getElementById('reachCustomEdit').style.display=f?'':'none';
+  document.getElementById('reachCustomBar').style.display=f?'flex':'none';
+  const people=f?_cfPeople(f.id).sort((a,b)=>fullName(a).localeCompare(fullName(b))):[];
+  document.getElementById('reachCustomCount').textContent=f?people.length+' people':'';
+  const gone=f?f.members.length-people.length:0;
+  list.innerHTML=(gone>0?'<div class="settings-note" style="padding:0 14px">'+gone+' saved name'+(gone>1?'s are':' is')+' no longer in Humans.</div>':'')+
+    people.map(_reachPersonCardHtml).join('');
+}
+
 /* ═══ RENDER RANGERS ═══ */
 let _rangerViewMode='summary'; // 'simple' | 'summary' | 'detailed' | 'pictures' — toggled via the buttons above the list
 function setRangerViewMode(mode){
@@ -9178,6 +9603,7 @@ function _rangerDocClauseTexts(v){
 function _updateRangerSummarySentence(count){
   const el=document.getElementById('rangerSummarySentence');
   if(!el)return;
+  if(crcf){el.textContent='';el.style.display='none';return;}
   const roleLabel=RANGER_ROLE_SENTENCE_LABELS[crf]||'Rangers';
   const rangerNumClause=crnf!=='all'?`are Ranger # ${crnf}`:null;
   const docClauses=_rangerDocClauseTexts(crdf);
@@ -9217,9 +9643,11 @@ function renderRangers(){
   } else if(!_rangerNumberFilterOptionsFilled){
     _fillRangerNumberFilterSelect();
   }
+  const inList=crcf?_cfMembers(crcf):null;
   const rangers=DATA.humans.filter(h=>{
     const cats=humanRoleCats(h);
-    if(!cats.some(c=>RANGER_CATS.includes(c)))return false;
+    if(inList){if(!inList.has(_em(h.Email||h.email)))return false;}
+    else if(!cats.some(c=>RANGER_CATS.includes(c)))return false;
     if(f!=='all'&&!cats.includes(f))return false;
     if(crnf!=='all'&&(sf(h,'Ranger Number','RangerNumber')||'')!==crnf)return false;
     if(crauf!=='all'&&(!!h['Has Password'])!==(crauf==='yes'))return false;
@@ -9230,7 +9658,7 @@ function renderRangers(){
   rangers.sort((a,b)=>_rangerSortCompare(a,b,crso));
   _updateRangerSummarySentence(rangers.length);
   _updateRangerDDLabels();
-  document.getElementById('rangerCount').textContent=rangers.length+' rangers';
+  document.getElementById('rangerCount').textContent=rangers.length+(crcf?' people':' rangers');
   const listEl=document.getElementById('rangerList');
   listEl.classList.toggle('pictures-grid',_rangerViewMode==='pictures');
   listEl.classList.toggle('rpx-grid',_rangerViewMode==='pictures');
@@ -15882,6 +16310,7 @@ function _navHome(){
 window.addEventListener('popstate',()=>{
   if(window._rrVideoSkipPop){window._rrVideoSkipPop=false;return;}
   if(window._rrVideoOpen){window._rrVideoClosingByBack=true;closeVideoPlayer();window._rrVideoClosingByBack=false;return;}
+  if(_cfE){closeCustomFilter();try{history.pushState({rrNav:true,tab:_activeTab},'','');}catch(e){}return;}
   const overlay=document.getElementById('detail-overlay');
   if(overlay&&overlay.classList.contains('open')){
     closeDetailImmediate();
@@ -16000,7 +16429,8 @@ function setSchoolClassStartFilter(v){csClassStartF=v;renderSchools();}
 function setSchoolClassEndFilter(v){csClassEndF=v;renderSchools();}
 function setSchoolProgStartedFilter(v){csProgStartedF=v;renderSchools();}
 function filterRangers(f){
-  crf=f;
+  crf=f;crcf='';
+  const cs=document.getElementById('rangerCustomSelect');if(cs){cs.value='';document.getElementById('rangerCustomEdit').style.display='none';}
   const sel=document.getElementById('rangerFilters');
   let matchedLabel='Rangers';
   if(sel){sel.value=f;const o=sel.options[sel.selectedIndex];if(o)matchedLabel=o.dataset.label||'Rangers';}
@@ -20296,6 +20726,7 @@ const _ACTA=[
   {k:'sm',els:['#smartMapColumns']},
   {k:'rr',els:['#reachAppUserFilters','#reachRangerFilters','#reachRangerFilters + div','#reach-enrichla input[type="search"]<']},
   {k:'ra',els:['#reach-peopleall > .page-header + div','#reach-peopleall input[type="search"]<']},
+  {k:'rx',els:['#reachCustomTools']},
   {k:'rs',rest:'#reach-schools',keep:'.page-header,#reachSchoolsList,#reachSchoolsActionBar'},
   {k:'dp',rest:'#data-people',keep:'.page-header,#dataPeopleList'},
   {k:'ds',rest:'#data-schools',keep:'.page-header,#dataSchoolsList'},
@@ -20856,7 +21287,7 @@ function renderReachSchools(){
 
 function showReachPage(page, mode) {
   _reachCurrentPage = page;try{_navSave();}catch(e){}
-  ['home','incoming','menu','people','enrichla','peopleall','schools','organizations','schoolask'].forEach(p => {
+  ['home','incoming','menu','people','enrichla','peopleall','schools','organizations','schoolask','custom'].forEach(p => {
     const el = document.getElementById('reach-' + p);
     if (el) el.style.display = 'none';
   });
@@ -20864,7 +21295,8 @@ function showReachPage(page, mode) {
   if (target) target.style.display = 'block';
   if (page === 'home')      _reachHomeRender();
   if (page === 'incoming')  _incOpen();
-  if (page === 'people')    renderReachPeopleHub();
+  if (page === 'people')    { renderReachPeopleHub(); const cb=document.getElementById('reachCustomBtn'); if(cb) cb.style.display=_cfOk()?'':'none'; }
+  if (page === 'custom')    { _reachSelected.clear(); if(_cfGet(_cfReachId)) _cfReachPick(_cfReachId); else renderReachCustom(); _cfEnsure(true); }
   if (page === 'enrichla')  { _reachSelected.clear(); _reachAppUserFilter = 'all'; document.querySelectorAll('#reachAppUserFilters .chip').forEach(c => c.classList.remove('active')); renderReachRangers(); }
   if (page === 'peopleall') { _reachSelected.clear(); _reachAllMode = mode || _reachAllMode || 'ranger'; renderReachAll(); }
   if (page === 'schools')   renderReachSchools();
@@ -23578,6 +24010,7 @@ function _dataPeopleFilterSummaryText(roleF,lvlF,n){
   const subj=n===1?'1 person':`${n} people`;
   const verb=n===1?'has':'have';
   let action;
+  if(lvlF.indexOf('custom:')===0){const f=_cfGet(lvlF.slice(7));return `For ${who}, ${subj} on the custom list ${f?f.name:''}.`.replace(' person on',' person is on').replace(' people on',' people are on');}
   if(lvlF.indexOf('rate:')===0)action=`${verb} a Ranger Number of ${lvlF.slice(5)}`;
   else if(lvlF.indexOf('livescan:')===0)action=`${verb} a Ranger Live Scan status of ${lvlF.slice(9)}`;
   else if(lvlF==='__all__')action=`${verb} an access level assigned`;
@@ -23590,6 +24023,7 @@ function _dataPeopleFilterSummaryText(roleF,lvlF,n){
 }
 
 function renderDataPeople(){
+  if(!_cf.loaded&&!_cf.loading&&!_cf.err)_cfEnsure();
   const counts=_dataPeopleFilterCounts();
   const roleSel=document.getElementById('dataPeopleRoleFilter');
   // Rebuild the option list whenever the set of available roles has actually changed
@@ -23661,6 +24095,7 @@ function renderDataPeople(){
       const r=h.Role||h.role||'', ra=h['Role Additional']||'';
       if(r!==roleF && ra!==roleF)return false;
     }
+    if(lvlF.indexOf('custom:')===0)return _cfMembers(lvlF.slice(7)).has(_em(h.Email||h.email));
     if(lvlF.indexOf('rate:')===0){
       if((h['Ranger Number']||'').trim()!==lvlF.slice(5))return false;
       return true;

@@ -11,6 +11,7 @@ const GAS_BUILD = 'not stamped'; // the deploy Action replaces this line with th
 // ── SHEET IDs ────────────────────────────────────────────────────────────────
 const SITES_ID  = '1fs9T_fhevN-6_NgaDV941-RaQMC5mF52yc8eDitgsJc';
 const HUMANS_ID = '19s6gQeFJWeVcAezkE1Lg6MJcZ3C8-h-IdWmZUDT5cHk';
+const CFILTERS_ID = '1j-1huz-pHeJZG93uOh6SkU_EA6KwuoppowpBPmPfnV8'; // "Ranger Rover Filters" (tabs: Main Filter, Sheets)
 const CHORES_ID = '13PV1ahdjdelyT3iaZRmpunqKmIb8NjsNOs6Hw_Jw1Yo';
 const PLANTS_ID = '1FFhvdCupYlTJnPQIyGwWDRmHtuhqKFi2whK9BgjSdHk';
 const THREADS_ID = '1Kbo6dWwrIq5EHyeGc5dhJrnBcj9ptTUTbvNCaXif6xU'; // Threads folder > Threads sheet (tab "Threads": ID, Name, Content)
@@ -807,6 +808,11 @@ function _doPostRoute(e) {
       // ── HUMANS / ROLES ───────────────────────────────────────────────────────
       case 'addHuman': return respond(handleAddHuman(p));
       case 'addRole':  return respond(handleAddRole(p));
+
+      // ── CUSTOM FILTERS (saved name lists, Access Level 1-2) ──────────────────
+      case 'getCustomFilters':   return respond(handleGetCustomFilters(p));
+      case 'saveCustomFilter':   return respond(handleSaveCustomFilter(p));
+      case 'deleteCustomFilter': return respond(handleDeleteCustomFilter(p));
 
       // ── CHORES ───────────────────────────────────────────────────────────────
       case 'reassignChore':  return respond(handleReassignChore(p));
@@ -2620,6 +2626,7 @@ function _emailBooks_() {
     ['Memos', MEMOS_ID], ['Threads', THREADS_ID], ['Forms', FORMS_ID], ['Information Files', INFO_SHEET_ID],
     ['Projects', PROJECTS_ID], ['Sub and Interviews', SUB_BOOK_ID], ['Human Resources', HR_ID],
     ['Public Media', PUBMEDIA_SHEET_ID], ['Accounting', ACCT_ID],
+    ['Ranger Rover Filters', CFILTERS_ID],
     ['Rover Operations', '1YuklT3wHwxZ7PISqCPJeqNQaqQgiOew0bGtimYfz0qk']];
 }
 // Whole addresses only. File paths like Humans_Images/<email>.Main Image.jpg are left alone so photos keep working.
@@ -12986,6 +12993,143 @@ function handleAcctPoInvoice(p) {
     } catch (eW) { try { pdfFile.setTrashed(true); docFile.setTrashed(true); } catch (eX) {} throw eW; }
     SpreadsheetApp.flush();
     return { ok: true, invoice: num, pdf: pdfFile.getUrl(), doc: docFile.getUrl(), usedTemplate: usedTpl, folder: folder.getUrl() };
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { lock.releaseLock(); }
+}
+
+
+// ── CUSTOM FILTERS ───────────────────────────────────────────────────────────
+// "Main Filter" holds one row per saved list: the rules in plain English and as
+// data, plus the exact names picked (by email). "Sheets" lists the databases a
+// filter can be built on. Level 1 sees every list; Level 2 sees their own and
+// the shared ones. Delete only marks the row, so a list can be brought back.
+var CF_TAB = 'Main Filter';
+var CF_SHEETS_TAB = 'Sheets';
+var CF_HEADERS = ['ID', 'Name', 'Simple Filter', 'Combined Filter', 'Sheet', 'Rules', 'Members',
+  'Member Count', 'Created By', 'Shared', 'Updated', 'Deleted'];
+
+function _cfTab(ss, name, headers) {
+  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  var cur = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String);
+  var missing = headers.filter(function(h) { return cur.indexOf(h) === -1; });
+  if (missing.length) {
+    var start = (cur.length === 1 && cur[0] === '') ? 1 : cur.length + 1;
+    if (sh.getMaxColumns() < start + missing.length - 1) sh.insertColumnsAfter(sh.getMaxColumns(), start + missing.length - 1 - sh.getMaxColumns());
+    sh.getRange(1, start, 1, missing.length).setValues([missing]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function _cfRead(sh) {
+  var data = sh.getDataRange().getValues();
+  var h = data[0].map(String), rows = [];
+  for (var r = 1; r < data.length; r++) {
+    if (!data[r].join('')) continue;
+    var o = { _row: r + 1, _raw: data[r] };
+    h.forEach(function(k, i) { o[k] = data[r][i]; });
+    rows.push(o);
+  }
+  return { h: h, rows: rows };
+}
+function _cfActor(p) {
+  var me = _subActor(p, _subPeople());
+  if (_ivStaffLevel(me.email) > 2) throw new Error('Custom filters are for Access Level 1-2 only.');
+  me.lvl = _ivStaffLevel(me.email);
+  return me;
+}
+function _cfOwner(row) { return String(row['Created By'] || '').trim().toLowerCase(); }
+function _cfShared(row) { return String(row['Shared'] || '').trim().toLowerCase() === 'yes'; }
+function _cfCanSee(me, row) { return me.lvl <= 1 || _cfOwner(row) === me.email || _cfShared(row); }
+function _cfCanEdit(me, row) { return me.lvl <= 1 || _cfOwner(row) === me.email; }
+// Stops typed text from being read by Sheets as a formula
+function _cfText(v, max) {
+  v = String(v == null ? '' : v).slice(0, max || 45000);
+  return /^[=+\-@]/.test(v) ? "'" + v : v;
+}
+function _cfOut(me, row) {
+  var rules = {};
+  try { rules = JSON.parse(String(row['Rules'] || '{}')); } catch (e) {}
+  var u = row['Updated'];
+  return {
+    id: String(row['ID']), name: String(row['Name'] || ''), sheet: String(row['Sheet'] || 'Humans'),
+    simple: String(row['Simple Filter'] || ''), combined: String(row['Combined Filter'] || ''), rules: rules,
+    members: String(row['Members'] || '').split(',').map(function(x) { return x.trim().toLowerCase(); }).filter(String),
+    createdBy: _cfOwner(row), shared: _cfShared(row), canEdit: _cfCanEdit(me, row),
+    updated: u instanceof Date ? u.toISOString() : String(u || '')
+  };
+}
+function _cfSeedSheets(ss) {
+  var sh = _cfTab(ss, CF_SHEETS_TAB, ['ID', 'Name']);
+  if (!_cfRead(sh).rows.some(function(r) { return String(r.Name).trim() === 'Humans'; })) sh.appendRow(['SH1', 'Humans']);
+}
+function handleGetCustomFilters(p) {
+  try {
+    var me = _cfActor(p);
+    var ss = SpreadsheetApp.openById(CFILTERS_ID);
+    _cfSeedSheets(ss);
+    var t = _cfRead(_cfTab(ss, CF_TAB, CF_HEADERS));
+    return { ok: true, filters: t.rows.filter(function(r) {
+      return r['ID'] && !String(r['Deleted'] || '') && _cfCanSee(me, r);
+    }).map(function(r) { return _cfOut(me, r); }) };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleSaveCustomFilter(p) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'Busy, try again in a moment.' };
+  try {
+    var me = _cfActor(p);
+    var name = String(p.name || '').trim().slice(0, 80);
+    if (!name) return { ok: false, error: 'Give the list a name.' };
+    var members = (p.members || []).map(function(x) { return String(x).trim().toLowerCase(); }).filter(String);
+    if (!members.length) return { ok: false, error: 'Tick at least one name.' };
+    var joined = members.join(',');
+    var rules = JSON.stringify(p.rules || {});
+    if (joined.length > 45000 || rules.length > 45000) return { ok: false, error: 'That list is too long to store.' };
+
+    var ss = SpreadsheetApp.openById(CFILTERS_ID);
+    _cfSeedSheets(ss);
+    var sh = _cfTab(ss, CF_TAB, CF_HEADERS);
+    var t = _cfRead(sh);
+    var row = null;
+    if (p.id) {
+      row = t.rows.filter(function(r) { return String(r['ID']) === String(p.id); })[0];
+      if (!row || String(row['Deleted'] || '')) return { ok: false, error: 'That list no longer exists.' };
+      if (!_cfCanEdit(me, row)) return { ok: false, error: 'Only the person who made this list can change it. Save it as a new list instead.' };
+    }
+    var clash = t.rows.some(function(r) {
+      return r !== row && !String(r['Deleted'] || '') && _cfOwner(r) === (row ? _cfOwner(row) : me.email) &&
+        String(r['Name']).trim().toLowerCase() === name.toLowerCase();
+    });
+    if (clash) return { ok: false, error: 'There is already a list called ' + name + '.' };
+
+    var id = row ? String(row['ID']) : 'CF' + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    var values = {
+      'ID': id, 'Name': _cfText(name), 'Simple Filter': _cfText(p.simple), 'Combined Filter': _cfText(p.combined),
+      'Sheet': 'Humans', 'Rules': rules, 'Members': _cfText(joined), 'Member Count': members.length,
+      'Created By': row ? row['Created By'] : me.email, 'Shared': p.shared ? 'Yes' : 'No', 'Updated': new Date(), 'Deleted': ''
+    };
+    var out = t.h.map(function(k, i) { return values.hasOwnProperty(k) ? values[k] : (row ? row._raw[i] : ''); });
+    var at = row ? row._row : sh.getLastRow() + 1;
+    sh.getRange(at, 1, 1, out.length).setValues([out]);
+    var saved = {};
+    t.h.forEach(function(k, i) { saved[k] = out[i]; });
+    saved['Name'] = name;
+    return { ok: true, filter: _cfOut(me, saved) };
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { lock.releaseLock(); }
+}
+function handleDeleteCustomFilter(p) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'Busy, try again in a moment.' };
+  try {
+    var me = _cfActor(p);
+    var sh = _cfTab(SpreadsheetApp.openById(CFILTERS_ID), CF_TAB, CF_HEADERS);
+    var t = _cfRead(sh);
+    var row = t.rows.filter(function(r) { return String(r['ID']) === String(p.id || ''); })[0];
+    if (!row) return { ok: false, error: 'List not found.' };
+    if (!_cfCanEdit(me, row)) return { ok: false, error: 'Only the person who made this list can delete it.' };
+    sh.getRange(row._row, t.h.indexOf('Deleted') + 1).setValue(new Date());
+    return { ok: true };
   } catch (e) { return { ok: false, error: e.message }; }
   finally { lock.releaseLock(); }
 }
