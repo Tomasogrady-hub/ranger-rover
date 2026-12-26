@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.151 -->
+<!-- v12.152 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1384,6 +1384,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
             <option value="address:no">Mailing Address No</option>
           </optgroup>
           <optgroup label="Schools Assigned">
+            <option value="schools:gt0">Schools greater than 0</option>
             <option value="schools:0">Schools 0</option>
             <option value="schools:1">Schools 1</option>
             <option value="schools:2">Schools 2</option>
@@ -2884,10 +2885,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.151';
+const APP_VERSION='v12.152';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-26 10:16 AM PT - Custom Filters: build, save and reach your own lists of people';
+const BUILD_STAMP='2026-12-26 10:55 AM PT - Rangers filter: Schools greater than 0';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -9522,6 +9523,7 @@ function _rangerMatchesDocFilter(h,v){
   if(v==='all')return true;
   if(v.indexOf('docs:')===0)return _rangerDocOverallStatus(h)===v.slice(5);
   if(v.indexOf('docslivescan:')===0)return (h['Ranger Live Scan']||'').trim()===v.slice(13);
+  if(v==='schools:gt0')return _rangerSchoolCount(h)>0;
   if(v.indexOf('schools:')===0)return _rangerSchoolCount(h)===parseInt(v.slice(8),10);
   const [field,want]=v.split(':');
   const yes=want==='yes';
@@ -9597,6 +9599,7 @@ function _rangerDocClauseTexts(v){
   if(v.indexOf('docslivescan:')===0){const st=v.slice(13);return{cont:`their Ranger Live Scan is ${st}`,standalone:`have a Ranger Live Scan status of ${st}`};}
   if(v==='address:yes')return{cont:'their Mailing Address is on file',standalone:'have a Mailing Address on file'};
   if(v==='address:no')return{cont:'their Mailing Address is not on file',standalone:'have no Mailing Address on file'};
+  if(v==='schools:gt0')return{cont:'they are assigned to at least 1 school',standalone:'are assigned to at least 1 school'};
   if(v.indexOf('schools:')===0){const n=v.slice(8);const s=n==='1'?'school':'schools';return{cont:`they are assigned to ${n} ${s}`,standalone:`are assigned to ${n} ${s}`};}
   return null;
 }
