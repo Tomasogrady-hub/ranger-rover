@@ -13006,7 +13006,7 @@ function handleAcctPoInvoice(p) {
 var CF_TAB = 'Main Filter';
 var CF_SHEETS_TAB = 'Sheets';
 var CF_HEADERS = ['ID', 'Name', 'Simple Filter', 'Combined Filter', 'Sheet', 'Rules', 'Members',
-  'Member Count', 'Created By', 'Shared', 'Updated', 'Deleted'];
+  'Member Count', 'Created By', 'Shared', 'Updated', 'Deleted', 'Special Notes 1', 'Special Notes 2', 'Special Notes 3'];
 
 function _cfTab(ss, name, headers) {
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
@@ -13054,6 +13054,7 @@ function _cfOut(me, row) {
     id: String(row['ID']), name: String(row['Name'] || ''), sheet: String(row['Sheet'] || 'Humans'),
     simple: String(row['Simple Filter'] || ''), combined: String(row['Combined Filter'] || ''), rules: rules,
     members: String(row['Members'] || '').split(',').map(function(x) { return x.trim().toLowerCase(); }).filter(String),
+    notes: [1, 2, 3].map(function(n) { return String(row['Special Notes ' + n] || ''); }),
     createdBy: _cfOwner(row), shared: _cfShared(row), canEdit: _cfCanEdit(me, row),
     updated: u instanceof Date ? u.toISOString() : String(u || '')
   };
@@ -13108,11 +13109,14 @@ function handleSaveCustomFilter(p) {
       'Sheet': 'Humans', 'Rules': rules, 'Members': _cfText(joined), 'Member Count': members.length,
       'Created By': row ? row['Created By'] : me.email, 'Shared': p.shared ? 'Yes' : 'No', 'Updated': new Date(), 'Deleted': ''
     };
+    // An app that has not updated yet sends no notes: leave the stored ones alone
+    if (p.notes) [0, 1, 2].forEach(function(i) { values['Special Notes ' + (i + 1)] = _cfText(String(p.notes[i] || '').trim(), 5000); });
     var out = t.h.map(function(k, i) { return values.hasOwnProperty(k) ? values[k] : (row ? row._raw[i] : ''); });
     var at = row ? row._row : sh.getLastRow() + 1;
     sh.getRange(at, 1, 1, out.length).setValues([out]);
     var saved = {};
-    t.h.forEach(function(k, i) { saved[k] = out[i]; });
+    // Sheets hides the apostrophe _cfText adds, so the reply must not show it either
+    t.h.forEach(function(k, i) { saved[k] = typeof out[i] === 'string' ? out[i].replace(/^'(?=[=+\-@])/, '') : out[i]; });
     saved['Name'] = name;
     return { ok: true, filter: _cfOut(me, saved) };
   } catch (e) { return { ok: false, error: e.message }; }

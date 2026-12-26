@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.152 -->
+<!-- v12.153 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1065,6 +1065,8 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 .cf-person input,.cf-opts input,.cf-share input{width:20px;height:20px;flex:none}
 .cf-person small{display:block;font-size:12px;color:var(--stone)}
 .cf-share{display:flex;gap:10px;align-items:center;margin:18px 0 10px;font-size:14px}
+.cf-note{display:block;width:100%;box-sizing:border-box;margin-bottom:8px;resize:vertical;font-family:inherit}
+.cf-notes{margin:8px 14px;padding:10px 12px;border:1px solid var(--mist);border-radius:8px;background:var(--fog);font-size:14px;line-height:1.5;white-space:pre-wrap;color:var(--ink)}
 .cf-del{background:none;border:none;color:var(--danger);font-size:14px;cursor:pointer;padding:8px 0}
 .cf-save{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--mist);padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 10px)}
 .cf-save button{display:block;width:100%;max-width:612px;margin:0 auto;padding:12px}
@@ -1336,7 +1338,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
           <div id="rangerCustomBox" style="grid-column:1/-1;display:none">
             <label class="dd-lab">Custom list
               <select id="rangerCustomSelect" onchange="setRangerCustom(this.value);closeDD('rgDD')"><option value="">None</option></select></label>
-            <div class="cf-tools" style="margin-top:8px"><button type="button" class="reach-token-chip" onclick="closeDD('rgDD');openCustomFilter()">＋ Create custom filter</button><button type="button" class="reach-token-chip" id="rangerCustomEdit" style="display:none" onclick="closeDD('rgDD');openCustomFilter(crcf)">✎ Edit this list</button></div>
+            <div class="cf-tools" style="margin-top:8px"><button type="button" class="reach-token-chip" onclick="closeDD('rgDD');openCustomFilter()">＋ Create custom filter</button><button type="button" class="reach-token-chip" id="rangerCustomEdit" style="display:none" onclick="closeDD('rgDD');openCustomFilter(crcf)">✎ Edit this list</button><button type="button" class="reach-token-chip" id="rangerCustomDup" style="display:none" onclick="closeDD('rgDD');openCustomFilter(crcf,true)">⧉ Duplicate</button></div>
           </div>
           <label class="dd-lab">Uses this app
             <select id="rangerAppUserSelect" onchange="crauf=this.value;renderRangers();_initLazyImages();closeDD('rgDD')">
@@ -1987,6 +1989,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
         <div class="cf-tools" id="reachCustomTools" style="margin-top:8px">
           <button class="reach-token-chip" onclick="openCustomFilter()">＋ Create custom filter</button>
           <button class="reach-token-chip" id="reachCustomEdit" style="display:none" onclick="openCustomFilter(_cfReachId)">✎ Edit this list</button>
+          <button class="reach-token-chip" id="reachCustomDup" style="display:none" onclick="openCustomFilter(_cfReachId,true)">⧉ Duplicate</button>
           <button class="reach-token-chip" onclick="selectAllReach('reachCustomList')">☑ Select All Shown</button>
           <button class="reach-token-chip" onclick="clearReachSelection()">Clear Selection</button>
         </div>
@@ -2885,10 +2888,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.152';
+const APP_VERSION='v12.153';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-26 10:55 AM PT - Rangers filter: Schools greater than 0';
+const BUILD_STAMP='2026-12-26 10:59 AM PT - Custom lists: special notes and duplicate';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -9271,16 +9274,19 @@ function _cfComboText(rules){
 }
 
 // ── the builder screen ──
-async function openCustomFilter(id){
+async function openCustomFilter(id,dup){
   if(!_cfOk())return;
   _cfSiteIdx=null;_cfFieldCache=null;
   if(!_cf.loaded)_cfEnsure();
   const f=id?_cfGet(id):null;
   if(id&&!f){showToast('That list could not be found');return;}
   const r=f?JSON.parse(JSON.stringify(f.rules||{})):{};
-  _cfE={id:f&&f.canEdit?f.id:'',name:f?(f.canEdit?f.name:f.name+' copy'):'',shared:f?f.shared:false,
+  // A duplicate (or someone else's list) opens as a new list; the original is never changed
+  const asNew=!!f&&(dup||!f.canEdit);
+  _cfE={id:f&&!asNew?f.id:'',name:f?(asNew?_cfCopyName(f.name):f.name):'',shared:f&&!asNew?f.shared:false,
+    notes:[0,1,2].map(i=>(f&&f.notes&&f.notes[i])||''),
     rules:{match:r.match==='any'?'any':'all',conds:(r.conds||[]).filter(c=>_cfField(c.f)),combine:r.combine||[]},
-    picked:new Set(f?f.members:[]),q:'',busy:false,dirty:false};
+    picked:new Set(f?f.members:[]),q:'',busy:false,dirty:asNew};
   if(!_cfE.rules.conds.length&&!f)_cfE.rules.conds.push({f:'role',op:'any',v:[]});
   let ov=document.getElementById('cf-overlay');
   if(!ov){ov=document.createElement('div');ov.id='cf-overlay';document.body.appendChild(ov);}
@@ -9296,6 +9302,7 @@ function _cfRender(){
   const ov=document.getElementById('cf-overlay');if(!ov||!_cfE)return;
   ov.innerHTML='<div class="cf-wrap">'+
     '<div class="cf-top"><button type="button" class="cf-x" onclick="closeCustomFilter()" aria-label="Close">✕</button><span class="page-title">'+(_cfE.id?'Edit list':'New custom filter')+'</span></div>'+
+    (_cfE.id?'<button type="button" class="reach-token-chip" onclick="_cfDuplicate()">⧉ Duplicate this list</button>':'')+
     '<label class="cf-h">Name of this list</label><input class="edit-input" id="cfName" maxlength="80" placeholder="e.g. Bonus 2026" value="'+ea(_cfE.name)+'" oninput="_cfE.name=this.value;_cfE.dirty=true">'+
     '<div class="cf-h">People who match <select id="cfMatch" onchange="_cfE.rules.match=this.value;_cfChanged()"><option value="all">all</option><option value="any"'+(_cfE.rules.match==='any'?' selected':'')+'>any</option></select> of these</div>'+
     '<div id="cfConds"></div>'+
@@ -9305,6 +9312,7 @@ function _cfRender(){
     '<div class="cf-tools"><button type="button" class="reach-token-chip" onclick="_cfSelect(true)">☑ Tick all shown</button><button type="button" class="reach-token-chip" onclick="_cfSelect(false)">Untick all shown</button></div>'+
     '<input type="search" class="edit-input" placeholder="🔍 Find a name…" oninput="_cfE.q=this.value;_cfResults()">'+
     '<div id="cfResults"></div>'+
+    '<div class="cf-h">Special notes for this list (optional)</div>'+[0,1,2].map(i=>'<textarea class="edit-input cf-note" rows="2" maxlength="5000" placeholder="Special Notes '+(i+1)+'" oninput="_cfE.notes['+i+']=this.value;_cfE.dirty=true">'+escHtml(_cfE.notes[i])+'</textarea>').join('')+
     '<label class="cf-share"><input type="checkbox"'+(_cfE.shared?' checked':'')+' onchange="_cfE.shared=this.checked;_cfE.dirty=true"> Let other Level 1-2 staff see and use this list</label>'+
     (_cfE.id?'<button type="button" class="cf-del" onclick="_cfDelete()">🗑 Delete this list</button>':'')+
     '</div><div class="cf-save"><button type="button" class="settings-btn" id="cfSaveBtn" onclick="_cfSave()">Save list</button></div>';
@@ -9400,7 +9408,7 @@ async function _cfSave(){
   const rules={match:E.rules.match,conds:E.rules.conds.filter(_cfComplete).map(c=>({f:c.f,op:c.op,v:c.v})),combine:E.rules.combine};
   let r=null;
   try{r=await gasPost({action:'saveCustomFilter',actor:SESSION.email,id:E.id,name:E.name.trim(),shared:E.shared,rules,
-    simple:_cfSimpleText(rules),combined:_cfComboText(rules),members:[...E.picked]});}catch(e){}
+    simple:_cfSimpleText(rules),combined:_cfComboText(rules),members:[...E.picked],notes:E.notes});}catch(e){}
   if(!r||!r.ok){
     E.busy=false;if(b){b.disabled=false;b.textContent='Save list';}
     alert((r&&r.error)||'Could not save - check your connection and try again.');return;
@@ -9412,6 +9420,23 @@ async function _cfSave(){
   if(_cfE===E)closeCustomFilter(true);
   _cfPaint(r.filter.id);
   showToast('✓ Saved '+r.filter.name+' ('+r.filter.members.length+')');
+}
+function _cfCopyName(n){
+  const taken=new Set(_cf.list.map(f=>f.name.toLowerCase()));
+  let out=(n+' copy').slice(0,80),i=2;
+  while(taken.has(out.toLowerCase()))out=n.slice(0,70)+' copy '+i++;
+  return out;
+}
+function _cfDuplicate(){
+  const E=_cfE;if(!E||!E.id||E.busy)return;
+  if(E.dirty&&!confirm('Your unsaved changes will go into the copy only. The original stays as last saved. Continue?'))return;
+  E.name=_cfCopyName(E.name.trim()||'List');E.id='';E.shared=false;E.dirty=true;
+  _cfRender();document.getElementById('cf-overlay').scrollTop=0;
+  showToast('This is a copy - change it, then Save');
+}
+function _cfNotesHtml(f){
+  const n=((f&&f.notes)||[]).map((t,i)=>t?'<div><b>Note '+(i+1)+':</b> '+escHtml(t)+'</div>':'').join('');
+  return n?'<div class="cf-notes">'+n+'</div>':'';
 }
 async function _cfDelete(){
   const E=_cfE;if(!E||!E.id||E.busy)return;
@@ -9450,6 +9475,12 @@ function _cfPaint(savedId){
     if(savedId){_cfReachId=savedId;_cfReachPick(savedId);}else renderReachCustom();
   }
 }
+function _cfRangerNotes(){
+  const dup=document.getElementById('rangerCustomDup');if(dup)dup.style.display=crcf?'':'none';
+  let box=document.getElementById('rangerListNotes');
+  if(!box){const l=document.getElementById('rangerList');if(!l)return;box=document.createElement('div');box.id='rangerListNotes';l.before(box);}
+  box.innerHTML=crcf&&_cfOk()?_cfNotesHtml(_cfGet(crcf)):'';
+}
 function setRangerCustom(id){
   crcf=id;
   if(id){
@@ -9473,11 +9504,12 @@ function renderReachCustom(){
   if(!f)_cfReachId='';
   document.getElementById('reachCustomSelect').innerHTML=_cfOptions(_cfReachId,_cf.list.length?'Choose a list…':_cf.loaded?'No lists yet':(_cf.err||'Loading…'));
   document.getElementById('reachCustomEdit').style.display=f?'':'none';
+  document.getElementById('reachCustomDup').style.display=f?'':'none';
   document.getElementById('reachCustomBar').style.display=f?'flex':'none';
   const people=f?_cfPeople(f.id).sort((a,b)=>fullName(a).localeCompare(fullName(b))):[];
   document.getElementById('reachCustomCount').textContent=f?people.length+' people':'';
   const gone=f?f.members.length-people.length:0;
-  list.innerHTML=(gone>0?'<div class="settings-note" style="padding:0 14px">'+gone+' saved name'+(gone>1?'s are':' is')+' no longer in Humans.</div>':'')+
+  list.innerHTML=_cfNotesHtml(f)+(gone>0?'<div class="settings-note" style="padding:0 14px">'+gone+' saved name'+(gone>1?'s are':' is')+' no longer in Humans.</div>':'')+
     people.map(_reachPersonCardHtml).join('');
 }
 
@@ -9661,6 +9693,7 @@ function renderRangers(){
   rangers.sort((a,b)=>_rangerSortCompare(a,b,crso));
   _updateRangerSummarySentence(rangers.length);
   _updateRangerDDLabels();
+  _cfRangerNotes();
   document.getElementById('rangerCount').textContent=rangers.length+(crcf?' people':' rangers');
   const listEl=document.getElementById('rangerList');
   listEl.classList.toggle('pictures-grid',_rangerViewMode==='pictures');
