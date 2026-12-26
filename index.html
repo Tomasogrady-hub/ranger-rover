@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.156 -->
+<!-- v12.157 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2891,10 +2891,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.156';
+const APP_VERSION='v12.157';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-26 1:00 PM PT - Person cards show every linked school';
+const BUILD_STAMP='2026-12-26 1:02 PM PT - Person cards show every linked school';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -11147,8 +11147,11 @@ function _personSchools(h,email){
   const me=_em(email),nm=String(fullName(h)||'').trim().toLowerCase();
   const own=String(sf(h,'School','school')||'').split(/[,;\n]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
   const out=[];
+  // Level 3 only learns a record-only link for their own card or their own schools
+  const l3=!!(SESSION&&SESSION.accessLevel>=3),viewer=_em(l3?SESSION.email:'');
   (DATA.sites||[]).forEach(site=>{
     const roles=[];
+    const seeOwn=!l3||me===viewer||['Ranger 1','Ranger 2','Garden Keeper'].some(c=>_em(sf(site,c))===viewer);
     SCHOOL_REACH_FIELDS.forEach(([col,label])=>{
       const hit=String(sf(site,col)||site[col]||'').split(/[,;\n]+/).map(x=>x.trim().toLowerCase()).filter(Boolean)
         .some(t=>(me&&(t===me||t.includes('<'+me+'>')))||(nm&&t===nm));
@@ -11156,7 +11159,7 @@ function _personSchools(h,email){
       if(hit&&!roles.includes(shown))roles.push(shown);
     });
     const key=String(sf(site,'Key','key')||'').toLowerCase(),name=String(sf(site,'Name','name')||'').trim().toLowerCase();
-    if(roles.length||own.includes(key)&&key||own.includes(name)&&name)out.push({site,roles});
+    if(roles.length||seeOwn&&(own.includes(key)&&key||own.includes(name)&&name))out.push({site,roles});
   });
   return out.sort((a,b)=>String(sf(a.site,'Name','name')).localeCompare(String(sf(b.site,'Name','name'))));
 }
