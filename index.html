@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.155 -->
+<!-- v12.156 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2891,10 +2891,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.155';
+const APP_VERSION='v12.156';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-26 11:06 AM PT - Rangers filter: Not an Active Ranger; role counts fixed';
+const BUILD_STAMP='2026-12-26 1:00 PM PT - Person cards show every linked school';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -11142,6 +11142,24 @@ const SCHOOL_REACH_FIELDS=[
   ['Plant Manager','Plant Manager'],['CPM','CPM'],['Teachers','Teacher'],['Other Contacts','Other Contact'],
   ['Garden Keeper','Garden Keeper']
 ];
+// Schools a person is linked to, with how: any contact column on Sites, plus the School column on their own record
+function _personSchools(h,email){
+  const me=_em(email),nm=String(fullName(h)||'').trim().toLowerCase();
+  const own=String(sf(h,'School','school')||'').split(/[,;\n]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const out=[];
+  (DATA.sites||[]).forEach(site=>{
+    const roles=[];
+    SCHOOL_REACH_FIELDS.forEach(([col,label])=>{
+      const hit=String(sf(site,col)||site[col]||'').split(/[,;\n]+/).map(x=>x.trim().toLowerCase()).filter(Boolean)
+        .some(t=>(me&&(t===me||t.includes('<'+me+'>')))||(nm&&t===nm));
+      const shown=col==='Ranger 1'||col==='Ranger 2'?'Garden Ranger':label;
+      if(hit&&!roles.includes(shown))roles.push(shown);
+    });
+    const key=String(sf(site,'Key','key')||'').toLowerCase(),name=String(sf(site,'Name','name')||'').trim().toLowerCase();
+    if(roles.length||own.includes(key)&&key||own.includes(name)&&name)out.push({site,roles});
+  });
+  return out.sort((a,b)=>String(sf(a.site,'Name','name')).localeCompare(String(sf(b.site,'Name','name'))));
+}
 function openSchoolReachPicker(siteKey){
   if(!SESSION||SESSION.accessLevel>2){showToast('Not available at your access level');return;}
   const site=(DATA.sites||[]).find(s=>(s.Key||s.key||'')===siteKey);
@@ -12055,11 +12073,8 @@ function renderPD(h,edit){
     const _k=sf(s,'Key','key'),_n=sf(s,'Name','name');
     return _k?`<button class="contact-tap" style="font-size:inherit" onclick="showSchoolDetailByKey('${ea(_k)}')">${_n}</button>`:_n;
   };
-  // Garden Ranger schools (Ranger 1 or Ranger 2) and Garden Keeper schools kept
-  // as separate hotlinked lists rather than one merged "Assigned School(s)" line.
-  const rangerSchools=DATA.sites.filter(s=>_em(sf(s,'Ranger 1','Ranger1'))===_em(email)||_em(sf(s,'Ranger 2','Ranger2'))===_em(email)).map(_siteLink).join(', ');
-  const gkSchools=DATA.sites.filter(s=>_em(sf(s,'Garden Keeper','GardenKeeper'))===_em(email)).map(_siteLink).join(', ');
-  const princAt=DATA.sites.filter(s=>sf(s,'Principal','principal')===email).map(_siteLink).join(', ');
+  // Every school this person is tied to, from any contact column or their own record
+  const schoolLinks=_personSchools(h,email).map(x=>`<div style="margin-bottom:6px">${_siteLink(x.site)}${x.roles.length?`<div style="font-size:13px;color:var(--stone)">${escHtml(x.roles.join(', '))}</div>`:''}</div>`);
   // Chores kept separate: what this person is assigned to do vs. what they asked for.
   const assignedChores=DATA.chores.filter(c=>(c['Assigned to']||c.AssignedTo||'').toLowerCase()===email.toLowerCase()&&(c.Status||c.status||'').toLowerCase()==='open');
   const askedChores=DATA.chores.filter(c=>(c['Asked by']||c.AskedBy||'').toLowerCase()===email.toLowerCase()&&(c.Status||c.status||'').toLowerCase()==='open');
@@ -12128,9 +12143,7 @@ function renderPD(h,edit){
       <div id="pd-capture" style="background:var(--paper)">
       ${imgUrl?`<div style="padding:14px 20px 0"><img data-lazy="${imgUrl}" style="width:100%;aspect-ratio:1;object-fit:cover;object-position:top center;border-radius:var(--r-sm);opacity:0;transition:opacity .3s;background:var(--fog)" onerror="this.parentElement.style.display='none'"></div>`:''}
       <div class="ds"><div class="dl">Role</div><div class="dv">${role||'—'}</div></div>
-      ${rangerSchools?`<div class="ds"><div class="dl">Garden Ranger School(s)</div><div class="dv">${rangerSchools}</div></div>`:''}
-      ${gkSchools?`<div class="ds"><div class="dl">Garden Keeper School(s)</div><div class="dv">${gkSchools}</div></div>`:''}
-      ${princAt?`<div class="ds"><div class="dl">Principal At</div><div class="dv">${princAt}</div></div>`:''}
+      ${schoolLinks.length?`<div class="ds"><div class="dl">${schoolLinks.length>1?'Schools ('+schoolLinks.length+')':'School'}</div><div class="dv">${schoolLinks.join('')}</div></div>`:''}
       ${(resume&&!(SESSION&&SESSION.accessLevel>=3))?`<div class="ds"><div class="dl">Resume</div><div class="dv">${resumeIsUrl?`<a class="dlink" href="${ea(resume)}" target="_blank" rel="noopener">📄 View Resume</a>`:ea(resume)}</div></div>`:''}
       ${email?`<div class="ds"><div class="dl">Email</div><div class="dv"><a class="dlink" href="${gmailUrl(email)}" target="_blank" rel="noopener">${email}</a></div></div>`:''}
       ${mobile?`<div class="ds"><div class="dl">Mobile</div><div class="dv"><a class="dlink" href="tel:${cleanPhone(mobile)}">${mobile}</a></div></div>`:''}
