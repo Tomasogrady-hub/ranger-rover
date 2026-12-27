@@ -8,6 +8,9 @@
 // deployed or just sitting un-deployed in source.
 const GAS_BUILD = 'not stamped'; // the deploy Action replaces this line with the deploy date/time and commit on every release
 
+// Messages between Access Level 1-2 people ("Litterae" sheet)
+const MSGS_ID = '1y0Rx6RAouhsN_mQs9mwlPtZBSt_CS2ezKncmwsodZVY';
+
 // ── SHEET IDs ────────────────────────────────────────────────────────────────
 const SITES_ID  = '1fs9T_fhevN-6_NgaDV941-RaQMC5mF52yc8eDitgsJc';
 const HUMANS_ID = '19s6gQeFJWeVcAezkE1Lg6MJcZ3C8-h-IdWmZUDT5cHk';
@@ -496,7 +499,7 @@ function handleGetMyLocation(p) {
 //      updated" time first (cheap), and only then hashes the relevant tabs,
 //      so Activity-log writes in the Sites file don't cause false refreshes.
 // The trigger installs itself on the first type=ver call (no manual step).
-var LIVE_SCOPES = ['sites', 'humans', 'chores', 'subs'];
+var LIVE_SCOPES = ['sites', 'humans', 'chores', 'subs', 'msgs'];
 var LIVE_FILES = [
   { key: 'sites',  id: SITES_ID,  scopes: { sites: ['Sites'] } },
   { key: 'subbook', id: SUB_BOOK_ID, scopes: { subs: ['Subs', 'Sub Volunteers', 'Reschedules', 'Reschedule Options', 'Sub Availability', 'Calendar', 'Interviews', 'Interview Slots', 'Applicant Log', 'Incoming'] } },
@@ -504,6 +507,7 @@ var LIVE_FILES = [
   { key: 'chores', id: CHORES_ID, scopes: { chores: ['Chores'] } }
 ];
 var LIVE_ACTION_SCOPES = {
+  sendMessage: ['msgs'], replyMessage: ['msgs'], markMessage: ['msgs'],
   addHuman: ['humans'], addRole: ['humans'], saveRoleRow: ['humans'], addRoleRow: ['humans'], deleteRoleRow: ['humans'], deleteHuman: ['humans', 'sites'], savePosition: ['humans'],
   uploadHumanImage: ['humans'], uploadHumanDoc: ['humans'], removeHumanFile: ['humans'],
   saveComments: ['humans'], publicSmsOptIn: ['humans'], publicApply: ['humans'],
@@ -808,6 +812,12 @@ function _doPostRoute(e) {
       // ── HUMANS / ROLES ───────────────────────────────────────────────────────
       case 'addHuman': return respond(handleAddHuman(p));
       case 'addRole':  return respond(handleAddRole(p));
+
+      // ── MESSAGES (in-app only, Access Level 1-2) ─────────────────────────────
+      case 'getMessages':  return respond(handleGetMessages(p));
+      case 'sendMessage':  return respond(handleSendMessage(p));
+      case 'replyMessage': return respond(handleReplyMessage(p));
+      case 'markMessage':  return respond(handleMarkMessage(p));
 
       // ── CUSTOM FILTERS (saved name lists, Access Level 1-2) ──────────────────
       case 'getCustomFilters':   return respond(handleGetCustomFilters(p));
@@ -13175,4 +13185,146 @@ function handleDeleteCustomFilter(p) {
     return { ok: true };
   } catch (e) { return { ok: false, error: e.message }; }
   finally { lock.releaseLock(); }
+}
+
+
+// ── MESSAGES ─────────────────────────────────────────────────────────────────
+// One row per conversation. Name = subject, Response = the latest reply in plain
+// words; Replies and Read hold the full thread and who has seen it. No email is
+// ever sent: people see messages only when they open the app. Each person only
+// gets the conversations they sent or received.
+var MSG_HEADERS = ['ID', 'Name', 'To', 'From', 'Response', 'Message', 'Sent', 'Updated', 'Important', 'Replies', 'Read', 'Done By'];
+
+function _msgSheet() {
+  var ss = SpreadsheetApp.openById(MSGS_ID);
+  var first = ss.getSheets()[0];
+  return _cfTab(ss, first.getName(), MSG_HEADERS);
+}
+// email -> display name, for everyone at Access Level 1-2
+function _msgPeople() {
+  var d = humansData(), h = d.h;
+  var ei = h.indexOf('Email'), ai = h.indexOf('Access Level'), fi = h.indexOf('First Name'), li = h.indexOf('Last Name'), ni = h.indexOf('Name');
+  var out = {};
+  for (var r = 1; r < d.data.length; r++) {
+    var email = String(d.data[r][ei] || '').trim().toLowerCase();
+    var lvl = parseFloat(d.data[r][ai]);
+    if (!email || isNaN(lvl) || lvl > 2) continue;
+    var name = (String(d.data[r][fi] || '') + ' ' + String(d.data[r][li] || '')).trim() || String(d.data[r][ni] || '').trim() || email;
+    out[email] = name;
+  }
+  return out;
+}
+function _msgActor(p) {
+  var me = String(p.actor || '').trim().toLowerCase(), people = _msgPeople();
+  if (!me || !people[me]) throw new Error('Messages are for Access Level 1 and 2 only.');
+  return { email: me, people: people };
+}
+function _msgList(v) { return String(v || '').split(',').map(function(x) { return x.trim().toLowerCase(); }).filter(String); }
+function _msgJson(v, dflt) { try { return JSON.parse(String(v || '')) || dflt; } catch (e) { return dflt; } }
+function _msgIso(v) { return v instanceof Date ? v.toISOString() : String(v || ''); }
+function _msgMine(me, row) { return String(row['From']).trim().toLowerCase() === me || _msgList(row['To']).indexOf(me) !== -1; }
+function _msgOut(row) {
+  return {
+    id: String(row['ID']), subject: String(row['Name'] || ''), to: _msgList(row['To']), from: String(row['From'] || '').trim().toLowerCase(),
+    body: String(row['Message'] || ''), sent: _msgIso(row['Sent']), updated: _msgIso(row['Updated'] || row['Sent']),
+    important: String(row['Important']) === 'Yes', replies: _msgJson(row['Replies'], []),
+    read: _msgJson(row['Read'], {}), done: _msgList(row['Done By'])
+  };
+}
+function _msgWrite(sh, h, rowNum, raw, changes) {
+  var out = h.map(function(k, i) { return changes.hasOwnProperty(k) ? changes[k] : (raw ? raw[i] : ''); });
+  // typed text must never be read by Sheets as a formula
+  ['Name', 'Message', 'Response'].forEach(function(k) {
+    var i = h.indexOf(k);
+    // the leading apostrophe (hidden by Sheets) keeps "1/2" from becoming a date and "=..." a formula
+    if (i !== -1 && out[i] !== '') out[i] = "'" + String(out[i]).slice(0, 45000);
+  });
+  sh.getRange(rowNum, 1, 1, out.length).setValues([out]);
+  var saved = {};
+  h.forEach(function(k, i) { saved[k] = typeof out[i] === 'string' ? out[i].replace(/^'/, '') : out[i]; });
+  return _msgOut(saved);
+}
+function handleGetMessages(p) {
+  try {
+    var me = _msgActor(p);
+    var t = _cfRead(_msgSheet());
+    var list = t.rows.filter(function(r) { return r['ID'] && _msgMine(me.email, r); }).map(_msgOut)
+      .sort(function(a, b) { return a.updated < b.updated ? 1 : -1; }).slice(0, 200);
+    var people = Object.keys(me.people).map(function(e) { return { email: e, name: me.people[e] }; })
+      .sort(function(a, b) { return a.name.localeCompare(b.name); });
+    return { ok: true, messages: list, people: people };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleSendMessage(p) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'Busy, try again in a moment.' };
+  try {
+    var me = _msgActor(p);
+    var to = (p.to || []).map(function(x) { return String(x).trim().toLowerCase(); })
+      .filter(function(x, i, a) { return me.people[x] && x !== me.email && a.indexOf(x) === i; });
+    var subject = String(p.subject || '').trim().slice(0, 100);
+    var body = String(p.body || '').trim().slice(0, 4000);
+    if (!to.length) return { ok: false, error: 'Choose who it is for.' };
+    if (!subject && !body) return { ok: false, error: 'Write something first.' };
+    if (!subject) subject = body.split('\n')[0].slice(0, 60);
+    var sh = _msgSheet(), t = _cfRead(sh);
+    // the app supplies the ID so a retry after a dropped connection cannot send twice
+    var id = /^M[a-z0-9]{8,20}$/.test(String(p.id || '')) ? String(p.id) : 'M' + Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+    var have = t.rows.filter(function(r) { return String(r['ID']) === id; })[0];
+    if (have) return _msgMine(me.email, have) ? { ok: true, message: _msgOut(have) } : { ok: false, error: 'Please try again.' };
+    var now = new Date().toISOString(), read = {};
+    read[me.email] = now;
+    var msg = _msgWrite(sh, t.h, sh.getLastRow() + 1, null, {
+      'ID': id, 'Name': subject, 'To': to.join(','), 'From': me.email, 'Response': '', 'Message': body,
+      'Sent': now, 'Updated': now, 'Important': p.important ? 'Yes' : '', 'Replies': '[]', 'Read': JSON.stringify(read), 'Done By': ''
+    });
+    return { ok: true, message: msg };
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { lock.releaseLock(); }
+}
+// Finds a conversation this person is part of and lets fn say what to change
+function _msgChange(p, fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'Busy, try again in a moment.' };
+  try {
+    var me = _msgActor(p);
+    var sh = _msgSheet(), t = _cfRead(sh);
+    var row = t.rows.filter(function(r) { return String(r['ID']) === String(p.id || ''); })[0];
+    if (!row || !_msgMine(me.email, row)) return { ok: false, error: 'Message not found.' };
+    var changes = fn(me, row);
+    if (changes.error) return { ok: false, error: changes.error };
+    return { ok: true, message: _msgWrite(sh, t.h, row._row, row._raw, changes) };
+  } catch (e) { return { ok: false, error: e.message }; }
+  finally { lock.releaseLock(); }
+}
+function handleReplyMessage(p) {
+  return _msgChange(p, function(me, row) {
+    var text = String(p.text || '').trim().slice(0, 2000);
+    if (!text) return { error: 'Write something first.' };
+    var replies = _msgJson(row['Replies'], []), read = _msgJson(row['Read'], {}), now = new Date().toISOString();
+    var rid = String(p.replyId || '');
+    if (rid && replies.some(function(x) { return x.id === rid; })) return {};
+    replies.push({ id: rid, by: me.email, at: now, text: text, quick: !!p.quick });
+    var json = JSON.stringify(replies);
+    if (json.length > 45000) return { error: 'This conversation is full. Start a new message.' };
+    read[me.email] = now;
+    // a new reply brings the conversation back for everyone who had filed it away
+    return { 'Replies': json, 'Read': JSON.stringify(read), 'Updated': now, 'Response': me.people[me.email] + ': ' + text, 'Done By': '' };
+  });
+}
+function handleMarkMessage(p) {
+  return _msgChange(p, function(me, row) {
+    var changes = {};
+    if (p.read) {
+      var read = _msgJson(row['Read'], {});
+      read[me.email] = new Date().toISOString();
+      changes['Read'] = JSON.stringify(read);
+    }
+    if (p.done !== undefined) {
+      var done = _msgList(row['Done By']).filter(function(x) { return x !== me.email; });
+      if (p.done) done.push(me.email);
+      changes['Done By'] = done.join(',');
+    }
+    return changes;
+  });
 }

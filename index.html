@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.157 -->
+<!-- v12.158 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -613,6 +613,30 @@ details.sub-box[open] .sub-h1::after{content:' ▴'}
 .hm-hero:after{content:'\1F331';position:absolute;right:12px;bottom:-10px;font-size:92px;opacity:.15;pointer-events:none}
 .hm-hi{font-family:var(--font-d);font-size:34px;font-weight:300;font-style:italic;line-height:1.2}
 .hm-tag{margin-top:6px;font-size:14px;letter-spacing:.05em;opacity:.9}
+/* Messages (v12.158) */
+.msg-tabs{display:flex;gap:6px;padding:0 16px 10px}
+.msg-tab{flex:1;padding:10px 4px;border:1px solid var(--mist);background:var(--fog);color:var(--grove);border-radius:var(--r-sm);font-family:var(--font-b);font-size:14px;font-weight:700;cursor:pointer}
+.msg-tab.on{background:var(--grove);color:#fff;border-color:var(--grove)}
+.msg-row{display:flex;gap:10px;padding:12px 16px;border-bottom:1px solid var(--mist);background:#fff;cursor:pointer;align-items:flex-start}
+.msg-dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:0 0 10px}
+.msg-row.unread .msg-dot{background:#C0392B}
+.msg-row.unread .msg-who,.msg-row.unread .msg-sub{font-weight:800}
+.msg-main{flex:1;min-width:0}
+.msg-top{display:flex;justify-content:space-between;gap:8px;font-size:14px;color:var(--ink)}
+.msg-when{font-size:12px;color:var(--stone);white-space:nowrap}
+.msg-sub{font-size:16px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg-snip{font-size:13px;color:var(--stone);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hmMsgCard .msg-row{padding:10px 0;border-bottom:none;border-top:1px solid var(--mist)}
+.msg-bub{border:1px solid var(--mist);background:#fff;border-radius:var(--r-md);padding:10px 12px;margin:8px 36px 0 0}
+.msg-bub.me{margin:8px 0 0 36px;background:var(--fog)}
+.msg-bub .t{white-space:pre-wrap;word-break:break-word;font-size:16px;line-height:1.45}
+.msg-quick{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 8px}
+.msg-quick button{padding:9px 12px;border-radius:20px;border:1px solid var(--mist);background:#fff;font-size:14px;font-weight:700;color:var(--grove);cursor:pointer}
+.msg-in{width:100%;box-sizing:border-box;border:1px solid var(--mist);border-radius:var(--r-sm);padding:10px;font-family:var(--font-b);font-size:16px;background:#fff;color:var(--ink)}
+.msg-people{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px;max-height:180px;overflow:auto}
+.msg-people button{padding:8px 12px;border-radius:20px;border:1px solid var(--mist);background:#fff;font-size:14px;color:var(--ink);cursor:pointer}
+.msg-people button.on{background:var(--grove);color:#fff;border-color:var(--grove);font-weight:700}
+.msg-badge{position:absolute;top:-5px;right:-7px;min-width:17px;height:17px;border-radius:9px;background:#C0392B;color:#fff;font-size:11px;font-weight:800;line-height:17px;text-align:center;padding:0 3px}
 .hm-card{margin:16px 16px 0;background:#fff;border:1px solid var(--mist);border-radius:var(--r-md);padding:14px 16px}
 .hm-h{margin:0 0 10px;font-family:var(--font-b);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--grove);display:flex;justify-content:space-between;align-items:center;gap:8px}
 .hm-h a,.hm-h .hm-lnk{font-size:12px;color:#6a4c93;text-decoration:none;cursor:pointer;letter-spacing:.06em;white-space:nowrap}
@@ -1197,6 +1221,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
       <div id="notesGreeting" class="hm-hi"></div>
       <div class="hm-tag">A garden in every Los Angeles school.</div>
     </div>
+    <div class="hm-card" id="hmMsgCard" style="display:none"></div>
     <div id="homeAvail" class="home-avail" style="display:none"></div>
     <div class="hm-card" id="hmIgCard">
       <div class="hm-h"><span>📸 Latest from @enrichlagardens</span><a href="https://www.instagram.com/enrichlagardens/" target="_blank" rel="noopener">Follow →</a></div>
@@ -1231,6 +1256,16 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
     <div style="padding:0 16px 28px">
       <textarea id="notesArea" placeholder="Jot down reminders, to-dos, ideas…" oninput="onNotesInput()"></textarea>
     </div>
+  </div>
+
+  <!-- MESSAGES (Levels 1-2; opened from the Home card) -->
+  <div class="tab-pane" id="tab-messages">
+    <div class="page-header">
+      <span class="page-title">Messages</span>
+      <button type="button" class="sub-btn" onclick="msgCompose()">＋ New</button>
+    </div>
+    <div class="msg-tabs" id="msgTabs"></div>
+    <div id="msgList" style="padding-bottom:28px"></div>
   </div>
 
   <!-- SCHOOLS -->
@@ -2891,10 +2926,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.157';
+const APP_VERSION='v12.158';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-26 1:02 PM PT - Person cards show every linked school';
+const BUILD_STAMP='2026-12-26 8:30 PM PT - Messages for Levels 1-2';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4268,7 +4303,7 @@ async function handleForgotPassword(){
 function _normAccess(raw){const f=parseFloat(raw);if(f>2&&f<3)return{lvl:3,l25:true};return{lvl:parseInt(raw)||3,l25:false};}
 function _isL25(){return !!(SESSION&&SESSION.l25);}
 function startSession(email,name,accessLevel){const _n=_normAccess(accessLevel);SESSION={email,name,accessLevel:_n.lvl,l25:_n.l25,t:Date.now()};localStorage.setItem(CFG.SK,JSON.stringify(SESSION));showApp();_tryDeepLink(25);}
-function logout(){try{Object.keys(localStorage).filter(k=>k.indexOf('rr_cf_')===0).forEach(k=>localStorage.removeItem(k));}catch(e){}_cf={list:[],loaded:false,loading:null,err:'',who:''};crcf='';_cfReachId='';if(_cfE)closeCustomFilter(true);SESSION=null;localStorage.removeItem(CFG.SK);['header','searchbar','content','nav'].forEach(id=>document.getElementById(id).style.display='none');document.getElementById('authScreen').style.display='flex';goToStep('stepEmail');document.getElementById('authEmail').value='';document.getElementById('emailErr').textContent='';}
+function logout(){try{Object.keys(localStorage).filter(k=>k.indexOf('rr_cf_')===0||k.indexOf('rr_msgs_')===0).forEach(k=>localStorage.removeItem(k));}catch(e){}_cf={list:[],loaded:false,loading:null,err:'',who:''};crcf='';_cfReachId='';if(_cfE)closeCustomFilter(true);msgClose();_msg.who='';_msg.list=[];_msg.compose=null;SESSION=null;localStorage.removeItem(CFG.SK);['header','searchbar','content','nav'].forEach(id=>document.getElementById(id).style.display='none');document.getElementById('authScreen').style.display='flex';goToStep('stepEmail');document.getElementById('authEmail').value='';document.getElementById('emailErr').textContent='';}
 function _renderHomeAvail(){
   const el=document.getElementById('homeAvail');if(!el)return;
   if(!SESSION||SESSION.accessLevel<3||SESSION.l25||!DATA.sites||!DATA.sites.length){el.style.display='none';return;}
@@ -4308,6 +4343,7 @@ const HM_PROMPTS=[
 ];
 let _hmIgItems=[],_hmIgAt=0,_hmIgLoading=false,_hmFactT=null,_hmChipsDone=false;
 function _hmOnShow(){
+  try{_msgInit();_msgPaint();}catch(e){}
   try{_hmRenderNotes();}catch(e){}
   try{_hmRenderFact();}catch(e){}
   try{_hmInitShare();}catch(e){}
@@ -4417,6 +4453,7 @@ function _cabinAllowed(lvl){return Number(lvl)<=2;}
 // v12.109: Operations, Accounting (quotes) and Bulk Data (data) have no bottom-menu button of their own (the menu is swapped for the Operations menu), so they must not count as "tab missing".
 function _navTabPresent(tab){
   if(document.querySelector('.nav-btn[data-tab="'+tab+'"]'))return true;
+  if(tab==='messages')return _msgOk();
   if((tab==='operations'||tab==='quotes'||tab==='data')&&SESSION&&Number(SESSION.accessLevel)<=2)return true;
   return false;
 }
@@ -4543,8 +4580,11 @@ function showApp(){
   if(bs)bs.textContent='Built: '+BUILD_STAMP;
   if(lvl===1)_showBackendBuild();
   const flr=document.getElementById('forceLogoutRow');if(flr)flr.style.display=lvl===1?'block':'none';
+  _msgInit();
   _navRestore();
   setGreeting();
+  _msgPaint();
+  if(_msgOk())setTimeout(loadMsgs,1500); // Messages - background, never blocks startup
   loadNotes();
   loadData();
   loadAppSettings(); // load plants-on/off + broadcast message
@@ -4555,7 +4595,7 @@ function showApp(){
 
 /* ═══ API ═══ */
 // Background polls that should never pop the garden thread card
-const _BUSY_SILENT=new Set(['getMsgTemplates','publicMediaStart','publicMediaChunk','uploadPublicMedia','getInterviews','logActivity','getActivity','getAppSettings','getThreads','instagramFeed','getAiSummaries','aiSummaryStatus','getMyLocation','getCustomFilters','acctGetData','acctGetQuote']);
+const _BUSY_SILENT=new Set(['getMsgTemplates','publicMediaStart','publicMediaChunk','uploadPublicMedia','getInterviews','logActivity','getActivity','getAppSettings','getThreads','instagramFeed','getAiSummaries','aiSummaryStatus','getMyLocation','getCustomFilters','getMessages','markMessage','acctGetData','acctGetQuote']);
 async function gasPost(payload){
   const quiet=_BUSY_SILENT.has(payload&&payload.action);
   if(!quiet)rrBusyStart();
@@ -7061,6 +7101,8 @@ function _resyncOwnAccessLevel(){
   SESSION.accessLevel=fresh;SESSION.l25=_fn.l25;
   localStorage.setItem(CFG.SK,JSON.stringify(SESSION));
   buildNav(fresh);
+  if(!_msgOk())msgClose();
+  _msgPaint();if(_msgOk())loadMsgs();
   const acb=document.getElementById('addContactBar');if(acb)acb.style.display=fresh<=2?'flex':'none';
   _scApplyLevel();
   const bs=document.getElementById('buildStampLabel');if(bs)bs.style.display=fresh===1?'block':'none';
@@ -13171,7 +13213,7 @@ async function _liveCheck(){
     setSync(true);
     const stored=_liveStored(),pend=LIVE.pending;
     const known=k=>(pend&&pend.scopes.includes(k))?pend.ver[k]:(stored[k]||0);
-    const changed=['sites','chores','humans','subs'].filter(k=>(v[k]||0)!==known(k));
+    const changed=['sites','chores','humans','subs','msgs'].filter(k=>(v[k]||0)!==known(k));
     if(!changed.length)return;
 
     // Subs have their own loader/cache — just reload if the tab has been used.
@@ -13179,7 +13221,11 @@ async function _liveCheck(){
       _liveAdopt(v,['subs']);
       if(typeof _SUB!=='undefined'&&_SUB.loaded&&!_liveUserBusy())loadSubs(true);
     }
-    const need=changed.filter(k=>k!=='subs');
+    if(changed.includes('msgs')){
+      _liveAdopt(v,['msgs']);
+      if(_msgOk())loadMsgs();
+    }
+    const need=changed.filter(k=>k!=='subs'&&k!=='msgs');
     if(!need.length)return;
 
     const got={scopes:need,ver:v};
@@ -13293,6 +13339,215 @@ function _liveSchedule(){
   setInterval(_liveApply,2000);
   _liveSchedule();
 })();
+
+/* ═══ MESSAGES (v12.158) — in-app notes between Levels 1-2, no email ═══
+   Painted at once from the last copy kept on this device, then refreshed in the
+   background. Live sync ("msgs") brings new ones in while the app is open. */
+const MSG_QUICK=['👍 Got it','✔️ Taken care of','👀 Looking into it','⏳ Will do soon','📞 Let’s talk'];
+let _msg={who:'',list:[],people:[],loaded:false,loading:null,again:false,err:'',tab:'inbox',open:'',drafts:{},compose:null,toasted:false,busy:false};
+function _msgOk(){return !!(SESSION&&SESSION.accessLevel<=2);}
+function _msgMe(){return String(SESSION&&SESSION.email||'').toLowerCase();}
+function _msgCK(){return 'rr_msgs_'+_msgMe();}
+function _msgInit(){
+  if(!_msgOk())return;
+  if(_msg.who!==_msgMe()){
+    _msg={who:_msgMe(),list:[],people:[],loaded:false,loading:null,again:false,err:'',tab:'inbox',open:'',drafts:{},compose:null,toasted:false,busy:false};
+    try{const c=JSON.parse(localStorage.getItem(_msgCK())||'null');if(c){_msg.list=c.list||[];_msg.people=c.people||[];_msg.loaded=true;}}catch(e){}
+  }
+}
+function _msgStore(){try{localStorage.setItem(_msgCK(),JSON.stringify({list:_msg.list,people:_msg.people}));}catch(e){}}
+function loadMsgs(){
+  if(!_msgOk()||!CFG.URL){_msgPaint();return Promise.resolve();}
+  _msgInit();
+  if(_msg.loading){_msg.again=true;return _msg.loading;}
+  const who=_msg.who;
+  _msg.loading=gasPost({action:'getMessages',actor:who}).then(r=>{
+    if(_msg.who!==who||_msgMe()!==who)return;
+    if(r&&r.ok){_msg.list=r.messages||[];_msg.people=r.people||[];_msg.loaded=true;_msg.err='';_msgStore();}
+    else _msg.err=(r&&r.error)||'Could not load messages.';
+  }).catch(()=>{if(_msg.who===who)_msg.err='No connection - showing what was saved on this device.';})
+  .finally(()=>{
+    if(_msg.who!==who)return;
+    _msg.loading=null;_msgPaint();
+    const n=_msgUnreadCount();
+    if(n&&!_msg.toasted){_msg.toasted=true;showToast('✉️ '+n+' new message'+(n>1?'s':'')+' - see Home');}
+    if(_msg.again){_msg.again=false;loadMsgs();}
+  });
+  return _msg.loading;
+}
+function _msgName(e){
+  e=String(e||'').toLowerCase();if(e===_msgMe())return 'You';
+  const p=_msg.people.find(x=>x.email===e);if(p)return p.name;
+  const h=gh(e);return h?fullName(h):e;
+}
+function _msgUnread(m){
+  const me=_msgMe(),seen=(m.read&&m.read[me])||'';
+  if(m.from!==me&&!seen)return true;
+  return (m.replies||[]).some(r=>r.by!==me&&r.at>seen);
+}
+function _msgUnreadCount(){return _msg.list.filter(_msgUnread).length;}
+function _msgIn(m,tab){
+  const me=_msgMe(),done=(m.done||[]).indexOf(me)>=0;
+  if(tab==='done')return done;
+  if(done)return false;
+  if(tab==='sent')return m.from===me;
+  return m.from!==me||(m.replies||[]).some(r=>r.by!==me);
+}
+function _msgWhen(iso){
+  const d=new Date(iso);if(isNaN(d))return '';
+  const t=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  if(d.toDateString()===new Date().toDateString())return t;
+  return d.toLocaleDateString([], {month:'short',day:'numeric'})+', '+t;
+}
+function _msgRow(m){
+  const me=_msgMe(),last=(m.replies||[])[m.replies.length-1];
+  const who=m.from===me?'To '+m.to.map(_msgName).join(', '):_msgName(m.from);
+  const snip=last?_msgName(last.by)+': '+last.text:m.body;
+  return '<div class="msg-row'+(_msgUnread(m)?' unread':'')+'" data-id="'+ea(m.id)+'" onclick="msgOpen(this.dataset.id)"><span class="msg-dot"></span><div class="msg-main">'+
+    '<div class="msg-top"><span class="msg-who">'+escHtml(who)+'</span><span class="msg-when">'+escHtml(_msgWhen(m.updated))+'</span></div>'+
+    '<div class="msg-sub">'+(m.important?'❗ ':'')+escHtml(m.subject)+'</div>'+
+    '<div class="msg-snip">'+escHtml(snip)+'</div></div></div>';
+}
+function _msgPaint(){_msgPaintBadge();_msgPaintHome();_msgPaintList();_msgPaintThread();}
+function _msgPaintBadge(){
+  const b=document.getElementById('rrHomeBtn');if(!b)return;
+  const n=_msgOk()?_msgUnreadCount():0;
+  let s=b.querySelector('.msg-badge');
+  if(!n){if(s)s.remove();return;}
+  if(!s){b.style.position='relative';s=document.createElement('span');s.className='msg-badge';b.appendChild(s);}
+  s.textContent=n>9?'9+':n;
+}
+function _msgPaintHome(){
+  const el=document.getElementById('hmMsgCard');if(!el)return;
+  if(!_msgOk()){el.style.display='none';return;}
+  const n=_msgUnreadCount();
+  const show=_msg.list.filter(m=>_msgIn(m,'inbox')).sort((a,b)=>(_msgUnread(b)-_msgUnread(a))||(a.updated<b.updated?1:-1)).slice(0,3);
+  el.innerHTML='<div class="hm-h"><span>✉️ Messages'+(n?' · '+n+' new':'')+'</span><span class="hm-lnk" onclick="switchTab(\'messages\')">Open all →</span></div>'+
+    (show.length?show.map(_msgRow).join(''):'<div class="hm-sub">'+(_msg.loaded?'Nothing waiting for you.':(_msg.err?escHtml(_msg.err):'Checking…'))+'</div>')+
+    '<button type="button" class="sub-btn" style="margin-top:10px" onclick="msgCompose()">✏️ New message</button>';
+  el.style.display='block';
+}
+function msgTab(t){_msg.tab=t;_msgPaintList();}
+function _msgPaintList(){
+  const el=document.getElementById('msgList'),tabs=document.getElementById('msgTabs');
+  if(!el||!tabs||!_msgOk())return;
+  tabs.innerHTML=[['inbox','Inbox'],['sent','Sent'],['done','Done']].map(t=>{
+    const n=t[0]==='inbox'?_msg.list.filter(m=>_msgIn(m,'inbox')&&_msgUnread(m)).length:0;
+    return '<button type="button" class="msg-tab'+(_msg.tab===t[0]?' on':'')+'" onclick="msgTab(\''+t[0]+'\')">'+t[1]+(n?' ('+n+')':'')+'</button>';
+  }).join('');
+  const list=_msg.list.filter(m=>_msgIn(m,_msg.tab));
+  el.innerHTML=(_msg.err?'<div class="sub-meta" style="padding:0 16px 8px">'+escHtml(_msg.err)+'</div>':'')+
+    (list.length?list.map(_msgRow).join(''):'<div class="sub-empty">'+(_msg.loaded?'Nothing here.':(_msg.err?'':'Loading…'))+'</div>');
+}
+function _msgOverlay(html){
+  let ov=document.getElementById('msgSheet');
+  if(!ov){ov=document.createElement('div');ov.className='sub-ov';ov.id='msgSheet';ov.onclick=e=>{if(e.target===ov)msgClose();};document.body.appendChild(ov);}
+  let sh=ov.firstChild;
+  if(!sh){sh=document.createElement('div');sh.className='sub-sheet';ov.appendChild(sh);}
+  sh.innerHTML=html;return sh;
+}
+function msgClose(){
+  _msg.open='';
+  const ov=document.getElementById('msgSheet');if(ov)ov.remove();
+}
+function _msgMerge(m){
+  const i=_msg.list.findIndex(x=>x.id===m.id);
+  if(i>=0)_msg.list[i]=m;else _msg.list.unshift(m);
+  _msg.list.sort((a,b)=>a.updated<b.updated?1:-1);_msgStore();
+}
+async function _msgPost(payload){
+  payload.actor=_msgMe();
+  let r=null;
+  try{r=await gasPost(payload);}catch(e){r={ok:false,error:'No connection - please try again.'};}
+  if(r&&r.ok&&r.message&&payload.actor===_msgMe())_msgMerge(r.message);
+  else if(!r||!r.ok)showToast((r&&r.error)||'Could not save - please try again.');
+  return r||{ok:false};
+}
+function _msgMarkRead(m){
+  if(!_msgUnread(m))return;
+  const me=_msgMe(),last=(m.replies||[]).reduce((t,r)=>r.at>t?r.at:t,new Date().toISOString());
+  m.read=m.read||{};m.read[me]=last;_msgStore();
+  _msgPost({action:'markMessage',id:m.id,read:true});
+}
+function msgOpen(id){
+  const m=_msg.list.find(x=>x.id===id);if(!m)return;
+  _msg.open=id;_msg.compose=null;
+  _msgMarkRead(m);_msgPaint();
+}
+function _msgPaintThread(){
+  if(!_msg.open)return;
+  const m=_msg.list.find(x=>x.id===_msg.open);if(!m){msgClose();return;}
+  if(!document.hidden&&_msgUnread(m))_msgMarkRead(m);
+  const me=_msgMe(),done=(m.done||[]).indexOf(me)>=0;
+  const bub=(by,at,text)=>'<div class="msg-bub'+(by===me?' me':'')+'"><div class="msg-top"><b>'+escHtml(_msgName(by))+'</b><span class="msg-when">'+escHtml(_msgWhen(at))+'</span></div><div class="t">'+escHtml(text)+'</div></div>';
+  const lastAt=(m.replies||[]).reduce((t,r)=>r.at>t?r.at:t,m.sent);
+  const lastBy=m.replies.length?m.replies[m.replies.length-1].by:m.from;
+  const seen=lastBy===me?[m.from].concat(m.to).filter(e=>e!==me&&m.read&&m.read[e]>=lastAt):[];
+  const old=document.getElementById('msgReply'),focus=old&&document.activeElement===old,at=focus?old.selectionStart:0;
+  _msgOverlay('<h3>'+(m.important?'❗ ':'')+escHtml(m.subject)+'</h3>'+
+    '<div class="sub-meta" style="margin:-6px 0 4px">'+escHtml(_msgName(m.from))+' to '+escHtml(m.to.map(_msgName).join(', '))+'</div>'+
+    bub(m.from,m.sent,m.body||m.subject)+(m.replies||[]).map(r=>bub(r.by,r.at,r.text)).join('')+
+    (lastBy===me?'<div class="sub-meta" style="text-align:right">'+(seen.length?'✓ Seen by '+escHtml(seen.map(_msgName).join(', ')):'Not opened yet')+'</div>':'')+
+    '<div class="msg-quick">'+MSG_QUICK.map((q,i)=>'<button type="button" onclick="msgQuick('+i+')">'+escHtml(q)+'</button>').join('')+'</div>'+
+    '<textarea class="msg-in" id="msgReply" rows="3" placeholder="Or write a note…" oninput="_msg.drafts[_msg.open]=this.value">'+escHtml(_msg.drafts[m.id]||'')+'</textarea>'+
+    '<div class="sub-actions" style="justify-content:space-between"><button type="button" class="sub-btn alt" onclick="msgDone('+(done?'false':'true')+')">'+(done?'↩ Back to Inbox':'📁 Move to Done')+'</button>'+
+    '<span style="display:flex;gap:8px"><button type="button" class="sub-btn alt" onclick="msgClose()">Close</button><button type="button" class="sub-btn" onclick="msgSendNote()">Send note</button></span></div>');
+  if(focus){const t=document.getElementById('msgReply');t.focus();t.setSelectionRange(at,at);}
+}
+async function _msgReply(text,quick){
+  const id=_msg.open;if(!id||_msg.busy)return false;
+  _msg.busy=true;
+  const r=await _msgPost({action:'replyMessage',id,text,quick,replyId:'R'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)});
+  _msg.busy=false;
+  if(r.ok){if(!quick)delete _msg.drafts[id];showToast('Sent');_msgPaint();}
+  return r.ok;
+}
+function msgQuick(i){_msgReply(MSG_QUICK[i],true);}
+function msgSendNote(){
+  const t=(_msg.drafts[_msg.open]||'').trim();
+  if(!t){showToast('Write a note first.');return;}
+  _msgReply(t,false);
+}
+async function msgDone(v){
+  const id=_msg.open;if(!id)return;
+  const r=await _msgPost({action:'markMessage',id,done:v,read:true});
+  if(r.ok){msgClose();_msgPaint();showToast(v?'Moved to Done':'Back in Inbox');}
+}
+function msgCompose(){
+  if(!_msgOk())return;
+  _msgInit();
+  _msg.open='';
+  _msg.compose=_msg.compose||{id:'M'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),to:[],subject:'',body:'',important:false};
+  _msgPaintCompose();
+  if(!_msg.people.length)loadMsgs().then(()=>{if(_msg.compose&&document.getElementById('msgSubject'))_msgPaintCompose();});
+}
+function _msgPaintCompose(){
+  const c=_msg.compose;if(!c)return;
+  const people=_msg.people.filter(p=>p.email!==_msgMe());
+  _msgOverlay('<h3>New message</h3><div class="sub-meta" style="margin:-6px 0 4px">To - tap one or more</div>'+
+    '<div class="msg-people">'+(people.length?people.map(p=>'<button type="button" data-e="'+ea(p.email)+'" class="'+(c.to.indexOf(p.email)>=0?'on':'')+'" onclick="msgPick(this)">'+escHtml(p.name)+'</button>').join(''):'<span class="sub-meta">'+escHtml(_msg.err||'Loading names…')+'</span>')+'</div>'+
+    '<input class="msg-in" id="msgSubject" maxlength="100" placeholder="Heading" value="'+ea(escHtml(c.subject))+'" oninput="_msg.compose.subject=this.value">'+
+    '<textarea class="msg-in" id="msgBody" rows="5" style="margin-top:8px" placeholder="Message" oninput="_msg.compose.body=this.value">'+escHtml(c.body)+'</textarea>'+
+    '<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:15px"><input type="checkbox" '+(c.important?'checked':'')+' onchange="_msg.compose.important=this.checked"> ❗ Important</label>'+
+    '<div class="sub-actions" style="justify-content:flex-end"><button type="button" class="sub-btn alt" onclick="msgClose()">Close</button><button type="button" class="sub-btn" id="msgSendBtn" onclick="msgSend()">Send</button></div>');
+}
+function msgPick(b){
+  const c=_msg.compose;if(!c)return;
+  const e=b.dataset.e,i=c.to.indexOf(e);
+  if(i>=0)c.to.splice(i,1);else c.to.push(e);
+  b.classList.toggle('on',i<0);
+}
+async function msgSend(){
+  const c=_msg.compose;if(!c||_msg.busy)return;
+  if(!c.to.length){showToast('Choose who it is for.');return;}
+  if(!c.subject.trim()&&!c.body.trim()){showToast('Write something first.');return;}
+  _msg.busy=true;
+  const btn=document.getElementById('msgSendBtn');if(btn){btn.disabled=true;btn.textContent='Sending…';}
+  const r=await _msgPost({action:'sendMessage',id:c.id,to:c.to,subject:c.subject,body:c.body,important:c.important});
+  _msg.busy=false;
+  if(r.ok){_msg.compose=null;msgClose();_msgPaint();showToast('Sent - they will see it in the app');}
+  else if(btn){btn.disabled=false;btn.textContent='Send';}
+}
 
 /* ═══ TABS ═══ */
 
@@ -16441,6 +16696,7 @@ function _navHome(){
 window.addEventListener('popstate',()=>{
   if(window._rrVideoSkipPop){window._rrVideoSkipPop=false;return;}
   if(window._rrVideoOpen){window._rrVideoClosingByBack=true;closeVideoPlayer();window._rrVideoClosingByBack=false;return;}
+  if(document.getElementById('msgSheet')){msgClose();try{history.pushState({rrNav:true,tab:_activeTab},'','');}catch(e){}return;}
   if(_cfE){closeCustomFilter();try{history.pushState({rrNav:true,tab:_activeTab},'','');}catch(e){}return;}
   const overlay=document.getElementById('detail-overlay');
   if(overlay&&overlay.classList.contains('open')){
@@ -16489,6 +16745,7 @@ function switchTab(tab,initMapFlag=false){
   if(tab==='operations'&&SESSION&&SESSION.accessLevel>=3)tab='schools';
   if(tab==='cabin'&&SESSION&&SESSION.accessLevel>=3)tab='schools';
   if(SESSION&&SESSION.l25&&!['home','schools','map','chores','notes'].includes(tab))tab='schools';
+  if(tab==='messages'&&!_msgOk())tab='home';
   const ct=document.getElementById("content");if(ct)ct.scrollTop=0;
   if(tab!=='operations')_exitSmartMapFullscreen();
   if(tab!=='map')_exitMapFullscreen();
@@ -16501,7 +16758,7 @@ function switchTab(tab,initMapFlag=false){
   if(!document.querySelector('.nav-btn[data-tab="'+tab+'"]')&&(tab==='quotes'||tab==='data')){const _nbo=document.getElementById('nav_operations');if(_nbo)_nbo.classList.add('active');}
   if(tab==='quotes'||tab==='data')_opsTreePaint();
   document.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
-  document.getElementById('searchbar').style.display=(tab==='home'||tab==='notes'||tab==='reach'||tab==='threads'||tab==='projects'||tab==='quotes'||tab==='cabin')?'none':'block';
+  document.getElementById('searchbar').style.display=(tab==='home'||tab==='notes'||tab==='reach'||tab==='threads'||tab==='projects'||tab==='quotes'||tab==='cabin'||tab==='messages')?'none':'block';
   if(tab==='map'||initMapFlag){
     setTimeout(()=>{
       initMap();if(_leafletMap)_leafletMap.invalidateSize();updateMapFilterCounts();
@@ -16532,6 +16789,7 @@ function switchTab(tab,initMapFlag=false){
     if(_db)_db.style.display=(SESSION&&SESSION.accessLevel===1)?'':'none';
   }
   if(tab==='home')_hmOnShow();
+  if(tab==='messages'){_msgInit();_msgPaint();loadMsgs();}
   if(tab==='notes'){const ta=document.getElementById('notesArea');if(ta)setTimeout(()=>ta.focus(),80);}
   // Render this tab if it has pending data changes
   if(_tabDirty[tab])_renderDirtyTab(tab);
