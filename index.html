@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.161 -->
+<!-- v12.162 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1343,7 +1343,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
       </div>
     </div>
     <div class="page-header"><span class="page-title">Schools</span><span class="page-count" id="schoolCount"></span></div>
-    <div id="schoolAddBar" style="display:none;padding:0 16px 8px"><button class="settings-btn" style="width:100%;margin:0" onclick="showAddNewSiteModal()">➕ Add New School</button></div>
+    <div id="schoolAddBar" style="display:none;padding:0 16px 8px"><button class="settings-btn" style="width:100%;margin:0" onclick="showAddNewSiteModal()">➕ Add New School</button><button type="button" class="settings-btn" id="l3ViewBtn" style="width:100%;margin:8px 0 0;background:var(--fog);color:var(--ink);border:1px solid var(--mist)" onclick="toggleL3View()">👁 What Level 3 sees: Available and Future</button></div>
     <div class="card-list" id="schoolList"><div class="spinner"></div></div>
   </div>
 
@@ -2927,10 +2927,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.161';
+const APP_VERSION='v12.162';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-28 9:30 AM PT - Litterae rules for Level 3';
+const BUILD_STAMP='2026-12-28 9:55 AM PT - See and adjust what Level 3 sees';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -8842,6 +8842,8 @@ function renderSchools(){
   const sortedSites=sitesWithDist.map(x=>x.s);
   window._fsDistMap=Object.fromEntries(sitesWithDist.map(({s,distM})=>[sf(s,'Name','name'),distM]));
   window._fs=sortedSites;
+  const lv=document.getElementById('l3ViewBtn');
+  if(lv){lv.textContent=_scL3View?'✕ Back to all schools':'👁 What Level 3 sees: Available and Future';lv.dataset.aliason=_scL3View?'1':'0';}
   document.getElementById('schoolCount').textContent=sites.length+' sites';
   _scApplyLevel();
   _updateSchoolDDLabels();
@@ -8856,23 +8858,24 @@ function renderSchools(){
     _renderL3SchoolSections(listEl,sortedSites,cardFn);
     return;
   }
+  if(_scL3View&&SESSION&&SESSION.accessLevel<=2){_renderL3Preview(listEl);return;}
   listEl.classList.toggle('pictures-grid',csResultsMode==='pictures');
   if(!sortedSites.length){listEl.innerHTML=empty('—','No results','Try a different search or filter.');return;}
   _renderSchoolBatch(sortedSites,0,40,cardFn);
 }
-function _l3AvailCardHtml(s,i,future){
+function _l3AvailCardHtml(s,i,future,admin){
   const name=sf(s,'Name','name'),key=sf(s,'Key','key')||'';
   const city=sf(s,'City','city')||'';
   const days=[sf(s,'Ranger Day Of Week 1','RangerDayOfWeek1'),sf(s,'Ranger Day Of Week 2','RangerDayOfWeek2'),sf(s,'Ranger Day Of Week 3','RangerDayOfWeek3')].filter(Boolean).join(', ');
-  return `<div class="school-card" data-sitekey="${ea(key)}" onclick="showSchoolBasicByKey(this.dataset.sitekey,true)">
+  return `<div class="school-card" data-sitekey="${ea(key)}" onclick="${admin?'showSchoolDetailByKey(this.dataset.sitekey)':'showSchoolBasicByKey(this.dataset.sitekey,true)'}">
     <div class="school-info">
       <div class="school-name-row"><span class="school-name">${escHtml(name)}</span></div>
       ${city?`<div style="font-size:12px;color:var(--stone);margin-top:2px">${escHtml(city)}</div>`:''}
-      ${_summaryLineHtml(s)}
+      ${_summaryLineHtml(s)}${admin&&!_siteSummary(s)?'<div style="font-size:13px;color:#a3332b;margin-top:6px">No note yet</div>':''}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
         <span style="font-size:13px;font-weight:600;color:var(--amber)">${future===true?'Future school: needs a Ranger':'Needs a Ranger'}</span>
         ${days?`<span class="chore-pill" style="background:var(--mist);color:var(--stone)">📅 ${escHtml(days)}</span>`:''}
-        ${_l3MasterRangers().length?`<a class="dcta" style="flex:0 0 auto;min-width:0;padding:6px 12px;font-size:13px" href="javascript:void(0)" data-n="${ea(name)}" onclick="event.stopPropagation();openL3Reach(this.dataset.n)">✉ Ask about this school</a>`:''}
+        ${admin?`<button type="button" class="dcta" style="flex:0 0 auto;min-width:0;padding:6px 12px;font-size:13px" data-k="${ea(key)}" onclick="event.stopPropagation();l3Adjust(this.dataset.k)">✎ Adjust</button>`:_l3MasterRangers().length?`<a class="dcta" style="flex:0 0 auto;min-width:0;padding:6px 12px;font-size:13px" href="javascript:void(0)" data-n="${ea(name)}" onclick="event.stopPropagation();openL3Reach(this.dataset.n)">✉ Ask about this school</a>`:''}
       </div>
     </div>
   </div>`;
@@ -8901,6 +8904,48 @@ function _renderL3SchoolSections(listEl,sortedSites,cardFn){
   if(futureSites.length)html+=section('🌅 Future Schools','#c77d0a',futureSites,(x,i)=>_l3AvailCardHtml(x,i,true));
   listEl.innerHTML=html;
   _initLazyImages();
+}
+// Levels 1-2: the Available and Future lists exactly as Level 3 gets them, with Adjust (v12.162)
+let _scL3View=false;
+function toggleL3View(){_scL3View=!_scL3View;renderSchools();_actaPaintAll();}
+function _renderL3Preview(listEl){
+  if(_schoolListObs){_schoolListObs.disconnect();_schoolListObs=null;}
+  listEl.classList.remove('pictures-grid');
+  const qq=(sq||'').toLowerCase();
+  const pick=arr=>arr.filter(s=>!qq||(sf(s,'Name','name')+(sf(s,'District','district')||'')+(sf(s,'City','city')||'')).toLowerCase().includes(qq))
+    .sort((a,b)=>String(sf(a,'Name','name')).localeCompare(String(sf(b,'Name','name'))));
+  const avail=pick(_l3AvailableSites(true)),fut=pick(_l3FutureSites());
+  const section=(title,color,arr,isFut)=>`<div class="l3-sec-head" style="border-left-color:${color}"><span>${title}</span><span class="l3-sec-count">${arr.length}</span></div>
+    <div class="l3-sec-list">${arr.length?arr.map((s,i)=>_l3AvailCardHtml(s,i,isFut,true)).join(''):'<div class="l3-sec-empty">None right now</div>'}</div>`;
+  document.getElementById('schoolCount').textContent=(avail.length+fut.length)+' sites';
+  listEl.innerHTML='<div style="grid-column:1/-1;font-size:14px;color:var(--stone);padding:4px 16px 8px">This is what Level 3 sees. Tap <b>Adjust</b> to change a note. The Sort and Filter boxes do not apply here.</div>'+
+    section('🔎 Available Schools','#6a4c93',avail,false)+section('🌅 Future Schools','#c77d0a',fut,true);
+}
+function l3AdjustClose(){const o=document.getElementById('l3Adj');if(o)o.remove();}
+function l3Adjust(key){
+  const s=_siteByKeyLoose(key);if(!s||!SESSION||SESSION.accessLevel>2)return;
+  l3AdjustClose();
+  const o=document.createElement('div');o.className='sub-ov';o.id='l3Adj';
+  const t=_siteSummary(s),v=_siteVacancy(s);
+  o.innerHTML='<div class="sub-sheet"><h3>'+escHtml(sf(s,'Name','name'))+'</h3>'+
+    '<div class="edit-label">Note (everyone can read it, so nothing sensitive)</div>'+
+    '<textarea class="msg-in" id="l3AdjNote" rows="5" maxlength="400">'+escHtml(t)+'</textarea>'+
+    '<div class="edit-label" style="margin-top:10px">Potential Ranger Vacancy (has a Ranger now, will need a new one)</div>'+
+    '<select class="msg-in" id="l3AdjVac"><option value="No"'+(v?'':' selected')+'>No</option><option value="Yes"'+(v?' selected':'')+'>Yes</option></select>'+
+    '<div class="sub-actions" style="justify-content:space-between;margin-top:12px"><button type="button" class="sub-btn alt" data-k="'+ea(key)+'" onclick="l3AdjustClose();showSchoolDetailByKey(this.dataset.k)">Open school</button>'+
+    '<span style="display:flex;gap:8px"><button type="button" class="sub-btn alt" onclick="l3AdjustClose()">Cancel</button><button type="button" class="sub-btn" id="l3AdjSave" data-k="'+ea(key)+'" onclick="l3AdjustSave(this)">Save</button></span></div></div>';
+  document.body.appendChild(o);
+}
+async function l3AdjustSave(btn){
+  const s=_siteByKeyLoose(btn.dataset.k);if(!s)return;
+  const note=document.getElementById('l3AdjNote').value.trim().slice(0,400),vac=document.getElementById('l3AdjVac').value;
+  const updates={};
+  if(note!==_siteSummary(s))updates[SUMMARY_COL]=note;
+  if((vac==='Yes')!==_siteVacancy(s))updates['Potential Ranger Vacancy']=vac;
+  if(!Object.keys(updates).length){l3AdjustClose();return;}
+  btn.disabled=true;btn.textContent='Saving…';
+  try{await saveToSheet('Sites',sf(s,'Key','key'),updates);l3AdjustClose();renderSchools();showToast('✓ Saved');}
+  catch(e){btn.disabled=false;btn.textContent='Save';showToast('⚠ Not saved - '+(e.message||'please try again'));}
 }
 function setSchoolResultsMode(v){
   if(v!==csResultsMode){
@@ -10164,11 +10209,10 @@ const SUMMARY_COL='Summary for all levels';
 function _siteSummary(s){return String(sf(s,SUMMARY_COL,'Summary')||'').trim();}
 function _summaryLineHtml(s){const t=_siteSummary(s);return t?`<div style="font-size:14px;color:var(--stone);line-height:1.5;margin-top:6px">${escHtml(t)}</div>`:'';}
 function _siteVacancy(s){return ['yes','y','true'].includes(String(sf(s,'Potential Ranger Vacancy','PotentialRangerVacancy')||'').trim().toLowerCase());}
-function _l3AvailableSites(){
+function _l3AvailableSites(asViewer){
   const fut=new Set(_l3FutureSites().map(x=>sf(x,'Key','key')));
   return DATA.sites.filter(s=>{
-    const r=_mySiteRoles(s);
-    if(r.ranger||r.gk)return false;
+    if(!asViewer){const r=_mySiteRoles(s);if(r.ranger||r.gk)return false;}
     if(fut.has(sf(s,'Key','key')))return false; // shown under Future Schools instead
     if(_siteVacancy(s))return true;
     const t=(sf(s,'Type','type')||'').trim();
