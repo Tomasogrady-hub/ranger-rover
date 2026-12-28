@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.159 -->
+<!-- v12.160 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2927,10 +2927,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.159';
+const APP_VERSION='v12.160';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-28 9:05 AM PT - Placeholder emails and Litterae';
+const BUILD_STAMP='2026-12-28 9:20 AM PT - Litterae shows Master Rangers first';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -13454,7 +13454,7 @@ function _msgWhen(iso){
 }
 function _msgRow(m){
   const me=_msgMe(),last=(m.replies||[])[m.replies.length-1];
-  const who=m.from===me?'To '+m.to.map(_msgName).join(', '):_msgName(m.from);
+  const who=m.from===me?'To '+_msgNames(m.to):_msgName(m.from);
   const snip=last?_msgName(last.by)+': '+last.text:m.body;
   return '<div class="msg-row'+(_msgUnread(m)?' unread':'')+'" data-id="'+ea(m.id)+'" onclick="msgOpen(this.dataset.id)"><span class="msg-dot"></span><div class="msg-main">'+
     '<div class="msg-top"><span class="msg-who">'+escHtml(who)+'</span><span class="msg-when">'+escHtml(_msgWhen(m.updated))+'</span></div>'+
@@ -13538,9 +13538,9 @@ function _msgPaintThread(){
   const seen=lastBy===me?[m.from].concat(m.to).filter(e=>e!==me&&m.read&&m.read[e]>=lastAt):[];
   const old=document.getElementById('msgReply'),focus=old&&document.activeElement===old,at=focus?old.selectionStart:0;
   _msgOverlay('<h3>'+(m.important?'❗ ':'')+escHtml(m.subject)+'</h3>'+
-    '<div class="sub-meta" style="margin:-6px 0 4px">'+escHtml(_msgName(m.from))+' to '+escHtml(m.to.map(_msgName).join(', '))+'</div>'+
+    '<div class="sub-meta" style="margin:-6px 0 4px">'+escHtml(_msgName(m.from))+' to '+escHtml(_msgNames(m.to))+'</div>'+
     bub(m.from,m.sent,m.body||m.subject)+(m.replies||[]).map(r=>bub(r.by,r.at,r.text)).join('')+
-    (lastBy===me?'<div class="sub-meta" style="text-align:right">'+(seen.length?'✓ Seen by '+escHtml(seen.map(_msgName).join(', ')):'Not opened yet')+'</div>':'')+
+    (lastBy===me?'<div class="sub-meta" style="text-align:right">'+(seen.length?'✓ Seen by '+escHtml(_msgNames(seen)):'Not opened yet')+'</div>':'')+
     '<div id="msgTask" style="margin:8px 0"><button type="button" class="sub-btn alt" onclick="msgTaskMenu()">✓ Make a task</button></div>'+
     '<div class="msg-quick">'+MSG_QUICK.map((q,i)=>'<button type="button" onclick="msgQuick('+i+')">'+escHtml(q)+'</button>').join('')+'</div>'+
     '<textarea class="msg-in" id="msgReply" rows="3" placeholder="Or write a note…" oninput="_msg.drafts[_msg.open]=this.value">'+escHtml(_msg.drafts[m.id]||'')+'</textarea>'+
@@ -13611,28 +13611,64 @@ function msgCompose(){
   _msgPaintCompose();
   if(!_msg.people.length)loadMsgs().then(()=>{if(_msg.compose&&document.getElementById('msgSubject'))_msgPaintCompose();});
 }
+function _msgIsMaster(e){const x=gh(e);return !!x&&humanRoleCats(x).includes('master_ranger');}
+function _msgNames(list){return list.length>6?list.slice(0,5).map(_msgName).join(', ')+' and '+(list.length-5)+' others':list.map(_msgName).join(', ');}
+// New Litterae opens showing Master Rangers only; everyone else is one tap away (v12.160)
 function _msgPaintCompose(){
   const c=_msg.compose;if(!c)return;
   const people=_msg.people.filter(p=>p.email!==_msgMe());
-  _msgOverlay('<h3>New Litterae</h3><div class="sub-meta" style="margin:-6px 0 4px">To - tap one or more</div>'+
-    (people.length>8?'<input class="msg-in" type="search" placeholder="Find a name" oninput="msgFind(this.value)">':'')+
-    '<div class="msg-people">'+(people.length?people.map(p=>'<button type="button" data-e="'+ea(p.email)+'" class="'+(c.to.indexOf(p.email)>=0?'on':'')+'" onclick="msgPick(this)">'+escHtml(p.name)+'</button>').join(''):'<span class="sub-meta">'+escHtml(_msg.err||'Loading names…')+'</span>')+'</div>'+
-    '<input class="msg-in" id="msgSubject" maxlength="100" placeholder="Heading" value="'+ea(escHtml(c.subject))+'" oninput="_msg.compose.subject=this.value">'+
+  const masters=people.filter(p=>_msgIsMaster(p.email)),others=people.filter(p=>!_msgIsMaster(p.email));
+  const chip=(p,m)=>'<button type="button" data-e="'+ea(p.email)+'" data-m="'+(m?1:0)+'" class="'+(c.to.indexOf(p.email)>=0?'on':'')+'" onclick="msgPick(this)">'+escHtml(p.name)+'</button>';
+  const small='type="button" class="sub-btn alt" style="padding:7px 10px;font-size:12px"';
+  _msgOverlay('<h3>New Litterae</h3><div class="sub-meta" style="margin:-6px 0 4px">To - tap one or more <b id="msgCount"></b></div>'+
+    (people.length?'<input class="msg-in" type="search" id="msgFindBox" placeholder="Find anyone by name" value="'+ea(escHtml(c.q||''))+'" oninput="msgFind(this.value)">'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+
+      (masters.length?'<button '+small+' onclick="msgSelect(\'masters\')">All Master Rangers</button>':'')+
+      '<button '+small+' onclick="msgSelect(\'all\')">Everyone ('+people.length+')</button>'+
+      '<button '+small+' onclick="msgSelect(\'none\')">Clear</button></div>':'')+
+    '<div class="msg-people">'+(people.length?masters.map(p=>chip(p,true)).join('')+others.map(p=>chip(p,false)).join(''):'<span class="sub-meta">'+escHtml(_msg.err||'Loading names…')+'</span>')+'</div>'+
+    (masters.length&&others.length?'<button '+small+' id="msgMore" onclick="msgMore()"></button>':'')+
+    '<input class="msg-in" id="msgSubject" maxlength="100" placeholder="Heading" style="margin-top:8px" value="'+ea(escHtml(c.subject))+'" oninput="_msg.compose.subject=this.value">'+
     '<textarea class="msg-in" id="msgBody" rows="5" style="margin-top:8px" placeholder="Message" oninput="_msg.compose.body=this.value">'+escHtml(c.body)+'</textarea>'+
     '<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:15px"><input type="checkbox" '+(c.important?'checked':'')+' onchange="_msg.compose.important=this.checked"> ❗ Important</label>'+
     '<div class="sub-actions" style="justify-content:flex-end"><button type="button" class="sub-btn alt" onclick="msgClose()">Close</button><button type="button" class="sub-btn" id="msgSendBtn" onclick="msgSend()">Send</button></div>');
+  _msgShowPeople();
 }
-function msgFind(q){q=q.trim().toLowerCase();document.querySelectorAll('#msgSheet .msg-people button').forEach(b=>{b.style.display=!q||b.classList.contains('on')||b.textContent.toLowerCase().includes(q)?'':'none';});}
+// Which names are visible: Master Rangers and anyone picked, plus the rest when expanded or searched for
+function _msgShowPeople(){
+  const c=_msg.compose;if(!c)return;
+  const q=(c.q||'').trim().toLowerCase(),btns=[...document.querySelectorAll('#msgSheet .msg-people button')];
+  const noMasters=!btns.some(b=>b.dataset.m==='1');
+  btns.forEach(b=>{
+    const on=c.to.indexOf(b.dataset.e)>=0;
+    b.classList.toggle('on',on);
+    b.style.display=(q?on||b.textContent.toLowerCase().includes(q):on||c.all||noMasters||b.dataset.m==='1')?'':'none';
+  });
+  const more=document.getElementById('msgMore');
+  if(more){more.textContent=c.all?'▴ Just Master Rangers':'▾ Show all others ('+btns.filter(b=>b.dataset.m==='0').length+')';more.style.display=q?'none':'';}
+  const n=document.getElementById('msgCount');if(n)n.textContent=c.to.length?'· '+c.to.length+' chosen':'';
+}
+function msgMore(){const c=_msg.compose;if(!c)return;c.all=!c.all;_msgShowPeople();}
+function msgSelect(which){
+  const c=_msg.compose;if(!c)return;
+  const people=_msg.people.filter(p=>p.email!==_msgMe()).map(p=>p.email);
+  if(which==='none')c.to=[];
+  else if(which==='all')c.to=people;
+  else c.to=[...new Set(c.to.concat(people.filter(_msgIsMaster)))];
+  _msgShowPeople();
+}
+function msgFind(q){const c=_msg.compose;if(!c)return;c.q=q;_msgShowPeople();}
 function msgPick(b){
   const c=_msg.compose;if(!c)return;
   const e=b.dataset.e,i=c.to.indexOf(e);
   if(i>=0)c.to.splice(i,1);else c.to.push(e);
-  b.classList.toggle('on',i<0);
+  _msgShowPeople();
 }
 async function msgSend(){
   const c=_msg.compose;if(!c||_msg.busy)return;
   if(!c.to.length){showToast('Choose who it is for.');return;}
   if(!c.subject.trim()&&!c.body.trim()){showToast('Write something first.');return;}
+  if(c.to.length>20&&!confirm('Send this to '+c.to.length+' people? They will all see it, and each other\'s replies.'))return;
   _msg.busy=true;
   const btn=document.getElementById('msgSendBtn');if(btn){btn.disabled=true;btn.textContent='Sending…';}
   const r=await _msgPost({action:'sendMessage',id:c.id,to:c.to,subject:c.subject,body:c.body,important:c.important});
