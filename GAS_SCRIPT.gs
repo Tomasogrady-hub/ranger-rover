@@ -13065,8 +13065,8 @@ function handleAcctPoInvoice(p) {
 // ── CUSTOM FILTERS ───────────────────────────────────────────────────────────
 // "Main Filter" holds one row per saved list: the rules in plain English and as
 // data, plus the exact names picked (by email). "Sheets" lists the databases a
-// filter can be built on. Level 1 sees every list; Level 2 sees their own and
-// the shared ones. Delete only marks the row, so a list can be brought back.
+// filter can be built on. Every Level 1-2 user sees every list (v12.163); only
+// the maker or Level 1 can change one. Delete only marks the row, so a list can be brought back.
 var CF_TAB = 'Main Filter';
 var CF_SHEETS_TAB = 'Sheets';
 var CF_HEADERS = ['ID', 'Name', 'Simple Filter', 'Combined Filter', 'Sheet', 'Rules', 'Members',
@@ -13105,8 +13105,8 @@ function _cfActor(p) {
   return me;
 }
 function _cfOwner(row) { return String(row['Created By'] || '').trim().toLowerCase(); }
-function _cfShared(row) { return String(row['Shared'] || '').trim().toLowerCase() === 'yes'; }
-function _cfCanSee(me, row) { return me.lvl <= 1 || _cfOwner(row) === me.email || _cfShared(row); }
+// _cfActor has already turned away everyone outside Levels 1-2
+function _cfCanSee(me, row) { return me.lvl <= 2; }
 function _cfCanEdit(me, row) { return me.lvl <= 1 || _cfOwner(row) === me.email; }
 // Stops typed text from being read by Sheets as a formula
 function _cfText(v, max) {
@@ -13125,7 +13125,7 @@ function _cfOut(me, row) {
     simple: String(row['Simple Filter'] || ''), combined: String(row['Combined Filter'] || ''), rules: rules,
     members: String(row['Members'] || '').split(',').map(function(x) { return x.trim().toLowerCase(); }).filter(String),
     notes: [1, 2, 3].map(function(n) { return String(row['Special Notes ' + n] || ''); }),
-    createdBy: _cfOwner(row), shared: _cfShared(row), canEdit: _cfCanEdit(me, row),
+    createdBy: _cfOwner(row), shared: true, canEdit: _cfCanEdit(me, row),
     updated: u instanceof Date ? u.toISOString() : String(u || '')
   };
 }
@@ -13178,7 +13178,7 @@ function handleSaveCustomFilter(p) {
     var values = {
       'ID': id, 'Name': _cfText(name), 'Simple Filter': _cfText(p.simple), 'Combined Filter': _cfText(p.combined),
       'Sheet': 'Humans', 'Rules': rules, 'Members': _cfText(joined), 'Member Count': members.length,
-      'Created By': row ? row['Created By'] : me.email, 'Shared': p.shared ? 'Yes' : 'No', 'Updated': new Date(), 'Deleted': ''
+      'Created By': row ? row['Created By'] : me.email, 'Shared': 'Yes', 'Updated': new Date(), 'Deleted': ''
     };
     // An app that has not updated yet sends no notes: leave the stored ones alone
     if (p.notes) [0, 1, 2].forEach(function(i) { values['Special Notes ' + (i + 1)] = _cfText(String(p.notes[i] || '').trim(), 5000); });

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.162 -->
+<!-- v12.163 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2927,10 +2927,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.162';
+const APP_VERSION='v12.163';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-28 9:55 AM PT - See and adjust what Level 3 sees';
+const BUILD_STAMP='2026-12-28 12:11 PM PT - All Level 1-2 users see all custom lists';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -9434,7 +9434,7 @@ function _cfRender(){
     '<input type="search" class="edit-input" placeholder="🔍 Find a name…" oninput="_cfE.q=this.value;_cfResults()">'+
     '<div id="cfResults"></div>'+
     '<div class="cf-h">Special notes for this list (optional)</div>'+[0,1,2].map(i=>'<textarea class="edit-input cf-note" rows="2" maxlength="5000" placeholder="Special Notes '+(i+1)+'" oninput="_cfE.notes['+i+']=this.value;_cfE.dirty=true">'+escHtml(_cfE.notes[i])+'</textarea>').join('')+
-    '<label class="cf-share"><input type="checkbox"'+(_cfE.shared?' checked':'')+' onchange="_cfE.shared=this.checked;_cfE.dirty=true"> Let other Level 1-2 staff see and use this list</label>'+
+    '<div class="settings-note">All Level 1 and 2 users can see and use this list.</div>'+
     (_cfE.id?'<button type="button" class="cf-del" onclick="_cfDelete()">🗑 Delete this list</button>':'')+
     '</div><div class="cf-save"><button type="button" class="settings-btn" id="cfSaveBtn" onclick="_cfSave()">Save list</button></div>';
   _cfConds();_cfCombine();_cfResults();
