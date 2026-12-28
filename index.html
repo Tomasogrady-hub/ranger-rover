@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.158 -->
+<!-- v12.159 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1258,10 +1258,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
     </div>
   </div>
 
-  <!-- MESSAGES (Levels 1-2; opened from the Home card) -->
+  <!-- LITTERAE (everyone with access; opened from the Home card) -->
   <div class="tab-pane" id="tab-messages">
     <div class="page-header">
-      <span class="page-title">Messages</span>
+      <span class="page-title">Litterae</span>
       <button type="button" class="sub-btn" onclick="msgCompose()">＋ New</button>
     </div>
     <div class="msg-tabs" id="msgTabs"></div>
@@ -1466,7 +1466,8 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
       <span class="page-title">People</span>
       <span class="page-count" id="peopleCount"></span>
     </div>
-    <div style="padding:8px 16px 4px;display:flex;justify-content:flex-end" id="addContactBar">
+    <div style="padding:8px 16px 4px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap" id="addContactBar">
+      <button type="button" class="sub-btn alt" id="aliasBtn" onclick="togglePeopleAlias()">Alias Emails</button>
       <button onclick="showAddContact()" style="padding:10px 16px;background:var(--grove);color:white;border:none;border-radius:var(--r-sm);font-family:var(--font-b);font-size:14px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;cursor:pointer">+ Add Person</button>
     </div>
     <div class="card-list" id="peopleList"><div class="spinner"></div></div>
@@ -2926,10 +2927,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.158';
+const APP_VERSION='v12.159';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-26 8:30 PM PT - Messages for Levels 1-2';
+const BUILD_STAMP='2026-12-28 9:05 AM PT - Placeholder emails and Litterae';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4028,6 +4029,7 @@ async function _requestEmailForward(r,contactEmail,btn){
 function ctaRow(mobile,email){
   let b='';
   if(mobile){const tel=cleanPhone(mobile);b+=`<a class="cta primary" href="tel:${tel}" onclick="event.stopPropagation()">📞 ${mobile}</a>`;b+=`<a class="cta sms-btn" href="sms:${tel}" onclick="event.stopPropagation()">💬 Text</a>`;}
+  if(_isAliasEmail(email))return b+'<span class="cta" style="opacity:.7">No real email yet</span>';
   if(email)b+=`<a class="cta" href="${gmailUrl(email)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">✉ Email</a>`;
   if(email&&SESSION&&_teamEmailSearchAllowed(SESSION.accessLevel))b+=`<button type="button" class="cta" onclick="event.stopPropagation();searchTeamEmailsFor('${ea(email)}')">🔎 Team Emails</button>`;
   return b;
@@ -4601,7 +4603,7 @@ async function gasPost(payload){
   if(!quiet)rrBusyStart();
   try{return await _gasPostRaw(payload);}finally{if(!quiet)rrBusyEnd();}
 }
-async function _gasPostRaw(payload){if(SESSION&&!payload.actor&&payload.sheet)payload.actor=SESSION.email;const res=await fetch(CFG.URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload)});return await res.json();}
+async function _gasPostRaw(payload){if(SESSION&&!payload.actor&&payload.sheet)payload.actor=SESSION.email;const res=await fetch(CFG.URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload)});const j=await res.json();if(j&&j.aliasSkipped&&j.aliasSkipped.length)setTimeout(()=>_aliasNotice(j.aliasSkipped),900);return j;}
 // Lazy-loaded once per session — small list, only needed when an Operations edit card opens
 async function loadProgramsIfNeeded(){
   if(_programsLoaded)return;
@@ -9973,7 +9975,9 @@ function _renderHumanBatch(listId,people,from,batchSize,cardFn){
 /* ═══ RENDER PEOPLE ═══ */
 function renderPeople(){
   const q=sq.toLowerCase(),f=cpf;
-  const people=DATA.humans.filter(h=>{const role=h.Role||h.role||'';if(f!=='all'&&role!==f)return false;if(q&&!(fullName(h)+(h.Email||h.email||'')+role).toLowerCase().includes(q))return false;return true;});
+  const ab=document.getElementById('aliasBtn');
+  if(ab){const n=DATA.humans.filter(h=>_isAliasEmail(h.Email||h.email)).length;ab.textContent=(_peopleAlias?'✓ ':'')+'Alias Emails ('+n+')';ab.classList.toggle('alt',!_peopleAlias);ab.dataset.aliason=_peopleAlias?'1':'0';}
+  const people=DATA.humans.filter(h=>{const role=h.Role||h.role||'';if(_peopleAlias&&!_isAliasEmail(h.Email||h.email))return false;if(f!=='all'&&role!==f)return false;if(q&&!(fullName(h)+(h.Email||h.email||'')+role).toLowerCase().includes(q))return false;return true;});
   document.getElementById('peopleCount').textContent=people.length+' people';
   if(!people.length){document.getElementById('peopleList').innerHTML=empty('—','No results','');return;}
   _renderHumanBatch('peopleList',people,0,40,_personCardHtml);
@@ -12487,6 +12491,53 @@ async function closeChore(choreId,description){
   }
 }
 
+/* ═══ PLACEHOLDER EMAILS (v12.159) ═══ name@ladybug.invalid = email not known yet. Nothing is ever sent to it. */
+const ALIAS_DOMAIN='ladybug.invalid';
+function _isAliasEmail(s){return /@ladybug\.(invalid|com)\s*>?\s*$/i.test(String(s||''));}
+function _aliasSplit(v){const keep=[],removed=[];String(v||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>(_isAliasEmail(x)?removed:keep).push(x));return {keep,removed};}
+function _aliasNotice(list){showNotice('Placeholder emails skipped','Nothing was sent to these, because we do not have their real email yet:<br><br><b>'+list.map(escHtml).join('<br>')+'</b><br><br>Add the real one under People, Alias Emails.');}
+// Cleans a Gmail compose or mailto link; null if it has no placeholder in it
+function _aliasScrubUrl(url){
+  url=String(url||'');
+  if(!/ladybug\.(invalid|com)/i.test(decodeURIComponent(url.replace(/\+/g,' ').replace(/%(?![0-9a-f]{2})/gi,'%25'))))return null;
+  const mail=/^mailto:/i.test(url);
+  if(!mail&&url.indexOf('https://mail.google.com/mail/')!==0)return null;
+  const q=url.indexOf('?'),head=q<0?url:url.slice(0,q),p=new URLSearchParams(q<0?'':url.slice(q+1));
+  let removed=[],to;
+  const clean=v=>{const s=_aliasSplit(v);removed=removed.concat(s.removed);return s.keep.join(',');};
+  if(mail)to=clean(decodeURIComponent(head.slice(7)));else{to=clean(p.get('to'));p.set('to',to);}
+  ['cc','bcc'].forEach(k=>{if(p.has(k)){const v=clean(p.get(k));if(v)p.set(k,v);else p.delete(k);}});
+  if(!removed.length)return null;
+  const qs=p.toString().replace(/\+/g,'%20');
+  return {url:(mail?'mailto:'+encodeURIComponent(to):head)+(qs?'?'+qs:''),removed,empty:!to};
+}
+// Every email link and pop-up in the app passes through here
+document.addEventListener('click',e=>{
+  const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;
+  const s=_aliasScrubUrl(a.getAttribute('href'));if(!s)return;
+  if(s.empty){e.preventDefault();e.stopImmediatePropagation();_aliasNotice(s.removed);return;}
+  a.href=s.url;showToast('Left out '+s.removed.length+' placeholder email'+(s.removed.length>1?'s':''));
+},true);
+const _winOpen=window.open.bind(window);
+window.open=function(u,...rest){
+  const s=_aliasScrubUrl(u);
+  if(s){if(s.empty){_aliasNotice(s.removed);return null;}showToast('Left out placeholder email');u=s.url;}
+  return _winOpen(u,...rest);
+};
+function _aliasAddHtml(prefix){
+  return '<div style="margin:-2px 20px 12px;font-size:14px"><button type="button" onclick="_aliasOpen(\''+prefix+'\')" style="background:none;border:none;padding:4px 0;color:var(--grove);text-decoration:underline;cursor:pointer;font-family:var(--font-b);font-size:14px;text-align:left">Don\u2019t know their email? No problem. Let\u2019s add a placeholder for now.</button>'+
+    '<div id="'+prefix+'-aliasBox" style="display:none;margin-top:6px"><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input class="edit-input" id="'+prefix+'-aliasName" placeholder="e.g. maria.lopez" autocomplete="off" autocapitalize="none" style="flex:1;min-width:140px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();_aliasUse(\''+prefix+'\')}"><b>@'+ALIAS_DOMAIN+'</b><button type="button" class="btn-save" style="padding:8px 14px" onclick="_aliasUse(\''+prefix+'\')">Use it</button></div></div></div>';
+}
+function _aliasOpen(prefix){const b=document.getElementById(prefix+'-aliasBox');if(!b)return;b.style.display='block';document.getElementById(prefix+'-aliasName').focus();}
+function _aliasUse(prefix){
+  const inp=document.getElementById(prefix+'-aliasName'),em=document.getElementById(prefix+'-Email');if(!inp||!em)return;
+  const name=inp.value.split('@')[0].trim().toLowerCase().replace(/\s+/g,'.').replace(/[^a-z0-9._-]/g,'').replace(/^\.+|\.+$/g,'');
+  if(!name){showToast('Type something for the first part, like their name.');inp.focus();return;}
+  inp.value=name;em.value=name+'@'+ALIAS_DOMAIN;_emailLiveCheck(prefix,true);
+}
+let _peopleAlias=false;
+function togglePeopleAlias(){_peopleAlias=!_peopleAlias;renderPeople();_initLazyImages();_actaPaintAll();}
+
 /* ═══ ADD CONTACT ═══ */
 function showAddContact(){
   window._ncPendingDocs={}; // reset any staged doc files from a previous Add
@@ -12494,6 +12545,7 @@ function showAddContact(){
     <div class="sheet-head"><div class="sheet-title">Add Person</div><button class="sheet-x" onclick="closeDetailBtnChime()">✕</button></div>
     ${_mailSearchHtml('nc')}
     <div class="edit-wrap"><div class="edit-label">Email (required) — enter this first</div><input class="edit-input" id="nc-Email" type="email" placeholder="email@example.com" autocomplete="off" autocapitalize="none" oninput="_emailLiveCheck('nc')" onblur="_emailLiveCheck('nc')"></div>
+    ${_aliasAddHtml('nc')}
     <div id="nc-emailMsg"></div>
     <div id="nc-rest" style="display:none">
     <div class="edit-wrap"><div class="edit-label">First Name</div><input class="edit-input" id="nc-FirstName" placeholder="First name"></div>
@@ -12698,7 +12750,8 @@ function showAddContactForSite(siteName, prefillRole, returnBtnId){
       <div style="font-family:var(--font-d);font-size:28px;font-style:italic;margin-bottom:16px">Add New Contact</div>
       ${_mailSearchHtml('acfs')}
       <div class="edit-wrap"><div class="edit-label">Email (required) — enter this first</div><input class="edit-input" id="acfs-Email" type="email" placeholder="email@example.com" autocomplete="off" autocapitalize="none" oninput="_emailLiveCheck('acfs')" onblur="_emailLiveCheck('acfs')"></div>
-      <div id="acfs-emailMsg"></div>
+      ${_aliasAddHtml('acfs')}
+    <div id="acfs-emailMsg"></div>
       <div id="acfs-rest" style="display:none">
       <div class="edit-wrap"><div class="edit-label">First Name</div><input class="edit-input" id="acfs-FirstName" placeholder="First name" autocomplete="given-name"></div>
       <div class="edit-wrap"><div class="edit-label">Last Name</div><input class="edit-input" id="acfs-LastName" placeholder="Last name" autocomplete="family-name"></div>
@@ -13340,12 +13393,12 @@ function _liveSchedule(){
   _liveSchedule();
 })();
 
-/* ═══ MESSAGES (v12.158) — in-app notes between Levels 1-2, no email ═══
+/* ═══ MESSAGES (v12.158) — in-app notes between anyone with access, no email ═══
    Painted at once from the last copy kept on this device, then refreshed in the
    background. Live sync ("msgs") brings new ones in while the app is open. */
 const MSG_QUICK=['👍 Got it','✔️ Taken care of','👀 Looking into it','⏳ Will do soon','📞 Let’s talk'];
 let _msg={who:'',list:[],people:[],loaded:false,loading:null,again:false,err:'',tab:'inbox',open:'',drafts:{},compose:null,toasted:false,busy:false};
-function _msgOk(){return !!(SESSION&&SESSION.accessLevel<=2);}
+function _msgOk(){return !!(SESSION&&SESSION.email);}
 function _msgMe(){return String(SESSION&&SESSION.email||'').toLowerCase();}
 function _msgCK(){return 'rr_msgs_'+_msgMe();}
 function _msgInit(){
@@ -13364,13 +13417,13 @@ function loadMsgs(){
   _msg.loading=gasPost({action:'getMessages',actor:who}).then(r=>{
     if(_msg.who!==who||_msgMe()!==who)return;
     if(r&&r.ok){_msg.list=r.messages||[];_msg.people=r.people||[];_msg.loaded=true;_msg.err='';_msgStore();}
-    else _msg.err=(r&&r.error)||'Could not load messages.';
+    else _msg.err=(r&&r.error)||'Could not load Litterae.';
   }).catch(()=>{if(_msg.who===who)_msg.err='No connection - showing what was saved on this device.';})
   .finally(()=>{
     if(_msg.who!==who)return;
     _msg.loading=null;_msgPaint();
     const n=_msgUnreadCount();
-    if(n&&!_msg.toasted){_msg.toasted=true;showToast('✉️ '+n+' new message'+(n>1?'s':'')+' - see Home');}
+    if(n&&!_msg.toasted){_msg.toasted=true;showToast('✉️ '+n+' new in Litterae - see Home');}
     if(_msg.again){_msg.again=false;loadMsgs();}
   });
   return _msg.loading;
@@ -13422,9 +13475,9 @@ function _msgPaintHome(){
   if(!_msgOk()){el.style.display='none';return;}
   const n=_msgUnreadCount();
   const show=_msg.list.filter(m=>_msgIn(m,'inbox')).sort((a,b)=>(_msgUnread(b)-_msgUnread(a))||(a.updated<b.updated?1:-1)).slice(0,3);
-  el.innerHTML='<div class="hm-h"><span>✉️ Messages'+(n?' · '+n+' new':'')+'</span><span class="hm-lnk" onclick="switchTab(\'messages\')">Open all →</span></div>'+
+  el.innerHTML='<div class="hm-h"><span>✉️ Litterae'+(n?' · '+n+' new':'')+'</span><span class="hm-lnk" onclick="switchTab(\'messages\')">Open all →</span></div>'+
     (show.length?show.map(_msgRow).join(''):'<div class="hm-sub">'+(_msg.loaded?'Nothing waiting for you.':(_msg.err?escHtml(_msg.err):'Checking…'))+'</div>')+
-    '<button type="button" class="sub-btn" style="margin-top:10px" onclick="msgCompose()">✏️ New message</button>';
+    '<button type="button" class="sub-btn" style="margin-top:10px" onclick="msgCompose()">✏️ New Litterae</button>';
   el.style.display='block';
 }
 function msgTab(t){_msg.tab=t;_msgPaintList();}
@@ -13488,6 +13541,7 @@ function _msgPaintThread(){
     '<div class="sub-meta" style="margin:-6px 0 4px">'+escHtml(_msgName(m.from))+' to '+escHtml(m.to.map(_msgName).join(', '))+'</div>'+
     bub(m.from,m.sent,m.body||m.subject)+(m.replies||[]).map(r=>bub(r.by,r.at,r.text)).join('')+
     (lastBy===me?'<div class="sub-meta" style="text-align:right">'+(seen.length?'✓ Seen by '+escHtml(seen.map(_msgName).join(', ')):'Not opened yet')+'</div>':'')+
+    '<div id="msgTask" style="margin:8px 0"><button type="button" class="sub-btn alt" onclick="msgTaskMenu()">✓ Make a task</button></div>'+
     '<div class="msg-quick">'+MSG_QUICK.map((q,i)=>'<button type="button" onclick="msgQuick('+i+')">'+escHtml(q)+'</button>').join('')+'</div>'+
     '<textarea class="msg-in" id="msgReply" rows="3" placeholder="Or write a note…" oninput="_msg.drafts[_msg.open]=this.value">'+escHtml(_msg.drafts[m.id]||'')+'</textarea>'+
     '<div class="sub-actions" style="justify-content:space-between"><button type="button" class="sub-btn alt" onclick="msgDone('+(done?'false':'true')+')">'+(done?'↩ Back to Inbox':'📁 Move to Done')+'</button>'+
@@ -13508,6 +13562,42 @@ function msgSendNote(){
   if(!t){showToast('Write a note first.');return;}
   _msgReply(t,false);
 }
+function msgTaskMenu(){
+  const el=document.getElementById('msgTask');if(!el)return;
+  el.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="sub-btn" onclick="msgToNote()">📝 My Note</button><button type="button" class="sub-btn" onclick="msgToChore()">🧹 Chore for a school</button></div>';
+}
+function _msgTaskText(){
+  const m=_msg.list.find(x=>x.id===_msg.open);if(!m)return null;
+  return {title:m.subject||m.body,full:'From '+_msgName(m.from).replace(/^You$/,'me')+': '+(m.body||m.subject)+(m.replies||[]).map(r=>'\n'+_msgName(r.by).replace(/^You$/,'Me')+': '+r.text).join('')};
+}
+async function msgToNote(){
+  const t=_msgTaskText();if(!t||_msg.busy)return;
+  _msg.busy=true;
+  try{
+    // read the saved notes first so nothing already there is overwritten
+    const cur=await gasPost({action:'getNotes',email:SESSION.email});
+    if(!cur||!cur.ok)throw new Error();
+    const ta=document.getElementById('notesArea');
+    const base=ta&&ta.value.length>String(cur.notes||'').length?ta.value:String(cur.notes||'');
+    const text=(base.trim()?base.replace(/\s+$/,'')+'\n':'')+'☐ '+t.title+' - '+t.full.replace(/\n/g,' / ');
+    clearTimeout(_noteSaveTimer);
+    const r=await gasPost({action:'saveNotes',email:SESSION.email,notes:text});
+    if(!r||!r.ok)throw new Error();
+    if(ta)ta.value=text;
+    localStorage.setItem('rr_notes_'+SESSION.email,text);
+    try{_hmRenderNotes();}catch(e){}
+    showToast('✓ Added to your Notes');
+  }catch(e){showToast('Could not add to Notes - please try again.');}
+  _msg.busy=false;
+}
+function msgToChore(){
+  const t=_msgTaskText();if(!t)return;
+  msgClose();showAddChore();
+  const task=document.getElementById('nc-Task'),com=document.getElementById('nc-Comments');
+  const short=t.title.length>28?t.title.slice(0,29).replace(/\s+\S*$/,'').slice(0,28):t.title;
+  if(task){task.value=short;task.dispatchEvent(new Event('input'));}
+  if(com)com.value=t.full;
+}
 async function msgDone(v){
   const id=_msg.open;if(!id)return;
   const r=await _msgPost({action:'markMessage',id,done:v,read:true});
@@ -13524,13 +13614,15 @@ function msgCompose(){
 function _msgPaintCompose(){
   const c=_msg.compose;if(!c)return;
   const people=_msg.people.filter(p=>p.email!==_msgMe());
-  _msgOverlay('<h3>New message</h3><div class="sub-meta" style="margin:-6px 0 4px">To - tap one or more</div>'+
+  _msgOverlay('<h3>New Litterae</h3><div class="sub-meta" style="margin:-6px 0 4px">To - tap one or more</div>'+
+    (people.length>8?'<input class="msg-in" type="search" placeholder="Find a name" oninput="msgFind(this.value)">':'')+
     '<div class="msg-people">'+(people.length?people.map(p=>'<button type="button" data-e="'+ea(p.email)+'" class="'+(c.to.indexOf(p.email)>=0?'on':'')+'" onclick="msgPick(this)">'+escHtml(p.name)+'</button>').join(''):'<span class="sub-meta">'+escHtml(_msg.err||'Loading names…')+'</span>')+'</div>'+
     '<input class="msg-in" id="msgSubject" maxlength="100" placeholder="Heading" value="'+ea(escHtml(c.subject))+'" oninput="_msg.compose.subject=this.value">'+
     '<textarea class="msg-in" id="msgBody" rows="5" style="margin-top:8px" placeholder="Message" oninput="_msg.compose.body=this.value">'+escHtml(c.body)+'</textarea>'+
     '<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:15px"><input type="checkbox" '+(c.important?'checked':'')+' onchange="_msg.compose.important=this.checked"> ❗ Important</label>'+
     '<div class="sub-actions" style="justify-content:flex-end"><button type="button" class="sub-btn alt" onclick="msgClose()">Close</button><button type="button" class="sub-btn" id="msgSendBtn" onclick="msgSend()">Send</button></div>');
 }
+function msgFind(q){q=q.trim().toLowerCase();document.querySelectorAll('#msgSheet .msg-people button').forEach(b=>{b.style.display=!q||b.classList.contains('on')||b.textContent.toLowerCase().includes(q)?'':'none';});}
 function msgPick(b){
   const c=_msg.compose;if(!c)return;
   const e=b.dataset.e,i=c.to.indexOf(e);
@@ -21128,7 +21220,7 @@ const _ACTA=[
 ];
 function _actaOn(box){
   if([...box.querySelectorAll('input[type="search"]')].some(i=>i.value.trim()))return true;
-  if(box.querySelector('.dd-btn.on, .chip.active[data-filter]:not([data-filter="all"]), .chip.active[data-appuser]'))return true;
+  if(box.querySelector('[data-aliason="1"], .dd-btn.on, .chip.active[data-filter]:not([data-filter="all"]), .chip.active[data-appuser]'))return true;
   return [...box.querySelectorAll('select')].some(s=>{
     if(/Bulk|Adjust|ActionMode|BulkSend|ResultsMode/i.test(s.id)||!s.options.length)return false;
     const d=[...s.options].find(o=>o.defaultSelected)||s.options[0];
@@ -22014,8 +22106,8 @@ async function _sendMailMerge(together){
   const st     = document.getElementById('reachComposeStatus');
   if(!subj){if(st)st.textContent='⚠ Subject is required';return;}
   if(!rawMsg){if(st)st.textContent='⚠ Message is required';return;}
-  const recipients = _reachTarget.filter(r=>r.email);
-  if(!recipients.length){if(st)st.textContent='⚠ No email addresses in selection';return;}
+  const recipients = _reachTarget.filter(r=>r.email&&!_isAliasEmail(r.email));
+  if(!recipients.length){if(st)st.textContent='⚠ No real email addresses in selection';return;}
   { const _blk = _reachRichBlocking(); if(_blk){ if(st)st.textContent=_blk; return; } }
   const _rich = _reachRichHtmlVersions();
   _reachRichSendHtml = _rich ? _rich.send : null;
@@ -22632,6 +22724,7 @@ function openReachCompose(mode) {
       <div style="background:var(--fog);border-radius:var(--r-sm);padding:10px 14px;margin-bottom:16px;font-size:13px;color:var(--stone)">
         <strong style="color:var(--ink)">${count} recipient${count>1?'s':''}</strong>${isTogether?' — all in one message':' — one message per person'}<br>
         <span style="font-size:12px">${toDisplay}</span>
+        ${isEmail&&_reachTarget.some(r=>_isAliasEmail(r.email))?`<div style="margin-top:8px;color:#a3332b;font-weight:600">⚠ Will be skipped, no real email yet: ${_reachTarget.filter(r=>_isAliasEmail(r.email)).map(r=>escHtml(r.name||r.email)).join(', ')}</div>`:''}
       </div>
       <button type="button" class="reach-token-chip" style="width:100%;text-align:center;padding:9px 12px;margin-bottom:14px" onclick="openReachTemplatePicker()">📋 Reuse a Past Message</button>
       ${isEmail ? `

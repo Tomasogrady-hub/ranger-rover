@@ -8,7 +8,7 @@
 // deployed or just sitting un-deployed in source.
 const GAS_BUILD = 'not stamped'; // the deploy Action replaces this line with the deploy date/time and commit on every release
 
-// Messages between Access Level 1-2 people ("Litterae" sheet)
+// Litterae: messages between anyone with an Access Level ("Litterae" sheet)
 const MSGS_ID = '1y0Rx6RAouhsN_mQs9mwlPtZBSt_CS2ezKncmwsodZVY';
 
 // ── SHEET IDs ────────────────────────────────────────────────────────────────
@@ -1514,7 +1514,7 @@ function handleRequestEmailForward(p) {
     '<p>Thanks!<br>— Sent automatically by Ranger Rover on behalf of ' + _esc(requesterName) + '</p>';
 
   try {
-    GmailApp.sendEmail(mailbox, subjectLine, plainBody, {
+    _sendMail(mailbox, subjectLine, plainBody, {
       replyTo: requester,
       name: 'Ranger Rover',
       htmlBody: htmlBody
@@ -1864,7 +1864,7 @@ function handleForgotPassword(p) {
   for (var r = 1; r < d.data.length; r++) {
     if (String(d.data[r][ei]).toLowerCase() !== p.email.toLowerCase()) continue;
     d.sheet.getRange(r + 1, pi + 1).setValue('');
-    MailApp.sendEmail(
+    _sendMailApp(
       p.email,
       'Ranger Rover — Password Reset',
       'Your Ranger Rover password has been reset.\n\n' +
@@ -2540,6 +2540,7 @@ function handleUploadHumanDoc(p) {
     // the file still saves and admins can still see it either way.
     var sharedWithOwner = true;
     try {
+      if (_isAliasEmail(p.email)) throw new Error('placeholder email');
       file.addViewer(p.email);
     } catch (shareErr) {
       sharedWithOwner = false;
@@ -3503,8 +3504,9 @@ function handleSendMemo(p) {
         toAddr = String(toAddr).trim();
         if (!toAddr) return;
         var id = Utilities.getUuid();
+        if (_isAliasEmail(toAddr)) { _realAddrs(toAddr); return; }
         try {
-          GmailApp.sendEmail(toAddr, subject, message, {
+          _sendMail(toAddr, subject, message, {
             cc:      cc  || undefined,
             bcc:     bcc || undefined,
             name:    fromEmail,
@@ -3518,10 +3520,12 @@ function handleSendMemo(p) {
       });
     } else {
       // Single email to all recipients together
+      toEmails = toEmails.filter(function(x) { if (_isAliasEmail(x)) { _realAddrs(x); return false; } return true; });
       var toStr = toEmails.join(', ');
+      if (!toStr) return { ok: false, error: 'Only placeholder emails chosen - add a real email first.' };
       var id    = Utilities.getUuid();
       try {
-        GmailApp.sendEmail(toStr, subject, message, {
+        _sendMail(toStr, subject, message, {
           cc:      cc  || undefined,
           bcc:     bcc || undefined,
           name:    fromEmail,
@@ -3605,7 +3609,7 @@ function handleSendMailMerge(p) {
     });
 
     messages.forEach(function(m) {
-      var to = String((m && m.to) || '').trim();
+      var to = _realAddrs((m && m.to) || '');
       if (!to) return;
       var subject = String((m && m.subject) || '(no subject)');
       var body    = String((m && m.body)    || '');
@@ -3656,12 +3660,12 @@ function handleSendMailMerge(p) {
         // body; the plain-text "body" still goes to Gmail as the fallback for
         // text-only clients.
         if (html) opts.htmlBody = html;
-        GmailApp.sendEmail(to, subject, body, opts);
+        _sendMail(to, subject, body, opts);
         sentCount++;
         sentTo.push(to);
         extraGroups.forEach(function (grp, gi) {
           try {
-            GmailApp.sendEmail(to, subject + ' (attachments ' + (gi + 2) + ' of ' + (extraGroups.length + 1) + ')',
+            _sendMail(to, subject + ' (attachments ' + (gi + 2) + ' of ' + (extraGroups.length + 1) + ')',
               'Additional attachments for: ' + subject, { cc: msgCc || undefined, name: fromEmail, replyTo: replyTo, attachments: grp });
           } catch (xe) { errors.push(to + ': follow-up attachments ' + (gi + 2) + ': ' + xe.message); }
         });
@@ -5329,7 +5333,55 @@ function readSheet(id, tab, blocked, imgCols, imgMap, flagCols) {
   });
 }
 
+// ── Placeholder emails (v12.159) ─────────────────────────────────────────────
+// People whose email is unknown are saved as name@ladybug.invalid. Every outgoing
+// email goes through _sendMail / _sendMailApp / _draftMail, which drop them.
+var _ALIAS_SKIPPED = [];
+function _isAliasEmail(s) { return /@ladybug\.(invalid|com)\s*>?\s*$/i.test(String(s || '')); }
+function _realAddrs(v) {
+  return String(v || '').split(/[,;]+/).map(function(x) { return x.trim(); }).filter(function(x) {
+    if (!x) return false;
+    if (!_isAliasEmail(x)) return true;
+    if (_ALIAS_SKIPPED.indexOf(x) === -1) _ALIAS_SKIPPED.push(x);
+    return false;
+  }).join(',');
+}
+// null when nobody real is left in To
+function _cleanMail(to, opts) {
+  var o = {}, k;
+  for (k in (opts || {})) o[k] = opts[k];
+  ['cc', 'bcc'].forEach(function(f) { if (o[f]) { var v = _realAddrs(o[f]); if (v) o[f] = v; else delete o[f]; } });
+  if (o.replyTo && _isAliasEmail(o.replyTo)) delete o.replyTo;
+  var t = _realAddrs(to);
+  return t ? { to: t, opts: o } : null;
+}
+function _sendMail(to, subject, body, opts) {
+  var m = _cleanMail(to, opts);
+  if (!m) return false;
+  GmailApp.sendEmail(m.to, subject, body, m.opts);
+  return true;
+}
+function _sendMailApp(a, subject, body, opts) {
+  if (a && typeof a === 'object') {
+    var o = _cleanMail(a.to, a);
+    if (!o) return false;
+    o.opts.to = o.to;
+    MailApp.sendEmail(o.opts);
+    return true;
+  }
+  var m = _cleanMail(a, opts);
+  if (!m) return false;
+  MailApp.sendEmail(m.to, subject, body, m.opts);
+  return true;
+}
+function _draftMail(to, subject, body, opts) {
+  var m = _cleanMail(to, opts);
+  if (!m) throw new Error('Only placeholder emails chosen - add a real email first.');
+  return GmailApp.createDraft(m.to, subject, body, m.opts);
+}
+
 function respond(obj) {
+  if (_ALIAS_SKIPPED.length && obj && typeof obj === 'object' && !Array.isArray(obj)) obj.aliasSkipped = _ALIAS_SKIPPED.slice(0, 40);
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
@@ -5823,7 +5875,7 @@ function handleSendFormPdfByRule(p) {
 
     var options = { attachments: [out.pdfBlob] };
     if (cc) options.cc = cc;
-    GmailApp.sendEmail(to, subject, body, options);
+    if (!_sendMail(to, subject, body, options)) return { ok: false, error: 'Only a placeholder email - add a real one first.' };
 
     return { ok: true, pdfUrl: out.pdfUrl, to: to, cc: cc || '' };
   } catch (e) {
@@ -5840,7 +5892,7 @@ function handleEmailFormPdf(p) {
     var out     = _generateFilledFormPdf(id);
     var subject = String(p.subject || (out.formName + (out.school ? ' — ' + out.school : '')) || 'Ranger Rover Form');
     var body    = String(p.message || 'Please see the attached form.');
-    GmailApp.sendEmail(to, subject, body, { attachments: [out.pdfBlob] });
+    if (!_sendMail(to, subject, body, { attachments: [out.pdfBlob] })) return { ok: false, error: 'Only a placeholder email - add a real one first.' };
     return { ok: true, pdfUrl: out.pdfUrl };
   } catch (e) {
     return { ok: false, error: e.message };
@@ -6378,7 +6430,7 @@ function _subNotify(person, subject, emailBody, smsBody, opts) {
       var mo = { name: opts.fromName ? opts.fromName + ' (Enrich LA)' : 'Enrich LA Ranger Rover' };
       if (opts.replyTo) mo.replyTo = opts.replyTo;
       if (opts.attachments && opts.attachments.length) mo.attachments = opts.attachments;
-      GmailApp.sendEmail(person.email, subject, emailBody, mo);
+      _sendMail(person.email, subject, emailBody, mo);
     } catch(e) { Logger.log('sub email fail ' + person.email + ': ' + e.message); }
   }
   if (opts.noSms || !smsBody || !person.sms) return;
@@ -8821,13 +8873,13 @@ function handlePublicApply(p) {
       '<p style="white-space:pre-wrap;color:#444">' + esc(det.join('\n')) + '</p>' +
       (resumeUrl ? '<p><a href="' + resumeUrl + '">Open resume</a></p>' : '<p style="color:#999">No resume uploaded.</p>') +
       '<p><a href="' + HR_APP_URL + '#person=' + encodeURIComponent(email) + '">Open Ranger Rover</a> (goes straight to ' + esc(first) + '\'s profile)</p></div>';
-    MailApp.sendEmail({ to: notifyTo, subject: 'Application: ' + fullName + ' - ' + posTitle,
+    _sendMailApp({ to: notifyTo, subject: 'Application: ' + fullName + ' - ' + posTitle,
       htmlBody: html, replyTo: email, name: 'Ranger Rover' });
   } catch (me) { Logger.log('HR notify failed: ' + me.message); }
 
   // Confirmation to the applicant
   try {
-    MailApp.sendEmail({ to: email, replyTo: notifyTo.split(',')[0].trim(), name: 'Enrich LA',
+    _sendMailApp({ to: email, replyTo: notifyTo.split(',')[0].trim(), name: 'Enrich LA',
       subject: 'Thanks for applying to Enrich LA, ' + first + '!',
       htmlBody: '<div style="font-family:Arial,sans-serif;font-size:15px;color:#222;line-height:1.5">' +
         '<p>Hi ' + first.replace(/</g, '') + ',</p>' +
@@ -9048,7 +9100,7 @@ function _ivCalCreate(r, date, start, end, people) {
     var s = _ivDt(date, start), e = _ivDt(date, _ivEnd(start, end, r.Duration));
     if (!s || !e) return '';
     var owner = String(Session.getEffectiveUser().getEmail() || '').toLowerCase();
-    var guests = [String(r['Applicant Email']).toLowerCase()].concat(_ivPeopleOf(r)).filter(function(x, i, a){ return x && x !== owner && a.indexOf(x) === i; });
+    var guests = [String(r['Applicant Email']).toLowerCase()].concat(_ivPeopleOf(r)).filter(function(x, i, a){ return x && !_isAliasEmail(x) && x !== owner && a.indexOf(x) === i; });
     var title = (r.Kind || 'Interview') + ': ' + r['Applicant Name'] + (r.Position ? ' (' + r.Position + ')' : '');
     var desc = 'Enrich LA ' + (r.Kind || 'interview').toLowerCase() + ' with ' + r['Applicant Name'] + (r.Position ? ' for ' + r.Position : '') +
       '\nFormat: ' + (r.Format || '') + (r.Location ? '\nWhere / link: ' + r.Location : '') + (r.Note ? '\n\n' + r.Note : '') +
@@ -9761,7 +9813,7 @@ function handleShiftToReschedule(p) {
       var al = GmailApp.getAliases().map(function(a){ return String(a).toLowerCase(); });
       if (al.indexOf(sender.email) > -1) mo.from = sender.email;
     } catch (e) {}
-    GmailApp.sendEmail(to.join(','), subject, msg, mo);
+    _sendMail(to.join(','), subject, msg, mo);
     var cs = handleCancelSub({ actor: me.email, subId: s.ID, resched: true, reason: 'Shifted to reschedule with ' + site.name });
     _subHist('Reschedule', cr.id, s.ID, s.Site, 'Shifted sub call to reschedule', me.email, 'Waiting for School',
       'From ' + sender.name + ' to ' + to.join(', ') + (cc.length ? ' cc ' + cc.join(', ') : ''));
@@ -10412,7 +10464,8 @@ function _acctMarkSent(m) {
 function _acctSendQuote(q) {
   var m = _acctMailParts(q), to = String(m.o['Contact Email'] || '').trim();
   if (!to) throw new Error('This quote has no contact email.');
-  GmailApp.sendEmail(to, m.subject, m.text, { htmlBody: m.html, attachments: [m.file.getBlob()], name: ACCT_ORG_NAME, replyTo: ACCT_ORG_EMAIL, bcc: ACCT_ORG_EMAIL });
+  if (!_realAddrs(to)) throw new Error('The quote contact has only a placeholder email - add a real one first.');
+  _sendMail(to, m.subject, m.text, { htmlBody: m.html, attachments: [m.file.getBlob()], name: ACCT_ORG_NAME, replyTo: ACCT_ORG_EMAIL, bcc: ACCT_ORG_EMAIL });
   return _acctMarkSent(m);
 }
 // People associated with the quote's school (Sites sheet contact columns + the quote's own contact), with emails.
@@ -10557,7 +10610,8 @@ function handleAcctDraftEmail(p) {
     var to = (p.to || []).map(function (x) { return String(x || '').trim(); }).filter(function (x) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x); });
     if (!to.length) return { ok: false, error: 'Choose at least one recipient.' };
     var m = _acctMailParts(String(p.id || ''));
-    var d = GmailApp.createDraft(to.join(','), m.subject, m.text, { htmlBody: m.html, attachments: [m.file.getBlob()], name: ACCT_ORG_NAME, replyTo: ACCT_ORG_EMAIL, bcc: ACCT_ORG_EMAIL });
+    if (!_realAddrs(to.join(','))) return { ok: false, error: 'Only placeholder emails chosen - add a real email first.' };
+    var d = _draftMail(to.join(','), m.subject, m.text, { htmlBody: m.html, attachments: [m.file.getBlob()], name: ACCT_ORG_NAME, replyTo: ACCT_ORG_EMAIL, bcc: ACCT_ORG_EMAIL });
     var quote = _acctMarkSent(m);
     var acct = ''; try { acct = Session.getEffectiveUser().getEmail(); } catch (e) {}
     var url = 'https://mail.google.com/mail/' + (acct ? '?authuser=' + encodeURIComponent(acct) : '') + '#drafts?compose=' + encodeURIComponent(d.getMessageId());
@@ -11569,12 +11623,12 @@ function handleAcctSendQuoteMulti(p) {
       attachments.push(mt.indexOf('application/vnd.google-apps') === 0 ? f.getAs('application/pdf').setName(f.getName().replace(/\.pdf$/i, '') + '.pdf') : f.getBlob());
     });
     if (p.test) {
-      GmailApp.sendEmail(ACCT_ORG_EMAIL, '[TEST] ' + subject, 'TEST - would go to: ' + list.join(', ') + (cc.length ? ' | CC: ' + cc.join(', ') : '') + '\n\n' + text, { htmlBody: '<p style="background:#fff3cd;padding:8px"><b>TEST</b> - would go to: ' + _acctEsc(list.join(', ')) + (cc.length ? ' | CC: ' + _acctEsc(cc.join(', ')) : '') + '</p>' + html, attachments: attachments, name: ACCT_ORG_NAME });
+      _sendMail(ACCT_ORG_EMAIL, '[TEST] ' + subject, 'TEST - would go to: ' + list.join(', ') + (cc.length ? ' | CC: ' + cc.join(', ') : '') + '\n\n' + text, { htmlBody: '<p style="background:#fff3cd;padding:8px"><b>TEST</b> - would go to: ' + _acctEsc(list.join(', ')) + (cc.length ? ' | CC: ' + _acctEsc(cc.join(', ')) : '') + '</p>' + html, attachments: attachments, name: ACCT_ORG_NAME });
       return { ok: true, test: true, sentTo: [ACCT_ORG_EMAIL] };
     }
     var opts = { htmlBody: html, attachments: attachments, name: ACCT_ORG_NAME, replyTo: ACCT_ORG_EMAIL, bcc: ACCT_ORG_EMAIL };
     if (cc.length) opts.cc = cc.join(',');
-    GmailApp.sendEmail(list.join(','), subject, text, opts);
+    if (!_sendMail(list.join(','), subject, text, opts)) return { ok: false, error: 'Only placeholder emails chosen - add a real email first.' };
     return { ok: true, quote: _acctMarkSent(m), sentTo: list.concat(cc.map(function (e) { return e + ' (CC)'; })) };
   } catch (e) { return { ok: false, error: e.message }; }
 }
@@ -11730,7 +11784,7 @@ function handlePublicQuoteRespond(p) {
     var site = String(f.o['Site'] || '');
     if (String(p.decision) === 'decline') {
       _acctSet(f.Q, f.row, f.qm, { 'Status': 'Declined' });
-      try { GmailApp.sendEmail(ACCT_ORG_EMAIL, 'Quote ' + f.q + ' declined - ' + site, 'The customer declined quote ' + f.q + ' for ' + site + '.'); } catch (e) {}
+      try { _sendMail(ACCT_ORG_EMAIL, 'Quote ' + f.q + ' declined - ' + site, 'The customer declined quote ' + f.q + ' for ' + site + '.'); } catch (e) {}
       return { ok: true, message: 'Your response has been recorded.' };
     }
     var valid = f.o['Valid Until'];
@@ -11739,7 +11793,7 @@ function handlePublicQuoteRespond(p) {
     if (!name) return { ok: false, error: 'Please enter your name.' };
     var po = String(p.po || '').trim();
     _acctApprove(f.q, { po: po, by: name, method: 'Email link' });
-    try { GmailApp.sendEmail(ACCT_ORG_EMAIL, 'Quote ' + f.q + ' approved - ' + site, 'Approved by ' + name + (po ? ', PO # ' + po : '') + '. A record was added to Purchase Orders and Approvals in the Rover Accounting sheet.'); } catch (e) {}
+    try { _sendMail(ACCT_ORG_EMAIL, 'Quote ' + f.q + ' approved - ' + site, 'Approved by ' + name + (po ? ', PO # ' + po : '') + '. A record was added to Purchase Orders and Approvals in the Rover Accounting sheet.'); } catch (e) {}
     return { ok: true, message: 'Thank you! Your approval has been recorded.' };
   } catch (e) { return { ok: false, error: e.message === 'Quote not found: ' + String(p.q) ? 'This link is not valid.' : 'Something went wrong. Please try again.' }; }
 }
@@ -13200,15 +13254,14 @@ function _msgSheet() {
   var first = ss.getSheets()[0];
   return _cfTab(ss, first.getName(), MSG_HEADERS);
 }
-// email -> display name, for everyone at Access Level 1-2
+// email -> display name, for everyone with an Access Level (v12.159)
 function _msgPeople() {
   var d = humansData(), h = d.h;
   var ei = h.indexOf('Email'), ai = h.indexOf('Access Level'), fi = h.indexOf('First Name'), li = h.indexOf('Last Name'), ni = h.indexOf('Name');
   var out = {};
   for (var r = 1; r < d.data.length; r++) {
     var email = String(d.data[r][ei] || '').trim().toLowerCase();
-    var lvl = parseFloat(d.data[r][ai]);
-    if (!email || isNaN(lvl) || lvl > 2) continue;
+    if (!email || String(d.data[r][ai] == null ? '' : d.data[r][ai]).trim() === '') continue;
     var name = (String(d.data[r][fi] || '') + ' ' + String(d.data[r][li] || '')).trim() || String(d.data[r][ni] || '').trim() || email;
     out[email] = name;
   }
@@ -13216,7 +13269,7 @@ function _msgPeople() {
 }
 function _msgActor(p) {
   var me = String(p.actor || '').trim().toLowerCase(), people = _msgPeople();
-  if (!me || !people[me]) throw new Error('Messages are for Access Level 1 and 2 only.');
+  if (!me || !people[me]) throw new Error('Litterae is for people with app access.');
   return { email: me, people: people };
 }
 function _msgList(v) { return String(v || '').split(',').map(function(x) { return x.trim().toLowerCase(); }).filter(String); }
