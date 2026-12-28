@@ -13254,23 +13254,39 @@ function _msgSheet() {
   var first = ss.getSheets()[0];
   return _cfTab(ss, first.getName(), MSG_HEADERS);
 }
-// email -> display name, for everyone with an Access Level (v12.159)
+// Everyone with an Access Level. "limited" = Level 3 who is not a Master Ranger:
+// they can message only Master Rangers, and never see other limited people (v12.161)
 function _msgPeople() {
   var d = humansData(), h = d.h;
   var ei = h.indexOf('Email'), ai = h.indexOf('Access Level'), fi = h.indexOf('First Name'), li = h.indexOf('Last Name'), ni = h.indexOf('Name');
+  var ri = h.indexOf('Role'), xi = h.indexOf('Role Additional');
   var out = {};
   for (var r = 1; r < d.data.length; r++) {
     var email = String(d.data[r][ei] || '').trim().toLowerCase();
-    if (!email || String(d.data[r][ai] == null ? '' : d.data[r][ai]).trim() === '') continue;
+    var lvl = String(d.data[r][ai] == null ? '' : d.data[r][ai]).trim();
+    if (!email || lvl === '') continue;
     var name = (String(d.data[r][fi] || '') + ' ' + String(d.data[r][li] || '')).trim() || String(d.data[r][ni] || '').trim() || email;
-    out[email] = name;
+    var master = /master[ _]*ranger/i.test((ri < 0 ? '' : d.data[r][ri]) + ',' + (xi < 0 ? '' : d.data[r][xi]));
+    out[email] = { name: name, master: master, limited: parseFloat(lvl) >= 3 && !master };
   }
   return out;
 }
 function _msgActor(p) {
   var me = String(p.actor || '').trim().toLowerCase(), people = _msgPeople();
   if (!me || !people[me]) throw new Error('Litterae is for people with app access.');
-  return { email: me, people: people };
+  return { email: me, people: people, limited: people[me].limited };
+}
+// What a limited person is allowed to see of a conversation: no other limited people
+function _msgView(me, m) {
+  if (!me.limited) return m;
+  var ok = function(e) { return e === me.email || !(me.people[e] && me.people[e].limited); };
+  m.to = m.to.filter(ok);
+  m.replies = m.replies.filter(function(x) { return ok(x.by); });
+  m.done = m.done.filter(ok);
+  var read = {};
+  Object.keys(m.read).forEach(function(e) { if (ok(e)) read[e] = m.read[e]; });
+  m.read = read;
+  return m;
 }
 function _msgList(v) { return String(v || '').split(',').map(function(x) { return x.trim().toLowerCase(); }).filter(String); }
 function _msgJson(v, dflt) { try { return JSON.parse(String(v || '')) || dflt; } catch (e) { return dflt; } }
@@ -13301,9 +13317,10 @@ function handleGetMessages(p) {
   try {
     var me = _msgActor(p);
     var t = _cfRead(_msgSheet());
-    var list = t.rows.filter(function(r) { return r['ID'] && _msgMine(me.email, r); }).map(_msgOut)
+    var list = t.rows.filter(function(r) { return r['ID'] && _msgMine(me.email, r); }).map(function(r) { return _msgView(me, _msgOut(r)); })
       .sort(function(a, b) { return a.updated < b.updated ? 1 : -1; }).slice(0, 200);
-    var people = Object.keys(me.people).map(function(e) { return { email: e, name: me.people[e] }; })
+    var people = Object.keys(me.people).filter(function(e) { return !me.limited || me.people[e].master; })
+      .map(function(e) { return { email: e, name: me.people[e].name, master: me.people[e].master }; })
       .sort(function(a, b) { return a.name.localeCompare(b.name); });
     return { ok: true, messages: list, people: people };
   } catch (e) { return { ok: false, error: e.message }; }
@@ -13314,24 +13331,24 @@ function handleSendMessage(p) {
   try {
     var me = _msgActor(p);
     var to = (p.to || []).map(function(x) { return String(x).trim().toLowerCase(); })
-      .filter(function(x, i, a) { return me.people[x] && x !== me.email && a.indexOf(x) === i; });
+      .filter(function(x, i, a) { return me.people[x] && (!me.limited || me.people[x].master) && x !== me.email && a.indexOf(x) === i; });
     var subject = String(p.subject || '').trim().slice(0, 100);
     var body = String(p.body || '').trim().slice(0, 4000);
-    if (!to.length) return { ok: false, error: 'Choose who it is for.' };
+    if (!to.length) return { ok: false, error: me.limited ? 'Choose a Master Ranger.' : 'Choose who it is for.' };
     if (!subject && !body) return { ok: false, error: 'Write something first.' };
     if (!subject) subject = body.split('\n')[0].slice(0, 60);
     var sh = _msgSheet(), t = _cfRead(sh);
     // the app supplies the ID so a retry after a dropped connection cannot send twice
     var id = /^M[a-z0-9]{8,20}$/.test(String(p.id || '')) ? String(p.id) : 'M' + Utilities.getUuid().replace(/-/g, '').slice(0, 10);
     var have = t.rows.filter(function(r) { return String(r['ID']) === id; })[0];
-    if (have) return _msgMine(me.email, have) ? { ok: true, message: _msgOut(have) } : { ok: false, error: 'Please try again.' };
+    if (have) return _msgMine(me.email, have) ? { ok: true, message: _msgView(me, _msgOut(have)) } : { ok: false, error: 'Please try again.' };
     var now = new Date().toISOString(), read = {};
     read[me.email] = now;
     var msg = _msgWrite(sh, t.h, sh.getLastRow() + 1, null, {
       'ID': id, 'Name': subject, 'To': to.join(','), 'From': me.email, 'Response': '', 'Message': body,
       'Sent': now, 'Updated': now, 'Important': p.important ? 'Yes' : '', 'Replies': '[]', 'Read': JSON.stringify(read), 'Done By': ''
     });
-    return { ok: true, message: msg };
+    return { ok: true, message: _msgView(me, msg) };
   } catch (e) { return { ok: false, error: e.message }; }
   finally { lock.releaseLock(); }
 }
@@ -13346,7 +13363,7 @@ function _msgChange(p, fn) {
     if (!row || !_msgMine(me.email, row)) return { ok: false, error: 'Message not found.' };
     var changes = fn(me, row);
     if (changes.error) return { ok: false, error: changes.error };
-    return { ok: true, message: _msgWrite(sh, t.h, row._row, row._raw, changes) };
+    return { ok: true, message: _msgView(me, _msgWrite(sh, t.h, row._row, row._raw, changes)) };
   } catch (e) { return { ok: false, error: e.message }; }
   finally { lock.releaseLock(); }
 }
@@ -13362,7 +13379,7 @@ function handleReplyMessage(p) {
     if (json.length > 45000) return { error: 'This conversation is full. Start a new message.' };
     read[me.email] = now;
     // a new reply brings the conversation back for everyone who had filed it away
-    return { 'Replies': json, 'Read': JSON.stringify(read), 'Updated': now, 'Response': me.people[me.email] + ': ' + text, 'Done By': '' };
+    return { 'Replies': json, 'Read': JSON.stringify(read), 'Updated': now, 'Response': me.people[me.email].name + ': ' + text, 'Done By': '' };
   });
 }
 function handleMarkMessage(p) {

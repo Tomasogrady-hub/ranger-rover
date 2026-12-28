@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.160 -->
+<!-- v12.161 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2927,10 +2927,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.160';
+const APP_VERSION='v12.161';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-28 9:20 AM PT - Litterae shows Master Rangers first';
+const BUILD_STAMP='2026-12-28 9:30 AM PT - Litterae rules for Level 3';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -13611,7 +13611,7 @@ function msgCompose(){
   _msgPaintCompose();
   if(!_msg.people.length)loadMsgs().then(()=>{if(_msg.compose&&document.getElementById('msgSubject'))_msgPaintCompose();});
 }
-function _msgIsMaster(e){const x=gh(e);return !!x&&humanRoleCats(x).includes('master_ranger');}
+function _msgIsMaster(e){const p=_msg.people.find(y=>y.email===e);if(p&&p.master!==undefined)return p.master;const x=gh(e);return !!x&&humanRoleCats(x).includes('master_ranger');}
 function _msgNames(list){return list.length>6?list.slice(0,5).map(_msgName).join(', ')+' and '+(list.length-5)+' others':list.map(_msgName).join(', ');}
 // New Litterae opens showing Master Rangers only; everyone else is one tap away (v12.160)
 function _msgPaintCompose(){
@@ -13624,7 +13624,7 @@ function _msgPaintCompose(){
     (people.length?'<input class="msg-in" type="search" id="msgFindBox" placeholder="Find anyone by name" value="'+ea(escHtml(c.q||''))+'" oninput="msgFind(this.value)">'+
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+
       (masters.length?'<button '+small+' onclick="msgSelect(\'masters\')">All Master Rangers</button>':'')+
-      '<button '+small+' onclick="msgSelect(\'all\')">Everyone ('+people.length+')</button>'+
+      (others.length?'<button '+small+' onclick="msgSelect(\'all\')">Everyone ('+people.length+')</button>':'')+
       '<button '+small+' onclick="msgSelect(\'none\')">Clear</button></div>':'')+
     '<div class="msg-people">'+(people.length?masters.map(p=>chip(p,true)).join('')+others.map(p=>chip(p,false)).join(''):'<span class="sub-meta">'+escHtml(_msg.err||'Loading names…')+'</span>')+'</div>'+
     (masters.length&&others.length?'<button '+small+' id="msgMore" onclick="msgMore()"></button>':'')+
@@ -13668,7 +13668,7 @@ async function msgSend(){
   const c=_msg.compose;if(!c||_msg.busy)return;
   if(!c.to.length){showToast('Choose who it is for.');return;}
   if(!c.subject.trim()&&!c.body.trim()){showToast('Write something first.');return;}
-  if(c.to.length>20&&!confirm('Send this to '+c.to.length+' people? They will all see it, and each other\'s replies.'))return;
+  if(c.to.length>20&&!confirm('Send this to '+c.to.length+' people?'))return;
   _msg.busy=true;
   const btn=document.getElementById('msgSendBtn');if(btn){btn.disabled=true;btn.textContent='Sending…';}
   const r=await _msgPost({action:'sendMessage',id:c.id,to:c.to,subject:c.subject,body:c.body,important:c.important});
