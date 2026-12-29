@@ -13065,8 +13065,8 @@ function handleAcctPoInvoice(p) {
 // ── CUSTOM FILTERS ───────────────────────────────────────────────────────────
 // "Main Filter" holds one row per saved list: the rules in plain English and as
 // data, plus the exact names picked (by email). "Sheets" lists the databases a
-// filter can be built on. Every Level 1-2 user sees every list (v12.163); only
-// the maker or Level 1 can change one. Delete only marks the row, so a list can be brought back.
+// filter can be built on. Every Level 1-2 user sees every list (v12.163); and
+// can change it (v12.164); only the maker or Level 1 can delete one. Delete only marks the row, so a list can be brought back.
 var CF_TAB = 'Main Filter';
 var CF_SHEETS_TAB = 'Sheets';
 var CF_HEADERS = ['ID', 'Name', 'Simple Filter', 'Combined Filter', 'Sheet', 'Rules', 'Members',
@@ -13107,7 +13107,8 @@ function _cfActor(p) {
 function _cfOwner(row) { return String(row['Created By'] || '').trim().toLowerCase(); }
 // _cfActor has already turned away everyone outside Levels 1-2
 function _cfCanSee(me, row) { return me.lvl <= 2; }
-function _cfCanEdit(me, row) { return me.lvl <= 1 || _cfOwner(row) === me.email; }
+function _cfCanEdit(me, row) { return me.lvl <= 2; }
+function _cfCanDelete(me, row) { return me.lvl <= 1 || _cfOwner(row) === me.email; }
 // Stops typed text from being read by Sheets as a formula
 function _cfText(v, max) {
   v = String(v == null ? '' : v).slice(0, max || 45000);
@@ -13125,7 +13126,7 @@ function _cfOut(me, row) {
     simple: String(row['Simple Filter'] || ''), combined: String(row['Combined Filter'] || ''), rules: rules,
     members: String(row['Members'] || '').split(',').map(function(x) { return x.trim().toLowerCase(); }).filter(String),
     notes: [1, 2, 3].map(function(n) { return String(row['Special Notes ' + n] || ''); }),
-    createdBy: _cfOwner(row), shared: true, canEdit: _cfCanEdit(me, row),
+    createdBy: _cfOwner(row), shared: true, canEdit: _cfCanEdit(me, row), canDelete: _cfCanDelete(me, row),
     updated: u instanceof Date ? u.toISOString() : String(u || '')
   };
 }
@@ -13165,7 +13166,7 @@ function handleSaveCustomFilter(p) {
     if (p.id) {
       row = t.rows.filter(function(r) { return String(r['ID']) === String(p.id); })[0];
       if (!row || String(row['Deleted'] || '')) return { ok: false, error: 'That list no longer exists.' };
-      if (!_cfCanEdit(me, row)) return { ok: false, error: 'Only the person who made this list can change it. Save it as a new list instead.' };
+      if (!_cfCanEdit(me, row)) return { ok: false, error: 'Only Access Level 1-2 can change lists.' };
       if (String(row['History Of'] || '')) return { ok: false, error: 'A historical list is frozen. Duplicate it instead.' };
     }
     var clash = t.rows.some(function(r) {
@@ -13234,7 +13235,7 @@ function handleDeleteCustomFilter(p) {
     var t = _cfRead(sh);
     var row = t.rows.filter(function(r) { return String(r['ID']) === String(p.id || ''); })[0];
     if (!row) return { ok: false, error: 'List not found.' };
-    if (!_cfCanEdit(me, row)) return { ok: false, error: 'Only the person who made this list can delete it.' };
+    if (!_cfCanDelete(me, row)) return { ok: false, error: 'Only the person who made this list, or Level 1, can delete it.' };
     sh.getRange(row._row, t.h.indexOf('Deleted') + 1).setValue(new Date());
     return { ok: true };
   } catch (e) { return { ok: false, error: e.message }; }

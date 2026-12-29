@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.163 -->
+<!-- v12.164 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2018,7 +2018,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
     <!-- Sub-page: Custom Lists -->
     <div id="reach-custom" style="display:none">
       <div class="page-header" style="display:flex;align-items:center;gap:10px">
-        <button onclick="showReachPage('people')" style="background:none;border:none;cursor:pointer;font-size:22px;padding:0 4px;color:var(--stone)">&#8249;</button>
+        <button onclick="showReachPage(_cfBackPage)" style="background:none;border:none;cursor:pointer;font-size:22px;padding:0 4px;color:var(--stone)">&#8249;</button>
         <span class="page-title">Custom Lists</span>
         <span class="page-count" id="reachCustomCount"></span>
       </div>
@@ -2065,6 +2065,7 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
         <button class="chip"        data-filter="ranger_offered"   onclick="filterReach('ranger_offered')">Ranger Offered</button>
       </div>
       <div style="display:flex;gap:8px;padding:0 14px 10px">
+        <button class="reach-token-chip" id="reachEnrichCustomBtn" style="display:none" onclick="showReachPage('custom','enrichla')">⭐ Custom Lists</button>
         <button class="reach-token-chip" onclick="selectAllReach('reachRangerList')">☑ Select All Shown</button>
         <button class="reach-token-chip" onclick="clearReachSelection()">Clear Selection</button>
       </div>
@@ -2927,10 +2928,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.163';
+const APP_VERSION='v12.164';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-28 12:11 PM PT - All Level 1-2 users see all custom lists';
+const BUILD_STAMP='2026-12-28 4:26 PM PT - Custom lists in Reach EnrichLA, Levels 1-2 edit any list';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -9435,7 +9436,7 @@ function _cfRender(){
     '<div id="cfResults"></div>'+
     '<div class="cf-h">Special notes for this list (optional)</div>'+[0,1,2].map(i=>'<textarea class="edit-input cf-note" rows="2" maxlength="5000" placeholder="Special Notes '+(i+1)+'" oninput="_cfE.notes['+i+']=this.value;_cfE.dirty=true">'+escHtml(_cfE.notes[i])+'</textarea>').join('')+
     '<div class="settings-note">All Level 1 and 2 users can see and use this list.</div>'+
-    (_cfE.id?'<button type="button" class="cf-del" onclick="_cfDelete()">🗑 Delete this list</button>':'')+
+    (_cfE.id&&(_cfGet(_cfE.id)||{}).canDelete!==false?'<button type="button" class="cf-del" onclick="_cfDelete()">🗑 Delete this list</button>':'')+
     '</div><div class="cf-save"><button type="button" class="settings-btn" id="cfSaveBtn" onclick="_cfSave()">Save list</button></div>';
   _cfConds();_cfCombine();_cfResults();
 }
@@ -9580,7 +9581,7 @@ function _cfHistoryHtml(f){
   const d=new Date(f.asOf),when=isNaN(d)?'':d.toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
   return '<div class="cf-notes"><div><b>🕘 Historical list'+(when?', data as of '+when:'')+'</b></div>'+
     '<details><summary>Details as they were then</summary>'+((f.snapshot||[]).map(x=>'<div class="cf-snap"><b>'+escHtml(x[1])+'</b><br>'+escHtml([x[2],x[3]?'Ranger # '+x[3]:'',x[4],x[5]].filter(Boolean).join(' · '))+'</div>').join('')||'<div>No details were stored.</div>')+'</details>'+
-    (f.canEdit?'<button type="button" class="cf-del" data-id="'+ea(f.id)+'" onclick="_cfDeleteHistory(this.dataset.id)">🗑 Delete this historical list</button>':'')+'</div>';
+    (f.canDelete!==false?'<button type="button" class="cf-del" data-id="'+ea(f.id)+'" onclick="_cfDeleteHistory(this.dataset.id)">🗑 Delete this historical list</button>':'')+'</div>';
 }
 async function _cfDeleteHistory(id){
   const f=_cfGet(id);if(!f||!confirm('Delete the historical list "'+f.name+'"?'))return;
@@ -9676,6 +9677,7 @@ function renderReachCustom(){
   const gone=f?f.members.length-people.length:0;
   list.innerHTML=_cfNotesHtml(f)+(gone>0?'<div class="settings-note" style="padding:0 14px">'+gone+' saved name'+(gone>1?'s are':' is')+' no longer in Humans.</div>':'')+
     people.map(_reachPersonCardHtml).join('');
+  _initLazyImages();
 }
 
 /* ═══ RENDER RANGERS ═══ */
@@ -21550,6 +21552,7 @@ function openChoresAskedOfSender(email, senderEmail) {
 
 // ── module state ──────────────────────────────────────────────────────────────
 let _reachCurrentPage = 'menu';
+let _cfBackPage = 'people';   // where Back on Custom Lists goes
 let _reachFilter      = 'all';
 let _reachAppUserFilter = 'all'; // for reach-enrichla: 'all' | 'active' | 'inactive' (app-user status)
 let _reachAllMode     = 'ranger'; // for reach-peopleall: 'ranger' | 'keeper'
@@ -21857,8 +21860,8 @@ function showReachPage(page, mode) {
   if (page === 'home')      _reachHomeRender();
   if (page === 'incoming')  _incOpen();
   if (page === 'people')    { renderReachPeopleHub(); const cb=document.getElementById('reachCustomBtn'); if(cb) cb.style.display=_cfOk()?'':'none'; }
-  if (page === 'custom')    { _reachSelected.clear(); if(_cfGet(_cfReachId)) _cfReachPick(_cfReachId); else renderReachCustom(); _cfEnsure(true); }
-  if (page === 'enrichla')  { _reachSelected.clear(); _reachAppUserFilter = 'all'; document.querySelectorAll('#reachAppUserFilters .chip').forEach(c => c.classList.remove('active')); renderReachRangers(); }
+  if (page === 'custom')    { _cfBackPage = mode || 'people'; _reachSelected.clear(); if(_cfGet(_cfReachId)) _cfReachPick(_cfReachId); else renderReachCustom(); _cfEnsure(true); }
+  if (page === 'enrichla')  { const eb=document.getElementById('reachEnrichCustomBtn'); if(eb) eb.style.display=_cfOk()?'':'none'; _reachSelected.clear(); _reachAppUserFilter = 'all'; document.querySelectorAll('#reachAppUserFilters .chip').forEach(c => c.classList.remove('active')); renderReachRangers(); }
   if (page === 'peopleall') { _reachSelected.clear(); _reachAllMode = mode || _reachAllMode || 'ranger'; renderReachAll(); }
   if (page === 'schools')   renderReachSchools();
   // Deliberately does NOT clear _reachSelected — arrived here with people
@@ -21939,6 +21942,7 @@ function renderReachRangers() {
   if (countEl) countEl.textContent = people.length + ' people';
   if (!people.length) { list.innerHTML = empty('—','No results',''); return; }
   list.innerHTML = people.map(_reachPersonCardHtml).join('');
+  _initLazyImages();
 }
 
 // ── person list: Garden Ranger Schools (Ranger 1/2) or Garden Keeper Schools ──
@@ -21958,6 +21962,7 @@ function renderReachAll() {
   if (countEl) countEl.textContent = people.length + ' people';
   if (!people.length) { list.innerHTML = empty('—','No results',''); return; }
   list.innerHTML = people.map(_reachPersonCardHtml).join('');
+  _initLazyImages();
 }
 
 function toggleReachPerson(email) {
