@@ -847,6 +847,7 @@ function _doPostRoute(e) {
       case 'orderWebsite':       return respond(handleOrderWebsite(p));
       case 'uploadWebsitePhoto': return respond(handleUploadWebsitePhoto(p));
       case 'websiteThumb':       return respond(handleWebsiteThumb(p));
+      case 'publicWebsiteFeed':  return respond(handlePublicWebsiteFeed(p)); // the public site; only what is switched on
 
       // ── CHORES ───────────────────────────────────────────────────────────────
       case 'reassignChore':  return respond(handleReassignChore(p));
@@ -1848,6 +1849,7 @@ var AUTH_PUBLIC = {
   publicSmsOptInStatus: 1, publicSmsOptIn: 1, publicRescheduleInfo: 1, publicRescheduleChoose: 1, publicRescheduleSuggest: 1,
   publicInterviewInfo: 1, publicInterviewChoose: 1, publicInterviewSuggest: 1, publicInterviewDecline: 1, publicApplicantReply: 1,
   publicContact: 1, publicQuoteInfo: 1, publicQuoteRespond: 1, publicGetPositions: 1, publicApply: 1,
+  publicWebsiteFeed: 1, // checks its own key
   ingestIncoming: 1 // checks its own secret
 };
 var AUTH_SELF = { getNotes: 1, saveNotes: 1, getSelfProfile: 1, getMyLocation: 1, askRover: 1 }; // p.email is always the person asking
@@ -13633,6 +13635,78 @@ function handleWebsiteThumb(p) {
     var f = _webPhotoFile(p.url), b = f && f.getThumbnail();
     return b ? { ok: true, data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) } : { ok: false, error: 'No preview' };
   } catch (e) { return { ok: false, error: e.message }; }
+}
+
+
+// ── WEBSITE FEED (read by the public website) ────────────────────────────────
+// Returns only what is switched on for the public: no Notes, no names of who edited,
+// nothing hidden, deleted or in draft. The website sends a private key; only the
+// key's fingerprint is kept here, so this file does not reveal it.
+const WEB_FEED_FINGERPRINT = '__FP__';
+
+function _webFeedKeyOk(key) {
+  var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(key || ''));
+  return b.map(function(x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join('') === WEB_FEED_FINGERPRINT;
+}
+// Public details of active schools only: [name, city, district]. Kept for 10 minutes.
+function _webFeedSchools() {
+  var c = CacheService.getScriptCache();
+  try { var hit = c.get('web_feed_schools'); if (hit) return JSON.parse(hit); } catch (e) {}
+  var d = SpreadsheetApp.openById(SITES_ID).getSheetByName('Sites').getDataRange().getDisplayValues();
+  var at = {}; ['Name', 'City', 'District', 'Type'].forEach(function(k) { at[k] = d[0].map(function(x) { return String(x).trim(); }).indexOf(k); });
+  var out = d.slice(1).filter(function(r) {
+    var x = String(r[at.Name]).trim();
+    return x && !/^test\b/i.test(x) && String(r[at.Type]).trim() === 'Active Ranger Program';
+  }).map(function(r) { return [at.Name, at.City, at.District].map(function(i) { return i < 0 ? '' : String(r[i]).trim(); }); });
+  try { c.put('web_feed_schools', JSON.stringify(out), 600); } catch (e2) {}
+  return out;
+}
+function handlePublicWebsiteFeed(p) {
+  try {
+    if (!_webFeedKeyOk(p.key)) return { ok: false, error: 'Not allowed' };
+    var ss = SpreadsheetApp.openById(WEBSITE_ID);
+    var yes = function(v) { return String(v).trim().toUpperCase() === 'TRUE'; };
+    var gone = function(r) { return !!String(r.Deleted || '').trim(); };
+    var live = function(tab) { return _webRead(ss, tab).rows.filter(function(r) { return !gone(r); }); };
+    var shown = function(tab) { return live(tab).filter(function(r) { return yes(r['Show On Site']); }); };
+    var by = function(k) { return function(a, b) { return (Number(a[k]) || 0) - (Number(b[k]) || 0); }; };
+    var t = function(v) { return String(v == null ? '' : v).trim(); };
+    var fileId = function(u) { return (t(u).match(/\/d\/([-\w]{20,})/) || [])[1] || ''; };
+
+    // A photo is public only when it is switched on and its faces are checked. "starter" marks the first
+    // five photos while nobody has edited their row: the website has its own copies of those.
+    var photos = {}, library = [];
+    _webRead(ss, 'Photos').rows.forEach(function(r) {
+      var id = fileId(r.Photo), on = yes(r['Show On Site']) && yes(r['Faces Checked']);
+      if (!id) return;
+      if (gone(r)) { if (!photos[id]) photos[id] = null; return; }
+      var starter = !on && !t(r.Updated) && yes(r['Faces Checked']);
+      var o = on || starter ? { id: r.ID, url: on ? 'https://lh3.googleusercontent.com/d/' + id : '', alt: t(r.Description), name: t(r.Name), school: t(r.School), credit: t(r.Credit) } : null;
+      photos[id] = o;
+      if (o) library.push(o);
+    });
+    var pic = function(u) { return photos[fileId(u)] || null; };
+
+    var pages = shown('Pages').sort(by('Menu Order')).map(function(r) {
+      return { id: r.ID, name: t(r['Page Name']), path: t(r['Web Address']) || '/', menu: yes(r['In Menu']), headline: t(r.Headline), intro: t(r.Intro), photo: pic(r['Main Photo']),
+        button: t(r['Button Text']), link: t(r['Button Link']), title: t(r['Search Title']), desc: t(r['Search Description']), sections: [] };
+    });
+    var page = {}; pages.forEach(function(x) { page[x.id] = x; });
+    shown('Sections').sort(by('Order')).forEach(function(r) {
+      if (page[r.Page]) page[r.Page].sections.push({ layout: t(r.Layout), heading: t(r.Heading), text: t(r.Text), photo: pic(r.Photo), button: t(r['Button Text']), link: t(r['Button Link']) });
+    });
+    var schools = _webFeedSchools(), settings = {};
+    live('Settings').forEach(function(r) { settings[t(r.Setting)] = t(r.Value); });
+    return {
+      ok: true, pages: pages, settings: settings, library: library, schools: schools,
+      numbers: shown('Numbers').sort(by('Order')).map(function(r) { return { label: t(r.Label), number: r.Source === 'Live: active schools' ? String(schools.length) : t(r.Number) }; }),
+      questions: shown('Questions').sort(by('Order')).map(function(r) { return { q: t(r.Question), a: t(r.Answer), who: t(r.For) }; }),
+      stories: live('Stories').filter(function(r) { return t(r.Status) === 'Published'; }).map(function(r) {
+        return { path: t(r['Web Address']), title: t(r.Title), date: t(r['Story Date']), school: t(r.School), summary: t(r.Summary), text: t(r.Story), photo: pic(r['Main Photo']),
+          more: t(r['More Photos']).split(/\s+/).map(pic).filter(Boolean), by: t(r['Written By']), home: yes(r['Feature On Home']) };
+      }).sort(function(a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; })
+    };
+  } catch (e) { Logger.log('website feed: ' + e.message); return { ok: false, error: 'The website content could not be read.' }; }
 }
 
 
