@@ -824,6 +824,14 @@ function _doPostRoute(e) {
       case 'saveCustomFilter':   return respond(handleSaveCustomFilter(p));
       case 'deleteCustomFilter': return respond(handleDeleteCustomFilter(p));
 
+      // ── WEBSITE (public site content; Level 1, and Level 2 if switched on) ────
+      case 'getWebsite':         return respond(handleGetWebsite(p));
+      case 'saveWebsite':        return respond(handleSaveWebsite(p));
+      case 'deleteWebsite':      return respond(handleDeleteWebsite(p));
+      case 'orderWebsite':       return respond(handleOrderWebsite(p));
+      case 'uploadWebsitePhoto': return respond(handleUploadWebsitePhoto(p));
+      case 'websiteThumb':       return respond(handleWebsiteThumb(p));
+
       // ── CHORES ───────────────────────────────────────────────────────────────
       case 'reassignChore':  return respond(handleReassignChore(p));
       case 'closeChore':     return respond(handleCloseChore(p));
@@ -13240,6 +13248,242 @@ function handleDeleteCustomFilter(p) {
     return { ok: true };
   } catch (e) { return { ok: false, error: e.message }; }
   finally { lock.releaseLock(); }
+}
+
+
+// ── WEBSITE (content for the public site) ────────────────────────────────────
+// The "Website" sheet holds everything the public website shows. Level 1 always
+// has access; Level 2 only when "Website" is switched on for Level 2 in Settings
+// (Nav Visibility). Level 3 never. Deleting only fills in the Deleted column.
+// Nothing here is written to the Activity feed, because Rangers can read that.
+const WEBSITE_ID = '1uhOTrwkug--OPoP7EorU63E_cD0qEYCWPdiV4I9n6c8';
+const WEB_PHOTO_FOLDERS = { page: '18Wt0rBECLnLkNRp6Xd64x2DBMyu9Oxq0', story: '1sGxFtqEv7xqg7KW3GsxMZfzACLWGXhJt', school: '11snFTxZjJoGGWK_5yE6XuQbEBsCFVUG1' };
+const WEB_LAYOUTS = ['Big statement', 'Text', 'Text with photo', 'Wide photo', 'Photo gallery', 'Numbers', 'Stories', 'Questions', 'School finder', 'Call to action'];
+// Each field: its kind, or the list of values it accepts
+const WEB_TABS = {
+  Settings:  { pre: 'ST', name: 'Setting', fixed: true, f: { 'Value': 'text' } },
+  Pages:     { pre: 'PG', name: 'Page Name', f: { 'Page Name': 'text', 'Web Address': 'slug', 'Show On Site': 'bool', 'In Menu': 'bool', 'Menu Order': 'int', 'Headline': 'text', 'Intro': 'text', 'Main Photo': 'photo', 'Button Text': 'text', 'Button Link': 'link', 'Search Title': 'text', 'Search Description': 'text', 'Notes': 'text' } },
+  Sections:  { pre: 'SC', name: 'Heading', f: { 'Page': 'page', 'Order': 'int', 'Show On Site': 'bool', 'Layout': WEB_LAYOUTS, 'Heading': 'text', 'Text': 'text', 'Photo': 'photo', 'Button Text': 'text', 'Button Link': 'link', 'Notes': 'text' } },
+  Stories:   { pre: 'SY', name: 'Title', f: { 'Title': 'text', 'Status': ['Draft', 'Ready', 'Published'], 'Story Date': 'date', 'School': 'text', 'Summary': 'text', 'Story': 'text', 'Main Photo': 'photo', 'More Photos': 'photos', 'Written By': 'text', 'Feature On Home': 'bool', 'Web Address': 'slug', 'Notes': 'text' } },
+  Photos:    { pre: 'PH', name: 'Name', f: { 'Name': 'text', 'Description': 'text', 'School': 'text', 'Show On Site': 'bool', 'Faces Checked': 'bool', 'Credit': 'text', 'Notes': 'text' } },
+  Numbers:   { pre: 'NU', name: 'Label', f: { 'Label': 'text', 'Number': 'text', 'Source': ['Typed', 'Live: active schools'], 'Order': 'int', 'Show On Site': 'bool', 'Notes': 'text' } },
+  Questions: { pre: 'QU', name: 'Question', f: { 'Question': 'text', 'Answer': 'text', 'For': ['Everyone', 'Schools', 'Donors', 'Rangers'], 'Order': 'int', 'Show On Site': 'bool' } }
+};
+
+function _webActor(p) {
+  var me = _subActor(p, _subPeople());
+  var lvl = _ivStaffLevel(me.email), ok = lvl === 1;
+  if (lvl === 2) {
+    var s = JSON.parse(PropertiesService.getScriptProperties().getProperty('app_settings') || '{}');
+    var on = (s.navVisibility || {})['2'];
+    ok = Array.isArray(on) && on.indexOf('website') > -1;
+  }
+  if (!ok) throw new Error('You do not have access to the Website tab.');
+  return me;
+}
+function _webRead(ss, tab) {
+  var sh = ss.getSheetByName(tab);
+  if (!sh) throw new Error('The Website sheet has no "' + tab + '" tab.');
+  var data = sh.getDataRange().getDisplayValues();
+  var h = data[0].map(function(x) { return String(x).trim(); }), rows = [], free = 0;
+  if (h.indexOf('ID') === -1) throw new Error('The "' + tab + '" tab has no ID column.');
+  // Checkbox columns make empty rows look filled, so a row counts only when it has an ID
+  for (var r = 1; r < data.length; r++) {
+    var o = { _row: r + 1 };
+    h.forEach(function(k, i) { if (k) o[k] = data[r][i]; });
+    if (String(o.ID).trim()) rows.push(o); else if (!free) free = r + 1;
+  }
+  return { sh: sh, h: h, rows: rows, free: free || data.length + 1 };
+}
+function _webOut(tab, row) {
+  var o = { ID: row.ID, Updated: row.Updated || '', 'Updated By': row['Updated By'] || '' };
+  if (tab === 'Settings') { o.Setting = row.Setting; o['What It Does'] = row['What It Does']; }
+  if (tab === 'Photos') o.Photo = row.Photo;
+  Object.keys(WEB_TABS[tab].f).forEach(function(k) {
+    o[k] = WEB_TABS[tab].f[k] === 'bool' ? String(row[k]).toUpperCase() === 'TRUE' : String(row[k] || '');
+  });
+  return o;
+}
+function _webClean(kind, v, field) {
+  if (kind === 'bool') return v === true || String(v).toUpperCase() === 'TRUE';
+  v = String(v == null ? '' : v).trim();
+  if (v.length > 40000) throw new Error(field + ' is too long.');
+  if (Array.isArray(kind)) { if (kind.indexOf(v) === -1) throw new Error('Choose a ' + field + ' from the list.'); return v; }
+  if (!v) return '';
+  if (kind === 'int') { var n = Math.round(Number(v)); if (!isFinite(n)) throw new Error(field + ' must be a number.'); return n; }
+  if (kind === 'date') { if (!/^\d{4}-\d\d-\d\d$/.test(v)) throw new Error(field + ' must be a date.'); return v; }
+  if (kind === 'slug') return '/' + v.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9\/]+/g, '-').replace(/\/+/g, '/').replace(/^[-\/]+|[-\/]+$/g, '');
+  if (kind === 'link' && !/^(https:\/\/|mailto:|tel:|\/|#)/i.test(v)) throw new Error(field + ' must start with https:// or / or #');
+  if (kind === 'photo' && !/^https:\/\//i.test(v)) throw new Error(field + ' must be a photo from the library.');
+  if (kind === 'photos') return v.split(/\s+/).filter(function(u) { return /^https:\/\//i.test(u); }).join('\n');
+  return v;
+}
+function _webPut(sh, row, col, kind, v) {
+  var c = sh.getRange(row, col);
+  if (kind === 'date') { c.setNumberFormat('yyyy-mm-dd').setValue(v); return; }
+  if (typeof v !== 'string') { c.setValue(v); return; }
+  if (/^[=+\-@]/.test(v)) { c.setNumberFormat('General').setValue("'" + v); return; }
+  c.setNumberFormat('@').setValue(v);   // plain text, so "1/2" or "2010" stays as typed
+}
+function _webStamp(t, row, me) {
+  var now = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyy-MM-dd HH:mm:ss');
+  t.sh.getRange(row, t.h.indexOf('Updated') + 1).setNumberFormat('@').setValue(now);
+  t.sh.getRange(row, t.h.indexOf('Updated By') + 1).setValue(me.email);
+  return now;
+}
+function _webLog(ss, me, action, tab, id, name, changed, before) {
+  try {
+    var sh = ss.getSheetByName('Change Log');
+    sh.appendRow([new Date(), me.email, action, tab, id, _cfText(name, 200), changed.join(', '), _cfText(JSON.stringify(before || {}), 45000)]);
+  } catch (e) { Logger.log('website log: ' + e.message); }
+}
+function _webNextId(t, pre) {
+  var max = 0;
+  t.rows.forEach(function(r) { var m = String(r.ID).match(/(\d+)$/); if (m) max = Math.max(max, Number(m[1])); });
+  return pre + ('00' + (max + 1)).slice(-Math.max(3, String(max + 1).length));
+}
+// Only files inside the Website Photos folders are ever switched between public and private
+function _webPhotoFile(url) {
+  var id = (String(url || '').match(/\/d\/([-\w]{20,})/) || [])[1];
+  if (!id) return null;
+  var f = DriveApp.getFileById(id), ps = f.getParents(), ours = Object.keys(WEB_PHOTO_FOLDERS).map(function(k) { return WEB_PHOTO_FOLDERS[k]; });
+  while (ps.hasNext()) if (ours.indexOf(ps.next().getId()) > -1) return f;
+  return null;
+}
+function _webSharePhoto(url, on) {
+  var f = _webPhotoFile(url);
+  if (!f) return;
+  if (on) f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  else f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.EDIT);
+}
+function _webActiveSchools() {
+  var d = SpreadsheetApp.openById(SITES_ID).getSheetByName('Sites').getDataRange().getValues();
+  var n = d[0].indexOf('Name'), t = d[0].indexOf('Type');
+  return d.slice(1).filter(function(r) { var x = String(r[n]).trim(); return x && !/^test\b/i.test(x) && String(r[t]).trim() === 'Active Ranger Program'; }).length;
+}
+function _webLocked(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, error: 'Busy, try again in a moment.' };
+  try { return fn(); } catch (e) { return { ok: false, error: e.message }; }
+  finally { SpreadsheetApp.flush(); lock.releaseLock(); }
+}
+function handleGetWebsite(p) {
+  try {
+    _webActor(p);
+    var ss = SpreadsheetApp.openById(WEBSITE_ID), out = { ok: true, tabs: {}, activeSchools: _webActiveSchools(), log: [] };
+    Object.keys(WEB_TABS).forEach(function(tab) {
+      out.tabs[tab] = _webRead(ss, tab).rows.filter(function(r) { return !String(r.Deleted || ''); }).map(function(r) { return _webOut(tab, r); });
+    });
+    var log = ss.getSheetByName('Change Log'), last = log.getLastRow();
+    if (last > 1) {
+      var from = Math.max(2, last - 29);
+      out.log = log.getRange(from, 1, last - from + 1, 7).getDisplayValues().reverse();
+    }
+    return out;
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+function handleSaveWebsite(p) {
+  return _webLocked(function() {
+    var me = _webActor(p), def = Object.prototype.hasOwnProperty.call(WEB_TABS, p.tab) ? WEB_TABS[p.tab] : null;
+    if (!def) throw new Error('Unknown part of the website.');
+    var ss = SpreadsheetApp.openById(WEBSITE_ID), t = _webRead(ss, p.tab), row = null;
+    if (p.id) {
+      row = t.rows.filter(function(r) { return r.ID === String(p.id) && !String(r.Deleted || ''); })[0];
+      if (!row) throw new Error('That item no longer exists.');
+      if (String(row.Updated || '') !== String(p.was || '')) throw new Error('Someone else changed this. Refresh and try again.');
+    } else if (def.fixed) throw new Error('Settings can be changed but not added here.');
+    var before = row ? _webOut(p.tab, row) : {}, next = {}, vals = p.values || {}, changed = [];
+    Object.keys(def.f).forEach(function(k) {
+      next[k] = Object.prototype.hasOwnProperty.call(vals, k) ? _webClean(def.f[k], vals[k], k)
+        : row ? before[k] : def.f[k] === 'bool' ? false : Array.isArray(def.f[k]) ? def.f[k][0] : '';
+      if (!row || String(next[k]) !== String(before[k])) changed.push(k);
+    });
+    if (!def.fixed && p.tab !== 'Sections' && !next[def.name]) throw new Error('Fill in ' + def.name + '.');
+    if (p.tab === 'Settings' && / link$|^(Instagram|Facebook|YouTube|X)$/.test(row.Setting)) next.Value = _webClean('link', next.Value, row.Setting);
+    if (p.tab === 'Sections' && !_webRead(ss, 'Pages').rows.some(function(r) { return r.ID === next.Page && !String(r.Deleted || ''); })) throw new Error('Choose the page this section belongs to.');
+    if (p.tab === 'Photos') {
+      if (!row) throw new Error('Upload the photo first.');
+      if (next['Show On Site'] && !next['Faces Checked']) throw new Error("Check the photo for children's faces first, then tick Faces Checked.");
+      if (next['Show On Site'] && !next.Description) throw new Error('Describe the photo first. Blind visitors and Google rely on it.');
+    }
+    if (p.tab === 'Stories') {
+      if (!next['Web Address']) next['Web Address'] = _webClean('slug', next.Title, 'Web Address');
+      if (next.Status === 'Published' && !next.Story) throw new Error('Write the story before you publish it.');
+    }
+    if (p.tab === 'Pages' && !next['Web Address']) next['Web Address'] = _webClean('slug', next['Page Name'], 'Web Address');
+    if (def.f['Web Address'] && t.rows.some(function(r) { return r !== row && !String(r.Deleted || '') && r['Web Address'] === next['Web Address']; })) throw new Error('Another item already uses the web address ' + next['Web Address'] + '.');
+    if (def.f['Web Address'] && row && next['Web Address'] !== before['Web Address'] && changed.indexOf('Web Address') === -1) changed.push('Web Address');
+    if (row && !changed.length) return { ok: true, id: row.ID, item: before };
+    // The photo's sharing changes first: if Drive refuses, nothing is recorded as public
+    if (p.tab === 'Photos' && changed.indexOf('Show On Site') > -1) _webSharePhoto(row.Photo, next['Show On Site']);
+    var at = row ? row._row : t.free, id = row ? row.ID : _webNextId(t, def.pre), was = {};
+    if (!row) { if (at > t.sh.getMaxRows()) t.sh.insertRowsAfter(t.sh.getMaxRows(), 50); t.sh.getRange(at, t.h.indexOf('ID') + 1).setValue(id); }
+    changed.forEach(function(k) {
+      var c = t.h.indexOf(k);
+      if (c === -1) throw new Error('The "' + p.tab + '" tab has no "' + k + '" column.');
+      was[k] = row ? before[k] : '';
+      _webPut(t.sh, at, c + 1, def.f[k], next[k]);
+    });
+    next.Updated = _webStamp(t, at, me); next['Updated By'] = me.email; next.ID = id;
+    if (row) { if (p.tab === 'Settings') { next.Setting = row.Setting; next['What It Does'] = row['What It Does']; } if (p.tab === 'Photos') next.Photo = row.Photo; }
+    _webLog(ss, me, row ? 'changed' : 'added', p.tab, id, next[def.name] || next.Layout || id, row ? changed : ['new'], row ? was : {});
+    return { ok: true, id: id, item: next };
+  });
+}
+function handleDeleteWebsite(p) {
+  return _webLocked(function() {
+    var me = _webActor(p), def = Object.prototype.hasOwnProperty.call(WEB_TABS, p.tab) ? WEB_TABS[p.tab] : null;
+    if (!def || def.fixed) throw new Error('This cannot be deleted.');
+    var ss = SpreadsheetApp.openById(WEBSITE_ID), t = _webRead(ss, p.tab);
+    var row = t.rows.filter(function(r) { return r.ID === String(p.id || '') && !String(r.Deleted || ''); })[0];
+    if (!row) throw new Error('That item no longer exists.');
+    if (p.tab === 'Pages' && row['Web Address'] === '/') throw new Error('The home page cannot be deleted.');
+    if (p.tab === 'Photos') _webSharePhoto(row.Photo, false);
+    var now = _webStamp(t, row._row, me);
+    t.sh.getRange(row._row, t.h.indexOf('Deleted') + 1).setNumberFormat('@').setValue(now);
+    _webLog(ss, me, 'deleted', p.tab, row.ID, row[def.name] || row.Layout || row.ID, ['Deleted'], _webOut(p.tab, row));
+    return { ok: true };
+  });
+}
+// p.ids = every section of one page, in its new order
+function handleOrderWebsite(p) {
+  return _webLocked(function() {
+    var me = _webActor(p), ss = SpreadsheetApp.openById(WEBSITE_ID), t = _webRead(ss, 'Sections'), c = t.h.indexOf('Order') + 1;
+    var rows = t.rows.filter(function(r) { return r.Page === String(p.page || '') && !String(r.Deleted || ''); });
+    var ids = (p.ids || []).map(String), have = rows.map(function(r) { return r.ID; });
+    if (!ids.length || ids.slice().sort().join() !== have.slice().sort().join()) throw new Error('The sections changed. Refresh and try again.');
+    rows.forEach(function(r) { t.sh.getRange(r._row, c).setValue(ids.indexOf(r.ID) + 1); });
+    _webLog(ss, me, 'reordered', 'Sections', String(p.page), 'Page sections', ['Order'], { order: rows.slice().sort(function(a, b) { return a.Order - b.Order; }).map(function(r) { return r.ID; }) });
+    return { ok: true };
+  });
+}
+// New photos stay private until someone switches on Show On Site
+function handleUploadWebsitePhoto(p) {
+  return _webLocked(function() {
+    var me = _webActor(p);
+    if (!p.base64) throw new Error('Missing photo');
+    if (!/^image\/(jpeg|png|webp|gif)$/i.test(p.mimeType || '')) throw new Error('Use a JPEG or PNG photo.');
+    var name = String(p.name || p.filename || 'Photo').replace(/\.\w{2,5}$/, '').trim().slice(0, 120) || 'Photo';
+    var ss = SpreadsheetApp.openById(WEBSITE_ID), t = _webRead(ss, 'Photos'), id = _webNextId(t, 'PH');
+    var kind = Object.prototype.hasOwnProperty.call(WEB_PHOTO_FOLDERS, p.folder) ? p.folder : 'page';
+    var ext = '.' + p.mimeType.split('/')[1].toLowerCase().replace('jpeg', 'jpg');
+    var file = DriveApp.getFolderById(WEB_PHOTO_FOLDERS[kind]).createFile(Utilities.newBlob(Utilities.base64Decode(p.base64), p.mimeType, id + ' ' + name + ext));
+    var url = 'https://lh3.googleusercontent.com/d/' + file.getId(), at = t.free;
+    if (at > t.sh.getMaxRows()) t.sh.insertRowsAfter(t.sh.getMaxRows(), 50);
+    var put = { 'ID': id, 'Name': _cfText(name, 120), 'Photo': url, 'School': _cfText(p.school, 200), 'Show On Site': false, 'Faces Checked': false };
+    Object.keys(put).forEach(function(k) { t.sh.getRange(at, t.h.indexOf(k) + 1).setValue(put[k]); });
+    _webStamp(t, at, me);
+    _webLog(ss, me, 'uploaded', 'Photos', id, name, ['new'], {});
+    return { ok: true, url: url, id: id };
+  });
+}
+// Small preview for library photos that are still private
+function handleWebsiteThumb(p) {
+  try {
+    _webActor(p);
+    var f = _webPhotoFile(p.url), b = f && f.getThumbnail();
+    return b ? { ok: true, data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) } : { ok: false, error: 'No preview' };
+  } catch (e) { return { ok: false, error: e.message }; }
 }
 
 

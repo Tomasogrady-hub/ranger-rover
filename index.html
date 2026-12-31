@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.164 -->
+<!-- v12.165 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -115,6 +115,35 @@ button *{pointer-events:none}a *{pointer-events:none}button,a.cta,a.dcta,.dcta,.
 .nav-btn[data-tab="threads"]  {background:#B79A4E;color:#2F3B2C}
 .nav-btn[data-tab="projects"] {background:#7F8F63;color:#14281a}
 .nav-btn[data-tab="quotes"]   {background:#4F6B4A;color:#fff}
+/* ── WEBSITE TAB (v12.165) ── */
+.nav-btn[data-tab="website"]  {background:#3F7D6E;color:#fff}
+.wb-chips{display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px;-webkit-overflow-scrolling:touch}
+.wb-body{padding:0 16px 32px;max-width:900px}
+.wb-note{font-size:14px;color:var(--stone);line-height:1.45;margin:0 0 12px}
+.wb-note a{color:var(--grove);font-weight:600}
+.wb-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;border:1px solid var(--mist);border-radius:12px;padding:12px 14px;margin-bottom:10px;font-family:var(--font-b);color:var(--ink);cursor:pointer}
+.wb-row>span:first-child{flex:1;min-width:0}
+.wb-row b{display:block;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+.wb-row small{display:block;font-size:14px;color:var(--stone);line-height:1.4;margin-top:2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.wb-tag{flex:none;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;background:var(--mist);color:var(--ink)}
+.wb-tag.on{background:#DCEBD9;color:#1F4A24}
+.wb-sec{display:flex;gap:6px;align-items:stretch;margin-bottom:10px}.wb-sec .wb-row{margin:0;flex:1;min-width:0}
+.wb-mv{display:flex;flex-direction:column;gap:4px}
+.wb-mv button{flex:1;width:44px;min-height:32px;border:1px solid var(--mist);border-radius:8px;background:var(--fog);font-size:15px;color:var(--ink);cursor:pointer}.wb-mv button:disabled{opacity:.3}
+.wb-f{margin-bottom:14px}.wb-f label{display:block;font-size:14px;font-weight:700;color:var(--ink);margin-bottom:5px}
+.wb-f .edit-input{margin:0}.wb-f small{display:block;font-size:13px;color:var(--stone);margin-top:4px;line-height:1.4}
+.wb-f .wb-ck{display:flex;align-items:center;gap:10px;font-size:16px;min-height:44px;margin:0;cursor:pointer}.wb-ck input{width:22px;height:22px;flex:none}
+.wb-h{font-size:18px;font-weight:700;color:var(--ink);margin:24px 0 10px}
+.wb-acts{position:sticky;bottom:0;display:flex;gap:10px;background:var(--paper);padding:12px 0;border-top:1px solid var(--mist)}
+.wb-acts .settings-btn{margin:0}.wb-acts .wb-del{width:auto;padding:13px 16px;background:var(--fog);color:var(--danger)}
+.wb-err{color:var(--danger);font-size:15px;font-weight:600;line-height:1.4}.wb-err:not(:empty){padding:6px 0}
+.wb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.wb-ph{display:block;width:100%;padding:0;text-align:left;background:#fff;border:1px solid var(--mist);border-radius:12px;overflow:hidden;cursor:pointer;font-family:var(--font-b);color:var(--ink)}
+.wb-ph img,.wb-big{display:block;width:100%;height:120px;object-fit:cover;background:var(--mist)}.wb-big{height:auto;max-height:340px;object-fit:contain;border-radius:12px;margin-bottom:14px}
+.wb-ph span{display:block;padding:8px 10px;font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.wb-ph .wb-tag{display:inline-block;margin:0 10px 10px;padding:4px 10px;font-size:12px}
+.wb-ph.sel{outline:3px solid var(--grove);outline-offset:-1px}
+.wb-pick{max-height:300px;overflow:auto;margin-top:8px;padding:2px}
+.wb-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.wb-bar .settings-btn{margin:0;width:auto;padding:12px 16px}
 .rr-load-ov .rr-thread{max-width:320px;font-size:15px;line-height:1.5;color:var(--stone);background:#f4faf6;border:1px solid var(--mist);border-radius:12px;padding:10px 14px;text-align:left}
 .rr-load-ov .rr-thread b{color:var(--ink)}
 .rr-load-ov .rr-thread .rr-thread-k{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#6F8F86;margin-bottom:3px}
@@ -1686,6 +1715,16 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
     </div>
   </div>
 
+  <!-- WEBSITE (Level 1; Level 2 only when switched on in Settings) -->
+  <div class="tab-pane" id="tab-website">
+    <div class="page-header">
+      <span class="page-title">Website</span>
+      <button type="button" class="chip" id="wbRefresh" onclick="loadWebsite()">Refresh</button>
+    </div>
+    <div class="wb-chips" id="wbChips"></div>
+    <div class="wb-body" id="wbBody"><div class="spinner"></div></div>
+  </div>
+
   <!-- LATEST -->
   <div class="tab-pane" id="tab-latest">
     <div class="page-header" style="padding-bottom:6px">
@@ -2928,10 +2967,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.164';
+const APP_VERSION='v12.165';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-28 4:26 PM PT - Custom lists in Reach EnrichLA, Levels 1-2 edit any list';
+const BUILD_STAMP='2026-12-30 PT - Website tab for Level 1';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -4542,7 +4581,10 @@ function buildNav(lvl){
       // Cabin (seat-map for assigning rangers to schools): Levels 1-2 only, always on
       const cbVisible = _cabinAllowed(lvl);
       r3html += cbVisible ? _navBtn('cabin','Cabin') : '';
-      if((dataVisible&&!treeOn) || reachVisible || calVisible || thVisible || (pjVisible&&!treeOn) || (qtVisible&&!treeOn) || cbVisible){
+      // Website content: Level 1; Level 2 only when switched on in Nav Visibility
+      const wbVisible = _webOk();
+      r3html += wbVisible ? _navBtn('website','Website') : '';
+      if((dataVisible&&!treeOn) || reachVisible || calVisible || thVisible || (pjVisible&&!treeOn) || (qtVisible&&!treeOn) || cbVisible || wbVisible){
         row3.innerHTML = r3html;
         row3.style.display = 'flex';
         // Update nav height to 3 rows
@@ -6593,6 +6635,202 @@ function loadThreads(){
 }
 // Low priority: wait until the core data is on its way so Threads never slows the first screen.
 function _threadsKick(){if(_threadsKicked)return;_threadsKicked=true;setTimeout(()=>loadThreads(),4000);}
+/* ═══ WEBSITE TAB (v12.165) ═══
+   Edits the "Website" sheet, which holds the content of the public site.
+   Level 1 always; Level 2 only when Website is switched on in Nav Visibility. The server checks the same rule. */
+const WB_SHEET='https://docs.google.com/spreadsheets/d/1uhOTrwkug--OPoP7EorU63E_cD0qEYCWPdiV4I9n6c8/edit';
+const WB_FOLDER='https://drive.google.com/drive/folders/1FTL6I9CBOpTUWCY_UAvan5LzZ2cks0e6';
+const WB_LAYOUTS=['Big statement','Text','Text with photo','Wide photo','Photo gallery','Numbers','Stories','Questions','School finder','Call to action'];
+const WB_ON=['Show On Site','bool','Show on site'];
+// [column in the sheet, kind or list of choices, label, hint]
+const WB_FORMS={
+  Pages:[['Page Name','text','Page name'],WB_ON,['Headline','area','Headline'],['Intro','area','Intro'],['Main Photo','photo','Main photo'],['Button Text','text','Button text'],['Button Link','text','Button link','A web address, or a page such as /donate'],['In Menu','bool','Show in the menu'],['Menu Order','int','Place in the menu','1 comes first'],['Web Address','text','Web address','Such as /about. Leave empty to make it from the name'],['Search Title','text','Title in Google'],['Search Description','area','Description in Google','One or two sentences'],['Notes','area','Private notes','Never shown on the site']],
+  Sections:[['Layout',WB_LAYOUTS,'Type of section'],WB_ON,['Heading','text','Heading'],['Text','area','Text'],['Photo','photo','Photo'],['Button Text','text','Button text'],['Button Link','text','Button link','A web address, or a page such as /donate'],['Notes','area','Private notes','Never shown on the site']],
+  Stories:[['Title','text','Title'],['Status',['Draft','Ready','Published'],'Status','Only Published stories can appear on the site'],['Story Date','date','Date'],['School','school','School'],['Summary','area','Short summary'],['Story','big','Story'],['Main Photo','photo','Main photo'],['Written By','text','Written by'],['Feature On Home','bool','Feature on the home page'],['Web Address','text','Web address','Leave empty to make it from the title'],['Notes','area','Private notes','Never shown on the site']],
+  Photos:[['Name','text','Name'],['Description','area','Description','What the photo shows, for blind visitors and Google'],['School','school','School'],['Faces Checked','bool',"I checked: no children's faces, or we have permission"],['Show On Site','bool','Show on site','This makes the photo public'],['Credit','text','Photo credit'],['Notes','area','Private notes','Never shown on the site']],
+  Numbers:[['Label','text','What it counts'],['Source',['Typed','Live: active schools'],'Where the number comes from'],['Number','text','Number','Leave empty for a live number'],['Order','int','Place on the page','1 comes first'],WB_ON,['Notes','area','Private notes','Never shown on the site']],
+  Questions:[['Question','area','Question'],['Answer','big','Answer'],['For',['Everyone','Schools','Donors','Rangers'],'Who it is for'],['Order','int','Place on the page','1 comes first'],WB_ON],
+  Settings:[['Value','area','']]
+};
+const WB_NAME={Pages:'Page Name',Sections:'Heading',Stories:'Title',Photos:'Name',Numbers:'Label',Questions:'Question',Settings:'Setting'};
+const WB_ONE={Pages:'page',Sections:'section',Stories:'story',Photos:'photo',Numbers:'number',Questions:'question'};
+let _wb=null,_wbTab='Pages',_wbEd=null,_wbBusy=false,_wbErr='',_wbThumb={};
+function _webOk(){
+  if(!SESSION||SESSION.l25)return false;
+  const l=Number(SESSION.accessLevel);if(l===1)return true;if(l!==2)return false;
+  const v=_appSettings.navVisibility,e=v?(v[2]!==undefined?v[2]:v['2']):null;
+  return Array.isArray(e)&&e.includes('website');
+}
+function initWebsite(){_wbRender();if(!_wbEd)loadWebsite();}
+async function loadWebsite(){
+  if(_wbBusy||!_webOk())return;
+  if(_wbDirty()&&!confirm('Leave without saving your changes?'))return;
+  _wbBusy=true;_wbErr='';
+  try{
+    const r=await gasPost({action:'getWebsite',actor:SESSION.email});
+    if(!r||!r.ok||!r.tabs)throw new Error((r&&r.error)||'Could not load the website content.');
+    _wb=r;
+    if(_wbEd&&_wbEd.id){const i=_wbItem(_wbEd.tab,_wbEd.id);if(!i)_wbEd=null;else _wbEd.v=Object.assign({},i);}
+  }catch(e){_wbErr=/fetch|network|load failed/i.test(e.message)?'No connection. Try again.':e.message;}
+  _wbBusy=false;if(_activeTab==='website')_wbRender();
+}
+function _wbItem(tab,id){return ((_wb&&_wb.tabs[tab])||[]).find(x=>x.ID===id);}
+function _wbSort(tab){
+  const a=((_wb&&_wb.tabs[tab])||[]).slice();
+  if(tab==='Stories')return a.sort((x,y)=>String(y['Story Date']).localeCompare(String(x['Story Date'])));
+  const k=tab==='Pages'?'Menu Order':'Order';
+  return tab==='Settings'||tab==='Photos'?a:a.sort((x,y)=>(Number(x[k])||999)-(Number(y[k])||999));
+}
+function _wbGo(tab){if(!_wbLeave())return;_wbTab=tab;_wbEd=null;_wbRender();}
+function _wbDirty(){
+  if(!_wbEd||!document.getElementById('wbForm'))return false;
+  const now=_wbCollect(),o=_wbEd.v;return Object.keys(now).some(k=>String(now[k])!==String(o[k]===undefined?(typeof now[k]==='boolean'?false:''):o[k]));
+}
+function _wbLeave(){return !_wbDirty()||confirm('Leave without saving your changes?');}
+function _wbTag(on,a,b){return `<span class="wb-tag${on?' on':''}">${on?a:b}</span>`;}
+function _wbImg(url,cls){
+  if(!url)return '';
+  const t=_wbThumb[url];
+  return `<img class="${cls||''}" loading="lazy" alt="" data-u="${ea(url)}" src="${ea(t||_itemImgSrc(url,cls?900:320))}"${t?'':' onerror="_wbImgFail(this)"'}>`;
+}
+// Photos that are not public yet cannot be loaded directly, so the server sends a small preview
+async function _wbImgFail(im){
+  im.onerror=null;const u=im.dataset.u;
+  if(!_wbThumb[u]){try{const r=await _gasPostRaw({action:'websiteThumb',url:u,actor:SESSION.email});if(r&&r.ok)_wbThumb[u]=r.data;}catch(e){}}
+  if(_wbThumb[u])im.src=_wbThumb[u];
+}
+function _wbRender(){
+  const el=document.getElementById('wbBody'),ch=document.getElementById('wbChips');if(!el||!ch||!_webOk())return;
+  ch.innerHTML=[['Pages','Pages'],['Stories','Stories'],['Photos','Photos'],['Numbers','Numbers'],['Questions','Questions'],['Settings','Site settings'],['Log','History']].map(c=>`<button type="button" class="chip${_wbTab===c[0]?' active':''}" onclick="_wbGo('${c[0]}')">${c[1]}</button>`).join('');
+  if(!_wb){el.innerHTML=_wbErr?`<div class="wb-err">${escHtml(_wbErr)}</div>`:'<div class="spinner"></div>';return;}
+  if(_wbEd){el.innerHTML=_wbForm();return;}
+  const err=_wbErr?`<div class="wb-err">${escHtml(_wbErr)}</div>`:'';
+  const top=`<p class="wb-note">The new website is not connected yet, so changes here are saved but visitors can't see them. <a href="${WB_SHEET}" target="_blank" rel="noopener">Open the sheet</a> or <a href="${WB_FOLDER}" target="_blank" rel="noopener">the folder</a>.</p>`;
+  el.innerHTML=err+top+_wbList();
+}
+function _wbList(){
+  const rows=_wbSort(_wbTab);
+  if(_wbTab==='Log')return (_wb.log||[]).map(l=>`<div class="wb-row" style="cursor:default"><span><b>${escHtml(l[5]||l[4])}</b><small>${escHtml(l[2]+' in '+l[3]+': '+l[6])}</small><small>${escHtml(l[1]+', '+l[0])}</small></span></div>`).join('')||'<p class="wb-note">No changes yet.</p>';
+  if(_wbTab==='Photos')return `<div class="wb-bar"><button type="button" class="settings-btn" onclick="document.getElementById('wbUp').click()">Upload photo</button><input type="file" accept="image/*" id="wbUp" hidden onchange="_wbUpload(this)"></div><div class="wb-grid">`+rows.map(p=>`<button type="button" class="wb-ph" onclick="_wbEdit('Photos','${ea(p.ID)}')">${_wbImg(p.Photo)}<span>${escHtml(p.Name)}</span>${_wbTag(p['Show On Site'],'Public','Private')}</button>`).join('')+'</div>'+(rows.length?'':'<p class="wb-note">No photos yet.</p>');
+  const add=_wbTab==='Settings'?'':`<div class="wb-bar"><button type="button" class="settings-btn" onclick="_wbEdit('${_wbTab}')">Add ${WB_ONE[_wbTab]}</button></div>`;
+  return add+(rows.map(_wbRow.bind(null,_wbTab)).join('')||`<p class="wb-note">Nothing here yet.</p>`);
+}
+function _wbRow(tab,r){
+  let t=r[WB_NAME[tab]],s='',g='';
+  if(tab==='Pages'){s=r['Web Address']+(r.Headline?' · '+r.Headline:'');}
+  if(tab==='Sections'){t=t||r.Text||r.Layout;s=r.Layout;if(t.length>90)t=t.slice(0,90)+'…';}
+  if(tab==='Stories'){s=[r['Story Date'],r.School].filter(Boolean).join(' · ');g=_wbTag(r.Status==='Published','Published',escHtml(r.Status||'Draft'));}
+  if(tab==='Numbers'){t=(r.Source==='Typed'?r.Number||'No number yet':String(_wb.activeSchools))+' '+t;s=r.Source==='Typed'?'Typed in':'Live from the app';}
+  if(tab==='Questions')s=r.Answer;
+  if(tab==='Settings')s=r.Value||'Empty';
+  if(!g&&tab!=='Settings')g=_wbTag(r['Show On Site'],'Shown','Hidden');
+  return `<button type="button" class="wb-row" onclick="_wbEdit('${tab}','${ea(r.ID)}')"><span><b>${escHtml(t)}</b>${s?`<small>${escHtml(s)}</small>`:''}</span>${g}</button>`;
+}
+function _wbEdit(tab,id,page){
+  if(!_wbLeave())return;
+  const i=id?_wbItem(tab,id):null;if(id&&!i)return;
+  const v=i?Object.assign({},i):{};
+  if(!i){
+    if(tab==='Sections'){v.Page=page;v.Layout='Text';}
+    if(tab==='Stories'){v.Status='Draft';v['Story Date']=new Date().toLocaleDateString('en-CA');v['Written By']=SESSION.name||'';}
+    if(tab==='Numbers')v.Source='Typed';
+    if(tab==='Questions')v.For='Everyone';
+  }
+  _wbEd={tab,id:id||'',v,pick:'',from:tab==='Sections'?(page||v.Page):''};
+  _wbRender();const c=document.getElementById('content');if(c)c.scrollTop=0;
+}
+function _wbBack(){
+  if(!_wbLeave())return;
+  const pg=_wbEd&&_wbEd.from;_wbEd=null;
+  if(pg)_wbEdit('Pages',pg);else _wbRender();
+}
+function _wbField(f,i,v){
+  const [k,kind,label,hint]=f,id='wbF'+i,cur=v[k]===undefined?'':v[k],h=hint?`<small>${escHtml(hint)}</small>`:'';
+  if(kind==='bool')return `<div class="wb-f"><label class="wb-ck"><input type="checkbox" id="${id}"${cur?' checked':''}>${escHtml(label)}</label>${h}</div>`;
+  let c='';
+  if(Array.isArray(kind))c=`<select class="edit-input" id="${id}">${(kind.includes(cur)||!cur?kind:[cur].concat(kind)).map(o=>`<option${o===cur?' selected':''}>${escHtml(o)}</option>`).join('')}</select>`;
+  else if(kind==='area'||kind==='big')c=`<textarea class="edit-input" id="${id}" rows="${kind==='big'?12:3}">${escHtml(cur)}</textarea>`;
+  else if(kind==='photo')c=`<input type="hidden" id="${id}" value="${ea(cur)}"><div id="${id}P">${_wbPhotoBox(i,cur)}</div>`;
+  else c=`<input class="edit-input" id="${id}" type="${kind==='int'?'number':kind==='date'?'date':'text'}" value="${ea(cur)}"${kind==='school'?' list="wbSchools"':''}>`;
+  return `<div class="wb-f">${label?`<label for="${id}">${escHtml(label)}</label>`:''}${c}${h}</div>`;
+}
+function _wbPhotoBox(i,url){
+  const p=((_wb&&_wb.tabs.Photos)||[]).find(x=>x.Photo===url);
+  return (url?_wbImg(url,'wb-big')+(p&&!p['Show On Site']?'<small>This photo is still private. Switch on Show on site under Photos before it can appear.</small>':''):'')+
+    `<div class="wb-bar" style="margin:8px 0 0"><button type="button" class="chip" onclick="_wbPick(${i})">${url?'Change photo':'Choose a photo'}</button>${url?`<button type="button" class="chip" onclick="_wbSetPhoto(${i},'')">Remove</button>`:''}</div><div id="wbPick${i}"></div>`;
+}
+function _wbPick(i){
+  const el=document.getElementById('wbPick'+i);if(!el)return;
+  if(el.innerHTML){el.innerHTML='';return;}
+  const cur=document.getElementById('wbF'+i).value;
+  el.innerHTML='<div class="wb-pick"><div class="wb-grid">'+_wbSort('Photos').map(p=>`<button type="button" class="wb-ph${p.Photo===cur?' sel':''}" onclick="_wbSetPhoto(${i},'${ea(p.Photo)}')">${_wbImg(p.Photo)}<span>${escHtml(p.Name)}</span></button>`).join('')+'</div></div><small>Add new photos under Photos.</small>';
+}
+function _wbSetPhoto(i,url){document.getElementById('wbF'+i).value=url;document.getElementById('wbF'+i+'P').innerHTML=_wbPhotoBox(i,url);}
+function _wbForm(){
+  const e=_wbEd,v=e.v,f=WB_FORMS[e.tab],title=e.tab==='Settings'?v.Setting:e.id?(v[WB_NAME[e.tab]]||v.Layout||'Edit'):'New '+WB_ONE[e.tab];
+  let h=`<div class="wb-bar"><button type="button" class="chip" onclick="_wbBack()">‹ Back</button></div><h3 class="wb-h" style="margin-top:0">${escHtml(title)}</h3>`;
+  if(e.tab==='Settings'&&v['What It Does'])h+=`<p class="wb-note">${escHtml(v['What It Does'])}</p>`;
+  if(e.tab==='Photos')h+=_wbImg(v.Photo,'wb-big');
+  h+=`<div id="wbForm">${f.map((x,i)=>_wbField(x,i,v)).join('')}</div><datalist id="wbSchools">${f.some(x=>x[1]==='school')?(DATA.sites||[]).map(s=>`<option value="${ea(sf(s,'Name','name'))}">`).join(''):''}</datalist>`;
+  h+=`<div class="wb-err" id="wbMsg" role="alert"></div><div class="wb-acts"><button type="button" class="settings-btn" id="wbSave" onclick="_wbSave()">Save</button>${e.id&&e.tab!=='Settings'&&v['Web Address']!=='/'?'<button type="button" class="settings-btn wb-del" onclick="_wbDelete()">Delete</button>':''}</div>`;
+  if(e.tab==='Pages'&&e.id){
+    const s=_wbSort('Sections').filter(x=>x.Page===e.id);
+    h+=`<h3 class="wb-h">Sections on this page</h3>`+s.map((r,n)=>`<div class="wb-sec">${_wbRow('Sections',r)}<div class="wb-mv"><button type="button" aria-label="Move up"${n?'':' disabled'} onclick="_wbMove('${ea(r.ID)}',-1)">▲</button><button type="button" aria-label="Move down"${n<s.length-1?'':' disabled'} onclick="_wbMove('${ea(r.ID)}',1)">▼</button></div></div>`).join('')+`<div class="wb-bar"><button type="button" class="settings-btn" onclick="_wbEdit('Sections','','${ea(e.id)}')">Add section</button></div>`;
+  }
+  return h;
+}
+function _wbCollect(){
+  const o={};WB_FORMS[_wbEd.tab].forEach((f,i)=>{const el=document.getElementById('wbF'+i);if(el)o[f[0]]=f[1]==='bool'?el.checked:el.value;});return o;
+}
+async function _wbSave(){
+  const e=_wbEd,btn=document.getElementById('wbSave'),msg=document.getElementById('wbMsg');if(!e||btn.disabled)return;
+  const values=_wbCollect();
+  if(e.tab==='Sections'){values.Page=e.v.Page;if(!e.id)values.Order=_wbSort('Sections').filter(x=>x.Page===e.v.Page).length+1;}
+  btn.disabled=true;btn.textContent='Saving…';msg.textContent='';
+  try{
+    const r=await gasPost({action:'saveWebsite',tab:e.tab,id:e.id,was:e.v.Updated||'',values,actor:SESSION.email});
+    if(!r||!r.ok||!r.item)throw new Error((r&&r.error)||'Could not save.');
+    const a=_wb.tabs[e.tab],n=a.findIndex(x=>x.ID===r.id);if(n>-1)a[n]=r.item;else a.push(r.item);
+    showSaveToast('✓ Saved');
+    if(_wbEd!==e)return;
+    if(e.tab==='Pages'&&!e.id){_wbEd=null;_wbEdit('Pages',r.id);return;}
+    _wbEd=null;if(e.from)_wbEdit('Pages',e.from);else _wbRender();
+  }catch(x){msg.textContent=/fetch|network|load failed/i.test(x.message)?'No connection. Your changes are still here, so try again.':x.message;btn.disabled=false;btn.textContent='Save';}
+}
+async function _wbDelete(){
+  const e=_wbEd;if(!e||!e.id||!confirm('Delete this '+WB_ONE[e.tab]+'?'))return;
+  try{
+    const r=await gasPost({action:'deleteWebsite',tab:e.tab,id:e.id,actor:SESSION.email});
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not delete.');
+    _wb.tabs[e.tab]=_wb.tabs[e.tab].filter(x=>x.ID!==e.id);
+    if(_wbEd===e){_wbEd=null;if(e.from)_wbEdit('Pages',e.from);else _wbRender();}
+    showSaveToast('✓ Deleted');
+  }catch(x){const m=document.getElementById('wbMsg');if(m)m.textContent=x.message;}
+}
+async function _wbMove(id,by){
+  if(_wbBusy)return;
+  if(_wbDirty()){showSaveToast('Save the page first, then move sections');return;}
+  const page=_wbEd.id,s=_wbSort('Sections').filter(x=>x.Page===page),n=s.findIndex(x=>x.ID===id);if(!s[n+by])return;
+  const old=s.map(x=>[x,x.Order]);[s[n],s[n+by]]=[s[n+by],s[n]];s.forEach((x,i)=>x.Order=String(i+1));
+  _wbBusy=true;_wbRender();
+  try{
+    const r=await gasPost({action:'orderWebsite',page,ids:s.map(x=>x.ID),actor:SESSION.email});
+    if(!r||!r.ok)throw new Error((r&&r.error)||'Could not move it.');
+  }catch(x){old.forEach(o=>o[0].Order=o[1]);showSaveToast('⚠ '+x.message);if(!_wbDirty())_wbRender();}
+  _wbBusy=false;
+}
+async function _wbUpload(input){
+  const file=input.files&&input.files[0];input.value='';if(!file)return;
+  const ov=_showPhotoOverlay('Uploading photo…');
+  try{
+    const uf=await _itemPrepPhoto(file);
+    const url=await _uploadPhotoXHR(uf,{action:'uploadWebsitePhoto',name:file.name,folder:'page'});
+    ov.remove();await loadWebsite();
+    const p=_wb.tabs.Photos.find(x=>x.Photo===url);if(p)_wbEdit('Photos',p.ID);
+    showSaveToast('✓ Photo added. It is private for now');
+  }catch(x){ov.remove();showSaveToast('⚠ '+(x.message||'Upload failed'));}
+}
+
 function initThreads(){renderThreads();loadThreads();}
 function renderThreads(){
   const el=document.getElementById('threadList');if(!el)return;
@@ -16918,6 +17156,8 @@ function _navRestore(){
 function switchTab(tab,initMapFlag=false){
   if(tab==='operations'&&SESSION&&SESSION.accessLevel>=3)tab='schools';
   if(tab==='cabin'&&SESSION&&SESSION.accessLevel>=3)tab='schools';
+  if(tab==='website'&&!_webOk())tab='home';
+  if(_activeTab==='website'&&tab!=='website'&&_wbEd){if(!_wbLeave())return;_wbEd=null;}
   if(SESSION&&SESSION.l25&&!['home','schools','map','chores','notes'].includes(tab))tab='schools';
   if(tab==='messages'&&!_msgOk())tab='home';
   const ct=document.getElementById("content");if(ct)ct.scrollTop=0;
@@ -16932,7 +17172,7 @@ function switchTab(tab,initMapFlag=false){
   if(!document.querySelector('.nav-btn[data-tab="'+tab+'"]')&&(tab==='quotes'||tab==='data')){const _nbo=document.getElementById('nav_operations');if(_nbo)_nbo.classList.add('active');}
   if(tab==='quotes'||tab==='data')_opsTreePaint();
   document.querySelectorAll('.tab-pane').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
-  document.getElementById('searchbar').style.display=(tab==='home'||tab==='notes'||tab==='reach'||tab==='threads'||tab==='projects'||tab==='quotes'||tab==='cabin'||tab==='messages')?'none':'block';
+  document.getElementById('searchbar').style.display=(tab==='home'||tab==='notes'||tab==='reach'||tab==='threads'||tab==='projects'||tab==='quotes'||tab==='cabin'||tab==='website'||tab==='messages')?'none':'block';
   if(tab==='map'||initMapFlag){
     setTimeout(()=>{
       initMap();if(_leafletMap)_leafletMap.invalidateSize();updateMapFilterCounts();
@@ -16947,6 +17187,7 @@ function switchTab(tab,initMapFlag=false){
   if(tab==='projects')initProjects();
   if(tab==='quotes')initQuotes();
   if(tab==='cabin')initCabin();
+  if(tab==='website')initWebsite();
   if(tab==='reach'){showReachPage(_reachCurrentPage||'home');}
   if(tab==='settings'){setTimeout(renderNavVisibilityPanel,0);setTimeout(_igStatusLoad,50);if(SESSION&&SESSION.accessLevel===1)setTimeout(_aiSettingsStatus,400);}
   if(tab==='data'){showDataPage(_dataCurrentPage||'menu');}
@@ -23204,6 +23445,7 @@ const NAV_ALL_TABS = [
   {key:'acct_tpl', label:'↳ Accounting: Templates'},
   {key:'acct_po',  label:'↳ Accounting: Purchase Orders'},
   {key:'acct_inv', label:'↳ Accounting: Invoices'},
+  {key:'website',  label:'🌐 Website (Level 1 always; Level 2 only if on)'},
   {key:'reach',    label:'📡 Reach'},
   {key:'settings', label:'⚙️ Settings'},
   {key:'data',     label:'🗂 Operations › Bulk Data'},
@@ -23217,7 +23459,7 @@ const NAV_ALL_TABS = [
 // visible-for-everyone like ordinary tabs. Used for sensitive, opt-in-only
 // features (e.g. searching teammates' inboxes) where accidentally leaving a
 // checkbox pre-checked could grant access nobody intended to grant.
-const NAV_OPT_IN_ONLY = ['team_email_search_btn','ask_hints_add','quotes'];
+const NAV_OPT_IN_ONLY = ['team_email_search_btn','ask_hints_add','quotes','website'];
 
 // Default: all ordinary tabs visible for every level (opt-in-only keys start unchecked)
 function _nvDefaults(){
@@ -23313,6 +23555,7 @@ function _navTabAllowed(tabKey, lvl){
   // _teamEmailSearchAllowed.
   if(Number(lvl)===1)return true;
   // Quotes (money): never for Level 3+, and for Level 2 only when switched on explicitly in the panel (opt-in, like team email search)
+  if(tabKey==='website')return Number(lvl)===2&&_webOk();
   if(tabKey==='quotes'){
     if(Number(lvl)>=3)return false;
     const _qv=_appSettings.navVisibility,_qe=_qv?(_qv[lvl]!==undefined?_qv[lvl]:_qv[String(lvl)]):null;
