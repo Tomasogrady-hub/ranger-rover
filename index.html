@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- v12.165 -->
+<!-- v12.167 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1157,12 +1157,15 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
     <div class="auth-step" id="stepSetPw">
       <div class="auth-title" id="setPwTitle">Choose a password</div>
       <div class="auth-hint" id="setPwHint">First time signing in. Choose a password you'll use going forward.</div>
+      <label class="auth-label">6-digit code from your email</label>
+      <input class="auth-input" id="authCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
       <label class="auth-label">New password</label>
       <div class="pw-wrap"><input class="auth-input" id="authPw1" type="password" placeholder="At least 8 characters" autocomplete="new-password"><button class="pw-toggle" type="button" onclick="togglePw('authPw1',this)">👁</button></div>
       <label class="auth-label">Confirm password</label>
       <div class="pw-wrap"><input class="auth-input" id="authPw2" type="password" placeholder="Repeat password" autocomplete="new-password"><button class="pw-toggle" type="button" onclick="togglePw('authPw2',this)">👁</button></div>
       <button class="auth-btn" onclick="handleSetPassword()">Set Password &amp; Sign In</button>
       <div class="auth-err" id="setPwErr"></div>
+      <button class="auth-forgot" onclick="_authSendCode(true)">Send a new code</button>
       <button class="auth-back" onclick="goToStep('stepEmail')">← Back</button>
     </div>
     <div class="auth-step" id="stepEnterPw">
@@ -1177,8 +1180,8 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
     </div>
     <div class="auth-step" id="stepForgot">
       <div class="auth-title">Reset password</div>
-      <div class="auth-hint" id="forgotHint">We'll send a reset email so you can set a new password.</div>
-      <button class="auth-btn" onclick="handleForgotPassword()">Send Reset Email</button>
+      <div class="auth-hint" id="forgotHint">We'll email you a 6-digit code so you can choose a new password.</div>
+      <button class="auth-btn" onclick="handleForgotPassword()">Email Me a Code</button>
       <div class="auth-err" id="forgotErr"></div>
       <div class="auth-ok" id="forgotOk"></div>
       <button class="auth-back" onclick="goToStep('stepEnterPw')">← Back</button>
@@ -2967,10 +2970,10 @@ html.rr-narrow #opsTopBar.on{display:block}html.rr-narrow #nav.ops-mode{display:
 </div><!-- /app -->
 <script>
 /* ═══ CONFIG ═══ */
-const APP_VERSION='v12.165';
+const APP_VERSION='v12.167';
 // Show version immediately on load
 document.addEventListener('DOMContentLoaded',()=>{const _vl=document.getElementById('appVersionLabel');if(_vl)_vl.textContent=APP_VERSION;});
-const BUILD_STAMP='2026-12-30 PT - Website tab for Level 1';
+const BUILD_STAMP='2026-12-31 PT - Website tab for Level 1';
 // ── Dynamic viewport-bottom gap: env(safe-area-inset-bottom) alone doesn'+"'"+'t
 // account for Safari'+"'"+'s own bottom toolbar (only the home-indicator notch), so
 // sticky/fixed footers can still sit partly behind it on iPhone. This tracks
@@ -3007,14 +3010,29 @@ const CFG={
   // v12.92: the data the screen is waiting on (loads, and anything the user taps) jumps ahead of quiet background calls.
   const slot=(hi)=>new Promise(r=>{if(Q.n<MAX){Q.n++;r();}else if(hi)Q.w.unshift(r);else Q.w.push(r);});
   const free=()=>{const nx=Q.w.shift();if(nx)nx();else Q.n--;};
-  window.fetch=function(u,o){
+  // v12.166: every call to the server carries this device's sign-in key (SESSION.tk). Reads are sent as POST so the key never sits in a web address.
+  const keyed=(u,o,tk)=>{
+    if(!o||!o.method||String(o.method).toUpperCase()==='GET'){
+      const q=new URLSearchParams((u.split('?')[1]||'').split('#')[0]);
+      return [CFG.URL,Object.assign({},o||{},{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'read',type:q.get('type')||'all',fresh:q.get('fresh')||'',who:q.get('who')||'',tk})})];
+    }
+    if(typeof o.body==='string'&&o.body[0]==='{'&&o.body.length>2)return [u,Object.assign({},o,{body:'{"tk":'+JSON.stringify(tk)+','+o.body.slice(1)})];
+    return [u,o];
+  };
+  // the server no longer accepts this key: back to the sign-in screen (once)
+  const watch=(pr,tk)=>pr.then(async res=>{
+    const t=await res.text();
+    if(t.length<400&&t.indexOf('"authRequired":true')>-1&&SESSION&&SESSION.tk===tk)setTimeout(()=>_authLost(tk),0);
+    return new Response(t,{status:res.status,statusText:res.statusText,headers:res.headers});
+  });
+  const inner=function(u,o,ou,oo){
     try{
       if(typeof u==='string'&&CFG.URL&&u.indexOf(CFG.URL)===0){
         const big=o&&typeof o.body==='string'&&o.body.length>150000;
         if(!big){
-          const isGet=!o||!o.method||String(o.method).toUpperCase()==='GET';
+          const isGet=!oo||!oo.method||String(oo.method).toUpperCase()==='GET';
           const t0=Date.now();let nm='';
-          try{nm=isGet?((/[?&]type=(\w+)/.exec(u)||[])[1]||'get'):((/"action":"(\w+)"/.exec(String(o.body).slice(0,400))||[])[1]||(/"sheet":"(\w+)"/.exec(String(o.body).slice(0,400))?'save':'post'));}catch(x){}
+          try{nm=isGet?((/[?&]type=(\w+)/.exec(ou)||[])[1]||'get'):((/"action":"(\w+)"/.exec(String(oo.body).slice(0,400))||[])[1]||(/"sheet":"(\w+)"/.exec(String(oo.body).slice(0,400))?'save':'post'));}catch(x){}
           let hi=true;if(!isGet){try{hi=!_BUSY_SILENT.has(nm);}catch(x){}}
           return slot(hi).then(async()=>{
             // a slot is handed back when the call ends OR after 20s, so one stuck call can never block the rest
@@ -3033,6 +3051,12 @@ const CFG={
       }
     }catch(e){}
     return orig(u,o);
+  };
+  window.fetch=function(u,o){
+    const tk=(typeof u==='string'&&CFG.URL&&u.indexOf(CFG.URL)===0&&SESSION&&SESSION.tk)||'';
+    if(!tk)return inner(u,o,u,o);
+    const k=keyed(u,o,tk);
+    return watch(inner(k[0],k[1],u,o),tk);
   };
 })();
 let DATA={sites:[],humans:[],roles:[],chores:[],programs:[],responseOptions:[]};
@@ -4298,29 +4322,38 @@ async function handleEmailSubmit(){
     const res=await gasPost({action:'checkEmail',email});
     if(!res.found){goToStep('stepEmail');err.textContent='Your email was not found. Please contact Tomas at tomasogrady@enrichla.org.';return;}
     if(res.noAccess){goToStep('stepEmail');err.textContent="We're sorry, you don't have authorization to access Enrich LA.";return;}
-    document.getElementById('forgotHint').textContent=`We'll reset your password and send an email to ${email}.`;
+    document.getElementById('forgotHint').textContent=`We'll email a 6-digit code to ${email}. Your old password keeps working until you choose a new one.`;
     if(res.hasPassword){
       document.getElementById('enterPwHint').textContent=`Signing in as ${email}`;
       document.getElementById('authPw').value='';
       goToStep('stepEnterPw');
     } else {
-      const firstName=(res.name||'').split(' ')[0]||'there';
-      document.getElementById('setPwTitle').textContent=`Welcome, ${firstName}!`;
-      document.getElementById('setPwHint').textContent=`First time signing in — please choose a password.`;
-      document.getElementById('authPw1').value='';document.getElementById('authPw2').value='';
-      goToStep('stepSetPw');
+      await _authSendCode(false);
     }
   }catch(e){goToStep('stepEmail');err.textContent='Connection error. Check your internet and try again.';}
 }
 
+// v12.166: choosing a password (first time or forgotten) needs a code sent to that person's own email
+async function _authSendCode(again,back){
+  const email=document.getElementById('authEmail').value.trim().toLowerCase(),errId=back==='forgot'?'forgotErr':again?'setPwErr':'emailErr';
+  goToStep('stepLoading');document.getElementById('loadingMsg').textContent='Sending your code…';
+  let res;try{res=await gasPost({action:'forgotPassword',email});}catch(e){res={ok:false,error:'Connection error. Please try again.'};}
+  if(!res||!res.ok){goToStep(back==='forgot'?'stepForgot':again?'stepSetPw':'stepEmail');document.getElementById(errId).textContent=(res&&res.error)||'Could not send the code.';return;}
+  document.getElementById('setPwTitle').textContent='Choose a password';
+  document.getElementById('setPwHint').textContent=`We emailed a 6-digit code to ${email}. Type it here, then choose a password. Check your junk folder if you don't see it.`;
+  ['authCode','authPw1','authPw2'].forEach(i=>document.getElementById(i).value='');document.getElementById('setPwErr').textContent='';
+  goToStep('stepSetPw');
+}
 async function handleSetPassword(){
   const email=document.getElementById('authEmail').value.trim().toLowerCase();
   const pw1=document.getElementById('authPw1').value,pw2=document.getElementById('authPw2').value;
   const err=document.getElementById('setPwErr');err.textContent='';
+  const code=document.getElementById('authCode').value.replace(/\D/g,'');
+  if(code.length!==6){err.textContent='Enter the 6-digit code from your email.';return;}
   if(pw1.length<8){err.textContent='Password must be at least 8 characters.';return;}
   if(pw1!==pw2){err.textContent='Passwords do not match.';return;}
   goToStep('stepLoading');document.getElementById('loadingMsg').textContent='Setting password…';
-  try{const hash=await sha256(pw1);const res=await gasPost({action:'setPassword',email,passwordHash:hash});if(res.ok)startSession(email,res.name,res.accessLevel);else{goToStep('stepSetPw');document.getElementById('setPwErr').textContent=res.error||'Could not set password.';}}
+  try{const hash=await sha256(pw1);const res=await gasPost({action:'setPassword',email,passwordHash:hash,code});if(res.ok)startSession(email,res.name,res.accessLevel,res.tk);else{goToStep('stepSetPw');document.getElementById('setPwErr').textContent=res.error||'Could not set password.';}}
   catch(e){goToStep('stepSetPw');document.getElementById('setPwErr').textContent='Connection error.';}
 }
 async function handleSignIn(){
@@ -4329,22 +4362,28 @@ async function handleSignIn(){
   const err=document.getElementById('enterPwErr');err.textContent='';
   if(!pw){err.textContent='Please enter your password.';return;}
   goToStep('stepLoading');document.getElementById('loadingMsg').textContent='Signing in…';
-  try{const hash=await sha256(pw);const res=await gasPost({action:'auth',email,passwordHash:hash});if(res.ok)startSession(email,res.name,res.accessLevel);else{goToStep('stepEnterPw');err.textContent=res.error||'Incorrect password.';}}
+  try{const hash=await sha256(pw);const res=await gasPost({action:'auth',email,passwordHash:hash});if(res.ok)startSession(email,res.name,res.accessLevel,res.tk);else{goToStep('stepEnterPw');err.textContent=res.error||'Incorrect password.';}}
   catch(e){goToStep('stepEnterPw');document.getElementById('enterPwErr').textContent='Connection error.';}
 }
 async function handleForgotPassword(){
-  const email=document.getElementById('authEmail').value.trim().toLowerCase();
-  const err=document.getElementById('forgotErr'),ok=document.getElementById('forgotOk');
-  err.textContent='';ok.textContent='';
-  try{const res=await gasPost({action:'forgotPassword',email});if(res.ok){ok.textContent='Done! Check your email — sign in and set a new password.';setTimeout(()=>goToStep('stepEmail'),3000);}else err.textContent=res.error||'Could not send reset email.';}
-  catch(e){err.textContent='Connection error.';}
+  document.getElementById('forgotErr').textContent='';
+  await _authSendCode(false,'forgot');
+}
+// Back to the sign-in screen with the email already filled in. Used when this device has no working sign-in key.
+function _authAsk(email,msg){
+  document.getElementById('authEmail').value=email||'';
+  document.getElementById('emailErr').textContent=msg;
+}
+function _authLost(tk){
+  if(!SESSION||SESSION.tk!==tk||(typeof _ec!=='undefined'&&_ec&&_ec.busy))return; // mid email change: a new key is on its way
+  const em=SESSION.email;logout();_authAsk(em,'Please sign in again to continue.');
 }
 // Access Level 2.5 (Garden Maker): the sheet value 2.5 is kept as accessLevel 3
 // (so every field-ranger restriction — no Operations, no contact edits, etc. —
 // applies) plus SESSION.l25=true, which unlocks ALL schools and removes Sub.
 function _normAccess(raw){const f=parseFloat(raw);if(f>2&&f<3)return{lvl:3,l25:true};return{lvl:parseInt(raw)||3,l25:false};}
 function _isL25(){return !!(SESSION&&SESSION.l25);}
-function startSession(email,name,accessLevel){const _n=_normAccess(accessLevel);SESSION={email,name,accessLevel:_n.lvl,l25:_n.l25,t:Date.now()};localStorage.setItem(CFG.SK,JSON.stringify(SESSION));showApp();_tryDeepLink(25);}
+function startSession(email,name,accessLevel,tk){const _n=_normAccess(accessLevel);SESSION={email,name,accessLevel:_n.lvl,l25:_n.l25,tk:tk||'',t:Date.now()};localStorage.setItem(CFG.SK,JSON.stringify(SESSION));showApp();_tryDeepLink(25);}
 function logout(){try{Object.keys(localStorage).filter(k=>k.indexOf('rr_cf_')===0||k.indexOf('rr_msgs_')===0).forEach(k=>localStorage.removeItem(k));}catch(e){}_cf={list:[],loaded:false,loading:null,err:'',who:''};crcf='';_cfReachId='';if(_cfE)closeCustomFilter(true);msgClose();_msg.who='';_msg.list=[];_msg.compose=null;SESSION=null;localStorage.removeItem(CFG.SK);['header','searchbar','content','nav'].forEach(id=>document.getElementById(id).style.display='none');document.getElementById('authScreen').style.display='flex';goToStep('stepEmail');document.getElementById('authEmail').value='';document.getElementById('emailErr').textContent='';}
 function _renderHomeAvail(){
   const el=document.getElementById('homeAvail');if(!el)return;
@@ -19084,7 +19123,7 @@ async function forceAppUpdate(){
 /* ═══ CONTROL PANEL ═══ */
 // App settings stored server-side via GAS so all users see the same state.
 // Falls back to localStorage if GAS is unavailable.
-let _appSettings={broadcast:'',navVisibility:{},opsNotes:'',twilioSid:'',twilioKeySid:'',twilioKeySecret:'',twilioFrom:'',forceLogoutToken:''};
+let _appSettings={broadcast:'',navVisibility:{},opsNotes:'',twilioReady:false,twilioFrom:'',forceLogoutToken:''};
 
 // ── FORCE LOGOUT (remote kill-switch) ───────────────────────────────────────
 // Access Level 1 can press "Force Sign-Out + Update" in Settings, which bumps
@@ -19137,6 +19176,7 @@ async function forceLogoutAllUsers(){
   try{
     const r=await gasPost({action:'forceLogoutAll',accessLevel:SESSION.accessLevel});
     if(r&&r.ok){
+      if(r.tk){SESSION.tk=r.tk;localStorage.setItem(CFG.SK,JSON.stringify(SESSION));}
       localStorage.setItem('rr_flt',r.forceLogoutToken); // ack locally so this admin isn't also kicked
       alert('Done. Everyone will be signed out and updated next time they open or refresh the app.');
     }else{
@@ -19197,7 +19237,7 @@ function _sanitizeNavVisibility(){
 async function loadAppSettings(){
   // Apply cached settings immediately for instant render
   const cached=localStorage.getItem('rr_app_settings');
-  if(cached){try{_appSettings=JSON.parse(cached);_sanitizeNavVisibility();}catch(e){}}
+  if(cached){try{_appSettings=JSON.parse(cached);if(_appSettings.twilioKeySecret||_appSettings.twilioSid){['twilioSid','twilioKeySid','twilioKeySecret'].forEach(k=>delete _appSettings[k]);localStorage.setItem('rr_app_settings',JSON.stringify(_appSettings));}_sanitizeNavVisibility();}catch(e){}}
   _applyAppSettings();
   // Then fetch fresh from GAS in background
   if(!CFG.URL)return;
@@ -19206,21 +19246,14 @@ async function loadAppSettings(){
     const buildEl=document.getElementById('gasBuildStamp');
     if(buildEl)buildEl.textContent=r.gasBuild||'unknown (redeploy GAS to see this)';
     if(r.ok&&r.settings){
-      // Preserve Twilio credentials from local if server returns empty
-      // (GAS now returns them, but guard against old deployments)
-      const local=_appSettings;
-      _appSettings=r.settings;
-      if(!_appSettings.twilioSid)       _appSettings.twilioSid       = local.twilioSid||'';
-      if(!_appSettings.twilioKeySid)    _appSettings.twilioKeySid    = local.twilioKeySid||'';
-      if(!_appSettings.twilioKeySecret) _appSettings.twilioKeySecret = local.twilioKeySecret||'';
-      if(!_appSettings.twilioFrom)      _appSettings.twilioFrom      = local.twilioFrom||'';
+      _appSettings=r.settings; // v12.166: the texting key stays on the server; this only says whether it is set up
       _checkForceLogout(_appSettings.forceLogoutToken);
       _sanitizeNavVisibility();
       localStorage.setItem('rr_app_settings',JSON.stringify(_appSettings));
       _applyAppSettings();
       // If the migration backfilled a newly-introduced toggle key, save that once
       // server-side so every user gets it (and it won't be recomputed every load).
-      if(_nvMigrationDirty){
+      if(_nvMigrationDirty&&SESSION&&SESSION.accessLevel===1){ // only Level 1 may change settings
         _nvMigrationDirty=false;
         try{await gasPost({action:'saveAppSettings',settings:_appSettings,updateNavVisibility:true});}catch(e){}
       }
@@ -19261,10 +19294,7 @@ function _applyAppSettings(){
   setTimeout(renderNavVisibilityPanel, 50);
   // Update broadcast textarea if on control panel
   const bi=document.getElementById('broadcastInput');if(bi)bi.value=_appSettings.broadcast||'';
-  const _tSid2=document.getElementById('twilioSidInput');        if(_tSid2)_tSid2.value=_appSettings.twilioSid||'';
-  const _tKSid2=document.getElementById('twilioKeySidInput');    if(_tKSid2)_tKSid2.value=_appSettings.twilioKeySid||'';
-  const _tKSec2=document.getElementById('twilioKeySecretInput'); if(_tKSec2)_tKSec2.value=_appSettings.twilioKeySecret||'';
-  const _tFrom2=document.getElementById('twilioFromInput');      if(_tFrom2)_tFrom2.value=_appSettings.twilioFrom||'';
+  _twPaint();
   // Show/hide broadcast banner on notes tab
   const bb=document.getElementById('broadcastBanner');
   const bt=document.getElementById('broadcastText');
@@ -19293,10 +19323,7 @@ async function saveBroadcast(){
 }
 window.addEventListener('DOMContentLoaded',()=>{
   if(CFG.URL&&document.getElementById('gasUrlInput'))document.getElementById('gasUrlInput').value=CFG.URL;
-  const _tSid=document.getElementById('twilioSidInput');        if(_tSid)_tSid.value=_appSettings.twilioSid||'';
-  const _tKSid=document.getElementById('twilioKeySidInput');    if(_tKSid)_tKSid.value=_appSettings.twilioKeySid||'';
-  const _tKSec=document.getElementById('twilioKeySecretInput'); if(_tKSec)_tKSec.value=_appSettings.twilioKeySecret||'';
-  const _tFrom=document.getElementById('twilioFromInput');      if(_tFrom)_tFrom.value=_appSettings.twilioFrom||'';
+  _twPaint();
   const vMb=document.getElementById('videoMaxMbInput');if(vMb)vMb.value=CFG.VIDEO_MAX_MB||150;
   const vSecs=document.getElementById('videoMaxSecsInput');if(vSecs)vSecs.value=CFG.VIDEO_MAX_SECS||12;
   const vDays=document.getElementById('videoDeleteDaysInput');if(vDays)vDays.value=CFG.VIDEO_DELETE_DAYS||90;
@@ -21503,7 +21530,7 @@ async function _ecApply(){
   const r=await _ecCall({action:'emailChangeApply',passwordHash:await sha256(pw)},'Changing… keep this open');
   if(!r.ok)return _ecMsg(r.error||'Change failed');
   const old=_em(_ec.old),neu=_ec.neu;
-  if(_em(SESSION.email)===old){SESSION.email=neu;localStorage.setItem(CFG.SK,JSON.stringify(SESSION));}
+  if(_em(SESSION.email)===old){SESSION.email=neu;if(r.tk)SESSION.tk=r.tk;localStorage.setItem(CFG.SK,JSON.stringify(SESSION));}
   const esc=old.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),re=new RegExp('(^|[^A-Za-z0-9._%+\\-/])'+esc+'(?![A-Za-z0-9_\\-]|\\.[A-Za-z0-9])','gi');
   [DATA.humans,DATA.sites,DATA.chores].forEach(list=>(list||[]).forEach(o=>Object.keys(o).forEach(k=>{if(typeof o[k]==='string')o[k]=o[k].replace(re,(m,p)=>p+neu);})));
   try{localStorage.setItem(CFG.CK,JSON.stringify(DATA));}catch(e){}
@@ -21575,7 +21602,11 @@ function _actaBuild(){
 }
 _actaBuild();
 const _saved=localStorage.getItem(CFG.SK);
-if(_saved){try{SESSION=JSON.parse(_saved);showApp();_tryDeepLink(25);}catch(e){localStorage.removeItem(CFG.SK);}}
+if(_saved){try{
+  const _s=JSON.parse(_saved);
+  if(_s&&_s.tk){SESSION=_s;showApp();_tryDeepLink(25);}
+  else{localStorage.removeItem(CFG.SK);_authAsk(_s&&_s.email,'We made sign-in safer. Please enter your password once more on this device.');} // signed in before v12.166: no key yet
+}catch(e){localStorage.removeItem(CFG.SK);}}
 
 // Deep link: a URL like .../ranger-rover/#school=ABC1234 (used in mail-merge
 // emails so a school name is a real clickable link) opens straight to that
@@ -22331,6 +22362,11 @@ function gkSchoolLinksForEmail(email) {
 }
 
 // ── Twilio credentials helpers ────────────────────────────────────────────────
+function _twPaint(){
+  const on=!!_appSettings.twilioReady;
+  [['twilioSidInput','AC…'],['twilioKeySidInput','SK…'],['twilioKeySecretInput','key secret']].forEach(x=>{const e=document.getElementById(x[0]);if(e)e.placeholder=on?'Saved. Hidden for safety.':x[1];});
+  const f=document.getElementById('twilioFromInput');if(f&&!f.value)f.value=_appSettings.twilioFrom||'';
+}
 async function saveTwilioSettings(){
   const sid    = (document.getElementById('twilioSidInput')||{value:''}).value.trim();
   const keySid = (document.getElementById('twilioKeySidInput')||{value:''}).value.trim();
@@ -22338,17 +22374,15 @@ async function saveTwilioSettings(){
   const from   = (document.getElementById('twilioFromInput')||{value:''}).value.trim();
   const st     = document.getElementById('twilioSaveStatus');
   if(!sid||!keySid||!keySec||!from){if(st)st.textContent='⚠ All four fields required';return;}
-  _appSettings.twilioSid       = sid;
-  _appSettings.twilioKeySid    = keySid;
-  _appSettings.twilioKeySecret = keySec;
-  _appSettings.twilioFrom      = from.startsWith('+')?from:'+'+from;
-  localStorage.setItem('rr_app_settings',JSON.stringify(_appSettings));
+  const from1=from.startsWith('+')?from:'+'+from;
   if(st)st.textContent='Saving…';
   try{
-    await gasPost({action:'saveAppSettings',settings:_appSettings});
+    const r=await gasPost({action:'saveAppSettings',settings:Object.assign({},_appSettings,{twilioSid:sid,twilioKeySid:keySid,twilioKeySecret:keySec,twilioFrom:from1})});
+    if(!r||!r.ok)throw new Error();
+    _appSettings.twilioReady=true;_appSettings.twilioFrom=from1;['twilioSidInput','twilioKeySidInput','twilioKeySecretInput'].forEach(i=>document.getElementById(i).value='');_twPaint();
     if(st){st.textContent='✓ Twilio settings saved';setTimeout(()=>{if(st)st.textContent='';},3000);}
   }catch(e){
-    if(st)st.textContent='✓ Saved locally (server unreachable)';
+    if(st)st.textContent='⚠ Not saved. Please try again.';
   }
 }
 
@@ -22356,14 +22390,9 @@ async function saveTwilioSettings(){
 // Supports {{FirstName}} {{LastName}} {{FullName}} {{School}} {{Role}} tokens.
 async function _sendViaTwilio(together){
   const rawMsg = (document.getElementById('reachMessage')||{value:''}).value.trim();
-  const sid    = _appSettings.twilioSid||'';
-  const keySid = _appSettings.twilioKeySid||'';
-  const keySec = _appSettings.twilioKeySecret||'';
-  const fromRaw = _appSettings.twilioFrom||'';
-  const from   = fromRaw.startsWith('+')?fromRaw:'+'+fromRaw;
   const st     = document.getElementById('reachComposeStatus');
   if(!rawMsg){if(st)st.textContent='⚠ Message is required';return;}
-  if(!sid||!keySid||!keySec||!from){
+  if(!_appSettings.twilioReady){
     if(st)st.textContent='⚠ Twilio credentials missing — go to Settings → Twilio SMS';
     return;
   }
@@ -22392,7 +22421,8 @@ async function _sendViaTwilio(together){
         return {to:r.mobile, body};
       });
   try{
-    const res = await gasPost({action:'sendTwilioSms',sid,keySid,keySecret:keySec,from,messages,actor:SESSION?SESSION.email:''});
+    const res = await gasPost({action:'sendTwilioSms',messages,actor:SESSION?SESSION.email:''});
+    if(res&&res.ok===false&&!res.sent&&!(res.errors&&res.errors.length))throw new Error(res.error||'Not sent');
     const sent=res.sent||0, failed=res.failed||0;
     closeReachCompose();
     showToast('✓ '+sent+' message'+(sent===1?'':'s')+' sent'+(failed?' · '+failed+' failed':''));
