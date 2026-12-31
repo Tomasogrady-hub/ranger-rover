@@ -564,7 +564,7 @@ function bumpLiveVersion(scopes) {
     var set = {};
     scopes.forEach(function(k) { set['rr_ver_' + k] = now; });
     props.setProperties(set, false);
-    try { CacheService.getScriptCache().remove('rr_vblob'); } catch (eC) {}
+    try { CacheService.getScriptCache().remove('rr_vblob'); if (scopes.indexOf('humans') > -1) CacheService.getScriptCache().remove('sess_users'); } catch (eC) {}
   } catch (e) { Logger.log('bumpLiveVersion failed: ' + e.message); }
 }
 
@@ -720,16 +720,31 @@ function _liveVersionsFast() {
 
 // ── doGet ─────────────────────────────────────────────────────────────────────
 function doGet(e) {
-  var type = (e && e.parameter && e.parameter.type) || 'all';
+  // v12.166: signed-in apps read through POST (action 'read') so the sign-in key never sits in a web address.
+  // A plain GET proves nothing about who is asking, so once the changeover is over it gets no data.
+  var q = (e && e.parameter) || {};
+  if (!_authEnforced()) return respond(_readData(q.type, q.fresh === '1', q.me, q.who === '1', null));
+  if (q.type === 'ver') {
+    var ver = _liveVersionsFast();
+    if (q.me) ver.flt = String(Date.now()); // a copy of the app from before v12.166: send it to the sign-in screen and the new version
+    return respond(ver);
+  }
+  return respond(_authNeeded());
+}
+
+// me = the verified person ({ email, lvl }) or null (only during the changeover, when meQ is the unverified email)
+function _readData(type, fresh, meQ, wantWho, me) {
+  type = type || 'all';
+  if (me) { meQ = me.email; wantWho = wantWho && me.lvl <= 2; }
 
   // Live-sync heartbeat — must stay tiny and fast (no sheet reads).
   if (type === 'ver') {
     var verOut = _liveVersionsFast();
     try {
-      var who = _presenceBeat(e.parameter.me, e.parameter.who === '1');
+      var who = _presenceBeat(meQ, wantWho);
       if (who) verOut.online = who;
     } catch (px) {}
-    return respond(verOut);
+    return verOut;
   }
 
   // One-time migration: convert Site Names → Keys in Chores + Humans sheets
@@ -743,36 +758,34 @@ function doGet(e) {
   // type=humans → Humans + Roles only  (loaded in background)
   // (default)   → everything           (backward-compatible / cache warm-up)
 
-  var fresh = !!(e && e.parameter && e.parameter.fresh === '1');
-  var meQ = (e && e.parameter && e.parameter.me) || '';
   function _sitesAll()  { return _payloadCached('sites',  fresh, function() { return readSheet(SITES_ID, 'Sites', BLOCKED_S, SITES_IMG_COLS, getFolderIndex(SITES_IMG_FOLDER)); }); }
   function _choresAll() { return _payloadCached('chores', fresh, function() { return getOpenChores(getFolderIndex(CHORES_IMG_FOLDER)); }); }
   function _humansPack() { return _payloadCached('humans', fresh, function() { return { humans: readSheet(HUMANS_ID, 'Humans', BLOCKED_H, HUMANS_IMG_COLS, getFolderIndex(HUMANS_IMG_FOLDER), HUMANS_FLAG_COLS), roles: getRoles() }; }); }
-  function _viewer() { return meQ ? _l3Viewer(meQ, _humansPack()) : null; }
+  function _viewer() { if (me) return { email: me.email, l3: me.lvl >= 3 }; return meQ ? _l3Viewer(meQ, _humansPack()) : null; }
   function _sitesFor(v)  { var all = _sitesAll();  return (v && v.l3) ? _slimSitesForL3(all, v.email) : all; }
   function _choresFor(v) { var all = _choresAll(); return (v && v.l3) ? _slimChoresForL3(all, _sitesAll(), v.email) : all; }
 
   if (type === 'sites') {
-    return respond({ sites: _sitesFor(_viewer()) });
+    return { sites: _sitesFor(_viewer()) };
   }
 
   if (type === 'chores') {
-    return respond({ chores: _choresFor(_viewer()) });
+    return { chores: _choresFor(_viewer()) };
   }
 
   if (type === 'core') {
     var vC = _viewer();
-    return respond({ sites: _sitesFor(vC), humans: [], roles: [], chores: _choresFor(vC) });
+    return { sites: _sitesFor(vC), humans: [], roles: [], chores: _choresFor(vC) };
   }
 
   if (type === 'humans') {
     var hp = _humansPack();
-    return respond({ humans: hp.humans, roles: hp.roles });
+    return { humans: hp.humans, roles: hp.roles };
   }
 
   // 'all' - full payload (backward compat)
   var vA = _viewer(), hpA = _humansPack();
-  return respond({ sites: _sitesFor(vA), humans: hpA.humans, roles: hpA.roles, chores: _choresFor(vA) });
+  return { sites: _sitesFor(vA), humans: hpA.humans, roles: hpA.roles, chores: _choresFor(vA) };
 }
 
 
@@ -794,6 +807,9 @@ function doPost(e) {
 function _doPostRoute(e) {
   try {
     var p = JSON.parse(e.postData.contents);
+    var me = _authGate(p);
+    if (me && me.stop) return respond(me.stop);
+    if (p.action === 'read') return respond(_readData(p.type, p.fresh === '1', p.me, p.who === '1', me));
 
     switch (p.action) {
 
@@ -855,7 +871,7 @@ function _doPostRoute(e) {
       case 'saveNotes': return respond(handleSaveNotes(p));
 
       // ── APP SETTINGS (control panel) ─────────────────────────────────────────
-      case 'getAppSettings':  return respond(handleGetAppSettings());
+      case 'getAppSettings':  return respond(handleGetAppSettings(me));
       case 'saveAppSettings': return respond(handleSaveAppSettings(p));
       case 'forceLogoutAll':  return respond(handleForceLogoutAll(p));
 
@@ -1055,7 +1071,9 @@ function _doPostRoute(e) {
       case 'deletePosition':     return respond(handleDeletePosition(p));
 
       // ── DEFAULT: save edit ───────────────────────────────────────────────────
-      default: return respond(handleSaveEdit(p));
+      default:
+        if (p.action) return respond({ ok: false, error: 'Unknown action' });
+        return respond(handleSaveEdit(p));
     }
 
   } catch (err) {
@@ -1808,72 +1826,200 @@ function humansData() {
   return { sheet: sheet, data: data, h: data[0] };
 }
 
-function handleCheckEmail(p) {
-  var d = humansData();
-  var ei = d.h.indexOf('Email'), pi = d.h.indexOf('Password'),
-      ai = d.h.indexOf('Access Level'), fi = d.h.indexOf('First Name'),
-      li = d.h.indexOf('Last Name');
-  for (var r = 1; r < d.data.length; r++) {
-    if (String(d.data[r][ei]).toLowerCase() !== p.email.toLowerCase()) continue;
-    var al = parseInt(d.data[r][ai]);
-    if (!al || isNaN(al)) return { found: true, noAccess: true };
-    var hasPw = d.data[r][pi] !== '' && d.data[r][pi] != null;
-    return { found: true, hasPassword: hasPw,
-             name: (String(d.data[r][fi]) + ' ' + String(d.data[r][li])).trim() };
+// ── SIGN-IN KEYS (v12.166) ───────────────────────────────────────────────────
+// Signing in returns a key (tk). The app sends it with every request and the server works out from it who is asking.
+// Any email or access level inside a request is ignored and replaced with what the Humans sheet says about that person.
+// A key looks like email~time~signature. Only this script can sign one. It stops working when the person's password
+// changes, when they lose their Access Level, after Force Sign-Out, or after AUTH_DAYS.
+var AUTH_DAYS = 180;
+var AUTH_GRACE_MS = 10 * 60 * 1000; // after the first release, time for the new app to publish before old copies are turned away
+
+// The only actions anyone may call without signing in: the sign-in screen itself and the public web pages.
+var AUTH_PUBLIC = {
+  checkEmail: 1, auth: 1, setPassword: 1, forgotPassword: 1,
+  publicSmsOptInStatus: 1, publicSmsOptIn: 1, publicRescheduleInfo: 1, publicRescheduleChoose: 1, publicRescheduleSuggest: 1,
+  publicInterviewInfo: 1, publicInterviewChoose: 1, publicInterviewSuggest: 1, publicInterviewDecline: 1, publicApplicantReply: 1,
+  publicContact: 1, publicQuoteInfo: 1, publicQuoteRespond: 1, publicGetPositions: 1, publicApply: 1,
+  ingestIncoming: 1 // checks its own secret
+};
+var AUTH_SELF = { getNotes: 1, saveNotes: 1, getSelfProfile: 1, getMyLocation: 1, askRover: 1 }; // p.email is always the person asking
+var AUTH_LEADERS = { getRangerLocations: 1, sendTwilioSms: 1, deleteSite: 1, createSite: 1, clearRangerFromSites: 1, cascadeEmail: 1 }; // Level 1-2 screens only
+
+function _authNeeded() { return { ok: false, authRequired: true, error: 'Please sign in again.' }; }
+
+// { secret, epoch, flt }
+function _authCfg() {
+  var c = CacheService.getScriptCache();
+  try { var hit = c.get('sess_cfg'); if (hit) return JSON.parse(hit); } catch (e) {}
+  var props = PropertiesService.getScriptProperties(), secret = props.getProperty('auth_secret');
+  if (!secret) {
+    var lock = LockService.getScriptLock(); lock.waitLock(10000);
+    try {
+      secret = props.getProperty('auth_secret');
+      if (!secret) {
+        secret = Utilities.getUuid() + Utilities.getUuid();
+        props.setProperty('auth_epoch', String(Date.now()));
+        props.setProperty('auth_secret', secret);
+      }
+    } finally { lock.releaseLock(); }
   }
-  return { found: false };
+  var flt = 0;
+  try { flt = Number(JSON.parse(props.getProperty('app_settings') || '{}').forceLogoutToken) || 0; } catch (e2) {}
+  var cfg = { secret: secret, epoch: Number(props.getProperty('auth_epoch')) || 0, flt: flt };
+  try { c.put('sess_cfg', JSON.stringify(cfg), 300); } catch (e3) {}
+  return cfg;
+}
+function _authEnforced() { return Date.now() > _authCfg().epoch + AUTH_GRACE_MS; }
+
+// { email: [access level, password fingerprint] } for everyone who has an Access Level
+function _authUsers(fresh) {
+  var c = CacheService.getScriptCache();
+  if (!fresh) { try { var hit = c.get('sess_users'); if (hit) return JSON.parse(hit); } catch (e) {} }
+  var d = humansData(), ei = d.h.indexOf('Email'), pi = d.h.indexOf('Password'), ai = d.h.indexOf('Access Level'), out = {};
+  for (var r = 1; r < d.data.length; r++) {
+    var em = String(d.data[r][ei] || '').trim().toLowerCase(), lv = parseFloat(d.data[r][ai]);
+    if (!em || !(lv >= 1) || out[em]) continue;
+    out[em] = [lv, String(d.data[r][pi] || '').slice(0, 24)];
+  }
+  try { c.put('sess_users', JSON.stringify(out), 300); } catch (e2) {}
+  return out;
 }
 
-function handleSetPassword(p) {
-  var d = humansData();
-  var ei = d.h.indexOf('Email'), pi = d.h.indexOf('Password'),
-      ai = d.h.indexOf('Access Level'), fi = d.h.indexOf('First Name'),
-      li = d.h.indexOf('Last Name');
-  for (var r = 1; r < d.data.length; r++) {
-    if (String(d.data[r][ei]).toLowerCase() !== p.email.toLowerCase()) continue;
-    if (d.data[r][pi] !== '' && d.data[r][pi] != null)
-      return { ok: false, error: 'Password already set' };
-    d.sheet.getRange(r + 1, pi + 1).setValue(p.passwordHash);
-    var _spName = (String(d.data[r][fi]) + ' ' + String(d.data[r][li])).trim();
-    var _spLvl  = parseFloat(d.data[r][ai]) || 3; // 2.5 = Garden Maker
-    logActivity(p.email, 'first sign-in', _spName, 'person', 'Level ' + _spLvl);
-    return { ok: true, name: _spName, accessLevel: _spLvl };
+function _authSign(email, t, pw) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(email + '|' + t + '|' + pw, _authCfg().secret));
+}
+function _authMint(email) {
+  email = String(email || '').trim().toLowerCase();
+  var u = _authUsers(true)[email];
+  if (!u || !u[1]) return '';
+  var t = Date.now();
+  return encodeURIComponent(email) + '~' + t + '~' + _authSign(email, t, u[1]);
+}
+// Returns { email, lvl } or null
+function _authCheck(tk) {
+  var m = /^(.+)~(\d{10,16})~([\w=-]{20,})$/.exec(String(tk || ''));
+  if (!m) return null;
+  var email, t = Number(m[2]);
+  try { email = decodeURIComponent(m[1]); } catch (e) { return null; }
+  if (t < _authCfg().flt || Date.now() - t > AUTH_DAYS * 86400000) return null;
+  var u = _authUsers(false)[email];
+  if (!u || !u[1] || _authSign(email, t, u[1]) !== m[3]) return null;
+  return { email: email, lvl: u[0] };
+}
+
+// Runs before every request. Returns the verified person, null (public page, or changeover), or { stop: reply }.
+function _authGate(p) {
+  var pub = Object.prototype.hasOwnProperty.call(AUTH_PUBLIC, String(p.action || ''));
+  if (pub) { ['actor', 'accessLevel', 'level', 'requesterEmail', 'actorEmail'].forEach(function (k) { delete p[k]; }); return null; }
+  var me = _authCheck(p.tk);
+  delete p.tk;
+  if (!me) return _authEnforced() ? { stop: _authNeeded() } : null;
+
+  // Who is asking and what they may do come from the key, never from the request.
+  var lvl = me.lvl > 2 && me.lvl < 3 ? 3 : Math.floor(me.lvl); // 2.5 (Garden Maker) has always counted as 3 here
+  p.actor = me.email; p.accessLevel = lvl; p.level = lvl;
+  ['requesterEmail', 'actorEmail', 'fromEmail', 'closedBy'].forEach(function (k) { if (p[k] !== undefined) p[k] = me.email; });
+  if (p.updates && p.updates._logActor !== undefined) p.updates._logActor = me.email;
+  if (AUTH_SELF[p.action]) p.email = me.email;
+
+  var no = function (msg) { return { stop: { ok: false, error: msg } }; };
+  if (me.lvl > 2 && AUTH_LEADERS[p.action]) return no('Only Access Level 1-2 can do this.');
+
+  if (p.action === 'saveAppSettings' && lvl !== 1) {
+    if (lvl !== 2) return no('Only Access Level 1 can change settings.');
+    // Level 2 may save the shared Operations notes and nothing else
+    var cur = {}; try { cur = JSON.parse(PropertiesService.getScriptProperties().getProperty('app_settings') || '{}'); } catch (e) {}
+    cur.opsNotes = (p.settings || {}).opsNotes;
+    p.settings = cur; delete p.updateNavVisibility; delete p.gasUrl;
   }
-  return { ok: false, error: 'Email not found' };
+  if (p.action === 'sendTwilioSms') ['sid', 'keySid', 'keySecret', 'from'].forEach(function (k) { delete p[k]; }); // always the saved account
+
+  // People: Rangers can change only their own card, and nobody can hand out more access than they have
+  var mine = String((p.action ? p.email : p.key) || '').trim().toLowerCase() === me.email;
+  if (me.lvl > 2 && !mine && ['uploadHumanImage', 'uploadHumanDoc', 'removeHumanFile'].indexOf(p.action) > -1) return no('You can only change your own card.');
+  var cells = p.action === 'addHuman' ? (p.data = p.data || {}) : !p.action && p.sheet === 'Humans' ? (p.updates = p.updates || {}) : null;
+  if (cells) {
+    if (me.lvl > 2 && p.action !== 'addHuman' && !mine) return no('You can only change your own card.');
+    delete cells['Password'];
+    if (me.lvl > 2) ['Access Level', 'Ranger Number', '1 Unit ( Half Day ) Cost', '2 Unit ( Full Day ) Cost', 'Comments', 'Rating 1', 'Rating 2', 'Rating 3'].forEach(function (k) { delete cells[k]; });
+    else if (cells['Access Level'] !== undefined) {
+      var want = String(cells['Access Level']).trim(), them = p.action === 'addHuman' ? null : _authUsers(true)[String(p.key || '').trim().toLowerCase()];
+      if (want !== '' && !(parseFloat(want) >= me.lvl)) return no('You can not give someone more access than you have.');
+      if (them && them[0] < me.lvl) return no('Only someone at their access level or higher can change this.');
+    }
+  }
+  return me;
+}
+
+// ── Passwords ──
+function _authRow(email) {
+  email = String(email || '').trim().toLowerCase();
+  if (!email) return null;
+  var d = humansData(), ei = d.h.indexOf('Email'), pi = d.h.indexOf('Password'), ai = d.h.indexOf('Access Level'),
+      fi = d.h.indexOf('First Name'), li = d.h.indexOf('Last Name');
+  for (var r = 1; r < d.data.length; r++) {
+    var x = d.data[r];
+    if (String(x[ei]).trim().toLowerCase() !== email) continue;
+    return { email: email, cell: d.sheet.getRange(r + 1, pi + 1), pw: x[pi] == null ? '' : String(x[pi]), lvl: parseFloat(x[ai]) || 0, // 2.5 = Garden Maker
+             name: (String(x[fi]) + ' ' + String(x[li])).trim() };
+  }
+  return null;
+}
+// Counts tries in the script cache. Returns true once the limit is passed.
+function _authTooMany(key, max, secs) {
+  var c = CacheService.getScriptCache(), n = Number(c.get(key) || 0) + 1;
+  c.put(key, String(n), secs);
+  return n > max;
+}
+
+function handleCheckEmail(p) {
+  var u = _authRow(p.email);
+  if (!u) return { found: false };
+  if (!(u.lvl >= 1)) return { found: true, noAccess: true };
+  return { found: true, hasPassword: u.pw !== '' };
 }
 
 function handleAuth(p) {
-  var d = humansData();
-  var ei = d.h.indexOf('Email'), pi = d.h.indexOf('Password'),
-      ai = d.h.indexOf('Access Level'), fi = d.h.indexOf('First Name'),
-      li = d.h.indexOf('Last Name');
-  for (var r = 1; r < d.data.length; r++) {
-    if (String(d.data[r][ei]).toLowerCase() !== p.email.toLowerCase()) continue;
-    if (String(d.data[r][pi]) !== String(p.passwordHash))
-      return { ok: false, error: 'Incorrect password' };
-    return { ok: true,
-             name: (String(d.data[r][fi]) + ' ' + String(d.data[r][li])).trim(),
-             accessLevel: parseFloat(d.data[r][ai]) || 3 }; // 2.5 = Garden Maker
-  }
-  return { ok: false, error: 'Email not found' };
+  var u = _authRow(p.email);
+  if (!u) return { ok: false, error: 'Email not found' };
+  var key = 'pwtry_' + u.email, c = CacheService.getScriptCache();
+  if (Number(c.get(key) || 0) >= 10) return { ok: false, error: 'Too many tries. Wait 15 minutes, or tap Forgot password.' };
+  if (!u.pw || u.pw !== String(p.passwordHash || '')) { _authTooMany(key, 10, 900); return { ok: false, error: 'Incorrect password' }; }
+  if (!(u.lvl >= 1)) return { ok: false, error: "You don't have access to this app." };
+  c.remove(key);
+  return { ok: true, name: u.name, accessLevel: u.lvl, tk: _authMint(u.email) };
 }
 
+// Emails a 6-digit code. Used for a first password and for a forgotten one. The old password keeps working until a new one is set.
 function handleForgotPassword(p) {
-  var d = humansData();
-  var ei = d.h.indexOf('Email'), pi = d.h.indexOf('Password');
-  for (var r = 1; r < d.data.length; r++) {
-    if (String(d.data[r][ei]).toLowerCase() !== p.email.toLowerCase()) continue;
-    d.sheet.getRange(r + 1, pi + 1).setValue('');
-    _sendMailApp(
-      p.email,
-      'Ranger Rover — Password Reset',
-      'Your Ranger Rover password has been reset.\n\n' +
-      'Visit the app, enter your email, and you will be prompted to set a new password.\n\n' +
-      'https://tomasogrady-hub.github.io/ranger-rover\n\n— Enrich LA'
-    );
-    return { ok: true };
-  }
-  return { ok: false, error: 'Email not found' };
+  var u = _authRow(p.email);
+  if (!u || !(u.lvl >= 1)) return { ok: false, error: 'Email not found' };
+  if (_isAliasEmail(u.email)) return { ok: false, error: 'This account has no real email address, so a code can not be sent. Please contact Tomas.' };
+  if (_authTooMany('pwsend_' + u.email, 5, 3600)) return { ok: false, error: 'Too many codes sent. Please try again in an hour.' };
+  var code = ('000000' + (parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 1000000)).slice(-6);
+  _sendMailApp(u.email, 'Ranger Rover code: ' + code,
+    'Your Ranger Rover code is ' + code + '\n\n' +
+    'Type it into the app to choose your password. It works for 20 minutes.\n\n' +
+    'If you did not ask for this, you can ignore this email. Your password has not changed.\n\n' +
+    'https://tomasogrady-hub.github.io/ranger-rover\n\n— Enrich LA');
+  var c = CacheService.getScriptCache();
+  c.put('pwcode_' + u.email, code, 1200); c.remove('pwcodetry_' + u.email);
+  return { ok: true };
+}
+
+function handleSetPassword(p) {
+  var u = _authRow(p.email);
+  if (!u || !(u.lvl >= 1)) return { ok: false, error: 'Email not found' };
+  if (!/^[0-9a-f]{64}$/.test(String(p.passwordHash || ''))) return { ok: false, error: 'Please choose a password.' };
+  var c = CacheService.getScriptCache(), ck = 'pwcode_' + u.email, code = c.get(ck);
+  if (!code) return { ok: false, error: 'That code has expired. Go back and ask for a new one.' };
+  if (_authTooMany('pwcodetry_' + u.email, 5, 1200)) { c.remove(ck); return { ok: false, error: 'Too many tries. Go back and ask for a new code.' }; }
+  if (String(p.code || '').replace(/\D/g, '') !== code) return { ok: false, error: 'That code is not right. Check the newest email from us.' };
+  u.cell.setValue(String(p.passwordHash));
+  SpreadsheetApp.flush();
+  c.removeAll([ck, 'pwcodetry_' + u.email, 'pwtry_' + u.email]);
+  if (!u.pw) logActivity(u.email, 'first sign-in', u.name, 'person', 'Level ' + u.lvl);
+  return { ok: true, name: u.name, accessLevel: u.lvl, tk: _authMint(u.email) };
 }
 
 
@@ -2773,7 +2919,8 @@ function handleEmailChangeApply(p) {
     } catch (e2) { problems.push('Script settings: ' + e2.message); }
 
     try { logActivity(c.actor === c.oldE ? c.newE : c.actor, 'changed email', c.newE, 'person', changed + ' places updated'); } catch (e3) {}
-    return { ok: true, changed: changed, problems: problems, changeId: changeId };
+    try { CacheService.getScriptCache().remove('sess_users'); } catch (e4) {}
+    return { ok: true, changed: changed, problems: problems, changeId: changeId, tk: c.actor === c.oldE ? _authMint(c.newE) : '' };
   } finally { lock.releaseLock(); }
 }
 function _colLetter_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
@@ -3282,17 +3429,17 @@ function handleSaveNotes(p) {
 
 // ── APP SETTINGS ──────────────────────────────────────────────────────────────
 
-function handleGetAppSettings() {
+function handleGetAppSettings(me) {
   try {
     var props    = PropertiesService.getScriptProperties();
     var raw      = props.getProperty('app_settings');
     var settings = raw ? JSON.parse(raw) : { plantsEnabled: true, broadcast: '', opsNotes: '', navVisibility: {}, forceLogoutToken: '' };
     var gasUrl   = props.getProperty('gas_url') || '';
-    // Merge Twilio credentials back in (stored separately for security)
-    settings.twilioSid       = props.getProperty('twilio_sid')        || '';
-    settings.twilioKeySid    = props.getProperty('twilio_key_sid')    || '';
-    settings.twilioKeySecret = props.getProperty('twilio_key_secret') || '';
-    settings.twilioFrom      = props.getProperty('twilio_from')       || '';
+    // v12.166: the Twilio key never leaves the server. Leaders are told only that texting is set up, and the number it uses.
+    if (me && me.lvl <= 2) {
+      settings.twilioReady = !!(props.getProperty('twilio_sid') && props.getProperty('twilio_key_sid') && props.getProperty('twilio_key_secret') && props.getProperty('twilio_from'));
+      settings.twilioFrom  = props.getProperty('twilio_from') || '';
+    }
     return { ok: true, settings: settings, gasUrl: gasUrl, gasBuild: GAS_BUILD };
   } catch(e) {
     return { ok: true, settings: { plantsEnabled: true, broadcast: '' }, gasUrl: '' };
@@ -3411,7 +3558,9 @@ function handleForceLogoutAll(p) {
     var existing = raw ? JSON.parse(raw) : { plantsEnabled: true, broadcast: '', opsNotes: '', navVisibility: {} };
     existing.forceLogoutToken = String(Date.now());
     props.setProperty('app_settings', JSON.stringify(existing));
-    return { ok: true, forceLogoutToken: existing.forceLogoutToken };
+    try { CacheService.getScriptCache().removeAll(['sess_cfg', 'rr_vblob']); } catch (eC) {}
+    // every older sign-in key stops working now; the person who pressed the button gets a new one
+    return { ok: true, forceLogoutToken: existing.forceLogoutToken, tk: _authMint(p.actor) };
   } catch(e) {
     return { ok: false, error: e.message };
   }
