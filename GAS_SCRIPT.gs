@@ -13642,7 +13642,7 @@ function handleWebsiteThumb(p) {
 // Returns only what is switched on for the public: no Notes, no names of who edited,
 // nothing hidden, deleted or in draft. The website sends a private key; only the
 // key's fingerprint is kept here, so this file does not reveal it.
-const WEB_FEED_FINGERPRINT = '__FP__';
+const WEB_FEED_FINGERPRINT = '95472281338f81110219c1b6d9951da564ec2c5ee4cd9c3bf4f5afdc49db55a8';
 
 function _webFeedKeyOk(key) {
   var b = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(key || ''));
